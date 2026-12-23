@@ -8,6 +8,10 @@
 // freeze the profile before --data-dir could take effect. cli/cli.verify.ts asserts
 // the literal still matches the server's DATA_DIR_ENV.
 
+import { join } from 'node:path';
+
+// Both cli/ and the bundled cli-dist/ are siblings of public/.
+export const CLI_PUBLIC_DIR = join(import.meta.dirname, '..', 'public');
 export const CLI_DATA_DIR_ENV = 'OPENCHATCUT_DATA_DIR';
 
 export interface GlobalOptions {

@@ -9,6 +9,8 @@ import { applyGlobalOptions } from './profile.ts';
 const USAGE = `occ — OpenChatCut command line
 
 Usage
+  occ doctor [--json]
+  occ serve [--port 5199] [--json]
   occ project list [--all] [--json]
   occ project show [<project>] [--doc] [--json]
   occ project new <name> [--size 1920x1080] [--fps 30] [--json]
@@ -58,7 +60,7 @@ MCP bridge
   wait up to --timeout <ms> (default 60000, or OPENCHATCUT_MCP_LAUNCH_TIMEOUT);
   disable auto-launch with --no-launch. Point at another instance with
   --url <url> or OPENCHATCUT_MCP_URL. The bearer token comes from
-  OPENCHATCUT_MCP_TOKEN or the active profile's stored token file.`;
+  OPENCHATCUT_MCP_TOKEN_FILE, OPENCHATCUT_MCP_TOKEN or the active profile's stored token file.`;
 
 function reportError(error: unknown): number {
   if (error instanceof UsageError) {

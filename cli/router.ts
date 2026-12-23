@@ -3,7 +3,10 @@
 // server/runtime-profile.ts freezes the active profile when it is first imported,
 // and a static import chain from main.ts would freeze it too early.
 import { flagBoolean, type CommandLine } from './args.ts';
+import { loadServiceToken } from './service-token.ts';
+import { seedKeystore } from '../server/keystore.ts';
 import { UsageError } from './errors.ts';
+import { runDoctorCommand } from './commands/doctor.ts';
 import { runEditCommand } from './commands/edit.ts';
 import { runExportCommand } from './commands/export.ts';
 import { runItemCommand } from './commands/item.ts';
@@ -19,7 +22,16 @@ import { subLine } from './commands/common.ts';
 export async function runCommand(commandLine: CommandLine): Promise<void> {
   const json = flagBoolean(commandLine, 'json');
   const [group, ...positionals] = commandLine.positionals;
+  if (group === 'serve' || group === 'mcp') await loadServiceToken();
+  // Local CLI operations must honor the same configured path limits as MCP.
+  seedKeystore({});
   switch (group) {
+    case 'doctor':
+      return runDoctorCommand(subLine(commandLine, positionals), json);
+    case 'serve': {
+      const { runServeCommand } = await import('./commands/serve.ts');
+      return runServeCommand(subLine(commandLine, positionals), json);
+    }
     case 'project':
       return runProjectCommand(positionals, commandLine, json);
     case 'timeline':

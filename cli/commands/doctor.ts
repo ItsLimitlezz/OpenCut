@@ -1,0 +1,83 @@
+import { execFile } from 'node:child_process';
+import { access, mkdir, mkdtemp, rmdir, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { ensureBrowser } from '@remotion/renderer';
+import { ffmpegBin, ffprobeBin, sileroVadBin, whisperCliBin } from '../../server/media-binaries.ts';
+import { uploadDir } from '../../server/media-dir.ts';
+import { runtimeProfile } from '../../server/runtime-profile.ts';
+import { rejectUnknownFlags, type CommandLine } from '../args.ts';
+import { CliError, UsageError } from '../errors.ts';
+import { printJson, writeStdout } from '../output.ts';
+import { CLI_PUBLIC_DIR as publicDir } from '../profile.ts';
+
+const run = promisify(execFile);
+
+async function writable(path: string): Promise<void> {
+  await mkdir(path, { recursive: true, mode: 0o700 });
+  await rmdir(await mkdtemp(join(path, '.occ-probe-')));
+}
+
+async function asset(path: string): Promise<void> {
+  await access(path, constants.R_OK);
+  const info = await stat(path);
+  if (!info.isFile() || !info.size) throw new Error('missing asset');
+}
+
+// Do not let a readiness probe silently install software or contact a provider.
+async function chromium(): Promise<void> {
+  const browser = await ensureBrowser({
+    browserExecutable: process.env.CC_BROWSER_EXECUTABLE || null,
+    logLevel: 'error',
+    onBrowserDownload: () => { throw new Error('missing browser'); },
+  });
+  if (!('path' in browser)) throw new Error('missing browser');
+  await run(browser.path, ['--version'], { timeout: 10000 });
+}
+
+export async function checkRuntime() {
+  const profile = runtimeProfile();
+  const bundle = process.env.CC_REMOTION_BUNDLE;
+  const checks = [
+    ['storage', 'Check permissions on the library and media directories.', async () => {
+      await writable(profile.rootDir);
+      await writable(uploadDir());
+    }],
+    ['ffmpeg', 'Check OPENCHATCUT_FFMPEG or reinstall ffmpeg-static.', () => run(ffmpegBin(), ['-version'], { timeout: 10000 })],
+    ['ffprobe', 'Check OPENCHATCUT_FFPROBE or reinstall ffprobe.', () => run(ffprobeBin(), ['-version'], { timeout: 10000 })],
+    ['chromium', 'Preinstall the Remotion headless shell or set CC_BROWSER_EXECUTABLE.', chromium],
+    ['renderer', 'Check CC_REMOTION_BUNDLE or restore the Remotion sources.', async () => {
+      if (bundle) {
+        await asset(join(bundle, 'index.html'));
+        await writable(join(bundle, 'media'));
+      } else await asset(join(publicDir, '../remotion/index.ts'));
+    }],
+    ['fonts', 'Restore the bundled fonts.', () => asset(join(publicDir, 'fonts/Geist-Regular.woff2'))],
+    ['whisper', 'Run npm run sync:whisper-cli or set OPENCHATCUT_WHISPER_CLI.', () => run(whisperCliBin(), ['--help'], { timeout: 10000 })],
+    ['models', 'Restore Silero VAD and run npm run sync:mediapipe.', async () => {
+      await asset(sileroVadBin());
+      for (const file of ['selfie_segmenter.tflite', 'blaze_face_short_range.tflite']) {
+        await asset(join(publicDir, 'mediapipe', file));
+      }
+    }],
+  ] as const;
+  return Promise.all(checks.map(async ([name, hint, check]) => {
+    try {
+      await check();
+      return { name, ok: true };
+    } catch {
+      return { name, ok: false, hint };
+    }
+  }));
+}
+
+export async function runDoctorCommand(line: CommandLine, json: boolean): Promise<void> {
+  rejectUnknownFlags(line, ['data-dir', 'json']);
+  if (line.positionals.length) throw new UsageError('doctor takes no positional arguments');
+  const checks = await checkRuntime();
+  const ok = checks.every(check => check.ok);
+  if (json) printJson({ ok, checks });
+  else for (const check of checks) writeStdout(check.ok ? `ok    ${check.name}` : `fail  ${check.name} — ${check.hint}`);
+  if (!ok) throw new CliError('Headless runtime checks failed.');
+}

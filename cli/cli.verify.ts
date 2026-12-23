@@ -33,6 +33,10 @@ const ENV: NodeJS.ProcessEnv = {
 // An empty-string profile id is rejected by runtime-profile (it validates the
 // value when the variable is present), so remove it instead of blanking it.
 delete ENV.OPENCHATCUT_DEV_PROFILE_ID;
+delete ENV.OPENCHATCUT_MCP_TOKEN_FILE;
+delete ENV.OPENCHATCUT_MCP_TOKEN;
+delete ENV.AGENT_IMPORT_ROOTS;
+delete ENV.MEDIA_DIR;
 // The verifier's own process must read the throwaway library as well: the store
 // resolves its paths when runtime-profile.ts is first imported (further down), and
 // without this the in-process store would read — and could create — the real one.
@@ -71,6 +75,7 @@ function occ(args: readonly string[], extraEnv: NodeJS.ProcessEnv = {}): RunResu
   const result = spawnSync(process.execPath, ['--import', 'tsx', MAIN, ...args], {
     cwd: ROOT,
     env: { ...ENV, ...extraEnv },
+    timeout: args[0] === 'serve' ? 30000 : undefined,
     encoding: 'utf8',
   });
   if (result.error) throw result.error;
@@ -297,6 +302,27 @@ try {
   const runtimeProfile = await import('../server/runtime-profile.ts');
   assert.equal(runtimeProfile.DATA_DIR_ENV, 'OPENCHATCUT_DATA_DIR');
   await import('./mcp-launch.check.ts');
+
+  // Service startup fails closed before listening. These checks do not
+  // download a browser, install models, or need a real provider.
+  assert.equal(occ(['serve', '--port', '65536']).status, 2);
+  assert.equal(occ(['serve', '--host', '0.0.0.0']).status, 2);
+  assert.equal(occ(['serve'], { AGENT_IMPORT_ROOTS: 'relative' }).status, 2);
+  const secret = join(HOME, 'service-token');
+  writeFileSync(secret, 'invalid token with spaces');
+  const refusedSecret = occ(['serve'], { OPENCHATCUT_MCP_TOKEN_FILE: secret });
+  assert.equal(refusedSecret.status, 1);
+  assert.match(refusedSecret.stderr, /OPENCHATCUT_MCP_TOKEN_FILE/);
+  assert.doesNotMatch(refusedSecret.stderr, /invalid token with spaces/);
+  const missing = { OPENCHATCUT_FFMPEG: join(HOME, 'missing-ffmpeg'), CC_BROWSER_EXECUTABLE: join(HOME, 'missing-browser') };
+  const diagnostic = occ(['doctor', '--json'], missing);
+  assert.equal(diagnostic.status, 1);
+  const report = JSON.parse(diagnostic.stdout);
+  assert.equal(report.ok, false);
+  for (const name of ['ffmpeg', 'chromium']) {
+    assert.equal(report.checks.find((check: { name: string }) => check.name === name)?.ok, false);
+  }
+  assert.equal(occ(['serve', '--port', '0'], missing).status, 1);
 
   // 1. empty library
   assert.deepEqual(occJson<ProjectJson[]>(['project', 'list', '--json']), []);
@@ -547,6 +573,12 @@ try {
   mkdirSync(importDir, { recursive: true });
   const wavPath = join(importDir, 'occ-tone.wav');
   writeFileSync(wavPath, toneWav());
+  const denied = occ([
+    'tools', 'call', 'import_assets', '--args', JSON.stringify({ paths: [wavPath] }),
+    '--project', created.id, '--apply', '--json',
+  ], { AGENT_IMPORT_ROOTS: LIBRARY });
+  assert.ok(denied.status !== 0 || JSON.parse(denied.stdout).applied === false);
+  assert.equal(occJson<{ assets: unknown[] }>(['media', 'ls', created.id, '--json']).assets.length, 0);
   const imported = occJson<CallJson>([
     'tools', 'call', 'import_assets', '--args', JSON.stringify({ paths: [wavPath] }),
     '--project', created.id, '--apply', '--json',

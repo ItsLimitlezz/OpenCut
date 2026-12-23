@@ -1,0 +1,24 @@
+name: openchatcut-headless
+services:
+  server:
+    image: openchatcut-headless:0.2.18
+    build:
+      context: .
+      target: headless
+      args:
+        NODE_IMAGE: node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+    network_mode: none
+    restart: unless-stopped
+    shm_size: 1gb
+    volumes:
+      - server-data:/home/node/.openchatcut
+      - server-import:/import
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5199/healthz').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+volumes:
+  server-data:
+  server-import:
