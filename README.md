@@ -301,6 +301,12 @@ credentials, settings, and local authorization state under its own profile in
 `~/.openchatcut/dev-profiles/`. Use `npm run dev:shared` only when you intentionally need
 the legacy shared development store.
 
+### Run headless on a Linux server
+
+Run `./docker/install-headless.sh` from this checkout with Docker Engine and Compose v2.24 or newer. The installer builds the CLI and renderer, starts a private service, and runs `occ doctor`. No display, desktop app, sign-in or published port is required.
+
+See the [headless operator guide](docker/HEADLESS.md) for a first edit, remote access over SSH, storage, credentials and verification.
+
 ### Run with Docker
 
 Requires Docker with Compose v2.24 or newer (Docker Desktop on macOS/Windows, or Docker Engine on Linux). The image builds the source checkout on Node.js 24 and runs the same web editor as `npm run dev`.

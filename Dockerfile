@@ -3,7 +3,8 @@
 #   docker compose up -d --build
 #   open http://localhost:5199
 #
-FROM node:24-bookworm-slim
+ARG NODE_IMAGE=node:24-bookworm-slim
+FROM ${NODE_IMAGE} AS dependencies
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -34,10 +35,40 @@ USER node
 # e.g. --build-arg NPM_REGISTRY=https://registry.npmmirror.com/ in mainland China.
 ARG NPM_REGISTRY=https://registry.npmjs.org/
 COPY --chown=node:node package.json package-lock.json ./
-RUN ONNXRUNTIME_NODE_INSTALL=skip npm ci --no-audit --no-fund \
+RUN ELECTRON_SKIP_BINARY_DOWNLOAD=1 ONNXRUNTIME_NODE_INSTALL=skip npm ci --no-audit --no-fund \
     --registry="$NPM_REGISTRY" --replace-registry-host=always \
   && npm cache clean --force
 
+# The server image has no web listener or desktop process. Prepare every
+# renderer dependency while the builder still has network access.
+FROM dependencies AS headless
+RUN node --input-type=module -e "import {ensureBrowser} from '@remotion/renderer'; await ensureBrowser({logLevel:'error'})"
+COPY --chown=node:node scripts/ scripts/
+RUN npm run sync:whisper-cli && npm run sync:mediapipe
+COPY --chown=node:node assets/ assets/
+COPY --chown=node:node public/ public/
+COPY --chown=node:node remotion/ remotion/
+COPY --chown=node:node shared/ shared/
+COPY --chown=node:node src/ src/
+COPY --chown=node:node desktop/ desktop/
+COPY --chown=node:node server/ server/
+COPY --chown=node:node tsconfig*.json ./
+RUN npm run verify:server-tool-catalog && npm run desktop:prebundle
+COPY --chown=node:node cli/ cli/
+RUN npm run build:cli
+ENV PATH="/app/cli-dist:${PATH}" \
+    OPENCHATCUT_DATA_DIR=/home/node/.openchatcut \
+    OPENCHATCUT_SETTINGS_FILE=/home/node/.openchatcut/settings.env \
+    AGENT_IMPORT_ROOTS=/import \
+    CC_REMOTION_BUNDLE=/app/desktop-dist/remotion-bundle \
+    CC_RENDER_GL=swangle \
+    OPENCHATCUT_MCP_NO_LAUNCH=1
+RUN ln -s occ.mjs cli-dist/occ && chmod +x cli-dist/occ.mjs && occ doctor
+COPY --chown=node:node docker/headless-smoke.mjs docker/
+ENTRYPOINT ["/usr/bin/tini", "--", "occ"]
+CMD ["serve"]
+
+FROM dependencies AS web
 COPY --chown=node:node . .
 
 # Provision the pinned runtime assets that `npm run dev` would fetch on first start

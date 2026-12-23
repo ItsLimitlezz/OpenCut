@@ -451,7 +451,9 @@ export function setMcpSessionLastUsedForTest(id: string, lastUsed: number): void
   if (session) session.lastUsed = lastUsed;
 }
 
-export async function resetMcpSessionsForTest(): Promise<void> {
+export const resetMcpSessionsForTest = closeMcpSessions;
+
+export async function closeMcpSessions(): Promise<void> {
   const disposals = [...sessions.values()].flatMap((session) =>
     session.offline ? [session.offline.dispose()] : []);
   for (const id of sessions.keys()) evictSession(id);
