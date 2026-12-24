@@ -24,21 +24,22 @@ export class WriterSeat {
 
   used(): void { this.usedAt = Date.now(); }
 
-  async take(expectedRevision: string, takeover = false): Promise<WriterLease> {
-    const { projectId, clientId, signal } = this;
+  async take(expectedRevision: string, takeover = false, until = this.signal): Promise<WriterLease> {
+    const { projectId, clientId } = this;
     this.lease ??= await this.call('claim_writer', {
       projectId, clientId, expectedRevision, ...(takeover ? { takeover } : {}),
-    }, signal);
+    }, AbortSignal.any([this.signal, until]));
     return this.lease;
   }
 
   /** The server gave it to somebody else, or it ended. */
   lose(): void { this.lease = undefined; }
 
-  async renew(): Promise<void> {
+  /** `isSaving` while a save is on its way, which can take minutes on a slow connection. */
+  async renew(isSaving: boolean): Promise<void> {
     const { lease } = this;
     if (!lease) return;
-    if (Date.now() - this.usedAt > IDLE_MS) return this.release();
+    if (!isSaving && Date.now() - this.usedAt > IDLE_MS) return this.release();
     try {
       const { projectId, clientId } = this;
       await this.call('renew_writer', { projectId, clientId, epoch: lease.epoch }, this.signal);

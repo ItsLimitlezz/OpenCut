@@ -45,7 +45,8 @@ async function call(caller: WebUser, method: string, path: string, body?: JsonOb
   return { status: response.status, json: await response.json() };
 }
 const get = async (caller: WebUser, key: string) => (await call(caller, 'GET', `/entry?key=${encodeURIComponent(key)}`)).json;
-const put = (caller: WebUser, key: string, value: unknown) => call(caller, 'PUT', '/entry', { key, value });
+const put = (caller: WebUser, key: string, value: unknown, base?: unknown) => (
+  call(caller, 'PUT', '/entry', { key, value, ...(base === undefined ? {} : { base }) }));
 const remove = (caller: WebUser, key: string) => call(caller, 'DELETE', `/entry?key=${encodeURIComponent(key)}`);
 const post = (caller: WebUser, path: string, body: JsonObject) => call(caller, 'POST', path, body);
 const ok = async (work: Promise<{ status: number; json: any }>) => {
@@ -149,14 +150,21 @@ assert.deepEqual([blocked.code, blocked.run.runId], ['agent_session_clear_blocke
   const [first, second] = await Promise.all([get(olga, key), get(eddie, key)]);
   assert.deepEqual(first, second);
   await Promise.all([
-    ok(put(olga, key, [comment('a', 'changed'), comment('b'), comment('olga')])),
-    ok(put(eddie, key, [comment('a'), comment('eddie')])), // Removed b.
+    ok(put(olga, key, [comment('a', 'changed'), comment('b'), comment('olga')], first.value)),
+    ok(put(eddie, key, [comment('a'), comment('eddie')], second.value)), // Removed b.
   ]);
   const { value } = await get(olga, key);
   assert.deepEqual([...value].sort((left, right) => (left.id < right.id ? -1 : 1)), [comment('a', 'changed'), comment('eddie'), comment('olga')]);
   // Eddie still has the old "a", and does not know of "olga".
-  await ok(put(eddie, key, [comment('a'), comment('eddie', 'more')]));
+  await ok(put(eddie, key, [comment('a'), comment('eddie', 'more')], [comment('a'), comment('eddie')]));
   assert.deepEqual((await get(olga, key)).value.map(({ id: name, text }: { id: string; text: string }) => `${name}: ${text}`).sort(), ['a: changed', 'eddie: more', 'olga: olga']);
+  // Olga has the list open in two windows, and each knows only what it wrote itself.
+  const before = (await get(olga, key)).value as object[];
+  await ok(put(olga, key, [...before, comment('desk')], before));
+  await get(olga, key); // The first window reads it again, which is no news for the second.
+  await ok(put(olga, key, [...before, comment('laptop')], before));
+  assert.deepEqual((await get(olga, key)).value.slice(-2).map(({ id: name }: { id: string }) => name).sort(), ['desk', 'laptop']);
+  await refused(remove(olga, key));
   await refused(put(eddie, key, { no: 'list' }), 400);
   await refused(put(vera, key, []));
 

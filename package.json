@@ -61,7 +61,7 @@
     "occ": "tsx cli/main.ts",
     "build:cli": "node scripts/build-cli.mjs",
     "verify:cli": "tsx cli/cli.verify.ts && tsx cli/bundle.verify.ts && tsx cli/errors.verify.ts && tsx cli/key.verify.ts && tsx cli/remote-client.verify.ts && tsx cli/remote-service.verify.ts && tsx cli/remote-transfer.verify.ts && tsx cli/remote.verify.ts && tsx cli/serve.verify.ts",
-    "verify:web-editor": "tsx server/web/isolation.verify.ts && tsx server/web/browser.verify.ts",
+    "verify:web-editor": "tsx server/web/isolation.verify.ts && tsx server/web/browser.verify.ts && tsx --tsconfig tsconfig.app.json src/hosted/sessionRecovery.verify.ts",
     "verify:web-transfer": "tsx src/hosted/hostedUpload.verify.ts && tsx src/hosted/hostedExport.verify.ts && tsx --tsconfig tsconfig.app.json src/hosted/availability.verify.tsx",
     "verify:web-session": "tsx --tsconfig tsconfig.app.json src/hosted/ownStorage.verify.ts && tsx --tsconfig tsconfig.app.json src/hosted/projectSession.verify.ts && tsx --tsconfig tsconfig.app.json src/hosted/hostedStores.verify.ts && tsx --tsconfig tsconfig.app.json src/hosted/hostedPage.verify.ts",
     "verify:web-accounts": "tsx server/web/accounts.verify.ts && tsx server/web/accounts-backup.verify.ts && tsx server/web/login.verify.ts && tsx cli/user.verify.ts",

@@ -24,8 +24,8 @@ export function listHostedProjects(): Promise<ProjectMeta[]> {
   return readPages('list_projects', 'projects', {});
 }
 
-export async function loadHostedProject(projectId: string): Promise<ProjectDoc | null> {
-  return readHostedDocument((await callOperation('open_project', { projectId })).doc);
+export async function loadHostedProject(projectId: string, signal?: AbortSignal): Promise<ProjectDoc | null> {
+  return readHostedDocument((await callOperation('open_project', { projectId }, signal)).doc);
 }
 
 export async function createHostedProject(name: string, doc: ProjectDoc, description?: string): Promise<ProjectMeta> {

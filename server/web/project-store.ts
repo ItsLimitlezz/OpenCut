@@ -102,16 +102,13 @@ type Entry = Readonly<Record<string, unknown>>;
 const entryId = (entry: Entry) => String(entry.id ?? entry.operationId ?? entry.jobId ?? JSON.stringify(entry));
 const byId = (value: unknown) => new Map((Array.isArray(value) ? value as Entry[] : []).map((entry) => [entryId(Object(entry)), entry]));
 
-/** By person and key: each entry of a list as this person last had it. */
-const seen = new Map<string, ReadonlyMap<string, string>>();
-const remember = (user: WebUser, key: string, list: unknown) => {
-  seen.set(`${user.id} ${key}`, new Map([...byId(list)].map(([id, entry]) => [id, JSON.stringify(entry)])));
-};
-
-/** Applies only what this person changed: others may have added, changed or removed entries since it was read. */
-async function writeList(user: WebUser, key: string, value: unknown): Promise<void> {
+/**
+ * Applies only what a window changed since it had `known`: others, or the same person in another window, may
+ * have added, changed or removed entries since.
+ */
+async function writeList(key: string, value: unknown, known: unknown): Promise<void> {
   if (!Array.isArray(value)) throw new ApiError('invalid_request', `${key} holds a list.`);
-  const base = seen.get(`${user.id} ${key}`) ?? new Map<string, string>();
+  const base = new Map([...byId(known)].map(([id, entry]) => [id, JSON.stringify(entry)]));
   await withAtomicProjectStore((store) => {
     const stored = byId(store.readEntry(key).value);
     const written = byId(value);
@@ -122,7 +119,6 @@ async function writeList(user: WebUser, key: string, value: unknown): Promise<vo
     });
     store.writeEntry(key, [...merged, ...[...stored].filter(([id]) => !written.has(id) && !base.has(id)).map(([, entry]) => entry)]);
   });
-  remember(user, key, value);
 }
 
 async function handleEntry(
@@ -161,12 +157,9 @@ async function handleEntry(
     return executeProjectStoreRequest({ operation: 'set', key: ownKey(user, projectId, key), value: operation === 'set' ? request.value : null });
   }
   if (kind !== 'list') return executeProjectStoreRequest(request);
-  if (isRead) {
-    const entry = await getStoredEntry(key);
-    remember(user, key, entry.value);
-    return entry;
-  }
-  await writeList(user, key, operation === 'set' ? request.value : []);
+  if (isRead) return getStoredEntry(key);
+  if (operation === 'delete') throw new ApiError('forbidden', 'Others have entries in this list. Save it without your own instead.');
+  await writeList(key, request.value, request.base);
   return { ok: true };
 }
 

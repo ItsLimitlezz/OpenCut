@@ -11,8 +11,9 @@
 
 https://{$OCC_WEB_HOST}:{$OCC_WEB_PORT} {
 	{$OCC_WEB_TLS}
-	# The program of the editor is several megabytes, and a third of that when compressed.
-	encode /assets/* zstd gzip
+	# The program of the editor and a long project are several megabytes, and a third of that or less when compressed.
+	@large path /assets/* /api/headless/*
+	encode @large zstd gzip
 	# Caddy adds the address of the browser itself and drops what the browser claims about it.
 	reverse_proxy server:5201
 }

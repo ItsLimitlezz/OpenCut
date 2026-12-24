@@ -2,6 +2,7 @@
 // instead of an empty list, and nothing is kept in or taken from this browser.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import type { SetStateAction } from 'react';
 import { transferVerifyDoc, transferVerifyMediaRows } from '../persist/projectTransferVerifyFixtures';
 
 const page = { user: { id: 'ada', login: 'ada', name: 'Ada', isAdmin: true } };
@@ -35,6 +36,7 @@ const { browserDrafts } = await import('./drafts');
 const { callOperation, OperationError } = await import('./headlessClient');
 const { readHostedDocument } = await import('./hostedProjects');
 const { ProjectSession } = await import('./projectSession');
+const { hydrateProjectPosters } = await import('../components/dashboard/useDashboardModel');
 
 const isOperationError = (code: string) => (error: unknown) => error instanceof OperationError && error.code === code;
 const titled = (name: string) => ({ ...transferVerifyDoc, timelines: transferVerifyDoc.timelines.map((timeline) => ({ ...timeline, name })) });
@@ -92,6 +94,46 @@ await assert.rejects(kvGet(`creative-mode:${created.id}`));
 isDown = false;
 assert.deepEqual(await kvKeys(), []);
 
+// A list that other windows add to goes with what this window knew of it, so that the server can tell what is new.
+const { respond } = server;
+const sent: { value: unknown; base?: unknown }[] = [];
+server.respond = async (user, request) => {
+  if (request.method === 'PUT') sent.push(await request.clone().json());
+  return respond.call(server, user, request);
+};
+server.entries.set(`ada review:${created.id}`, ['a']);
+await kvGet(`review:${created.id}`);
+await kvSet(`review:${created.id}`, ['a', 'b']);
+await kvSet(`review:${created.id}`, ['b']);
+await kvSet(`creative-mode:${created.id}`, 'trailer');
+assert.deepEqual(sent.map(({ value, base }) => [value, base]), [[['a', 'b'], ['a']], [['b'], ['a', 'b']], ['trailer', undefined]]);
+
+// The pictures of the project list: also for somebody who may not store them, and no longer fetched once the list is left.
+const { run } = server;
+server.run = async (user, name, args, signal) => (
+  name === 'render_frames' ? { images: [{ data: 'cGljdHVyZQ==' }] } : run.call(server, user, name, args, signal)
+);
+server.respond = async (user, request) => (
+  request.method === 'PUT' ? Response.json({ error: 'You may only look at this project.' }, { status: 403 }) : respond.call(server, user, request)
+);
+server.projects.get(created.id)!.doc.timelines[0]!.items.push({ ...transferVerifyDoc.timelines[0]!.items[0]!, id: 'picture', kind: 'image' });
+let thumbs: Record<string, string> = {};
+const showThumbs = (next: SetStateAction<Record<string, string>>) => { thumbs = typeof next === 'function' ? next(thumbs) : next; };
+const listed = [{ id: created.id, name: 'Feature', updatedAt: 1 }];
+await hydrateProjectPosters(listed, new Set(), showThumbs, new AbortController().signal);
+assert.deepEqual(thumbs, { [created.id]: 'data:image/jpeg;base64,cGljdHVyZQ==' });
+const list = new AbortController();
+const calls: (AbortSignal | undefined)[] = [];
+server.run = async (_user, _name, _args, signal) => {
+  calls.push(signal);
+  list.abort();
+  signal?.throwIfAborted();
+  throw new Error('This download goes on.');
+};
+await hydrateProjectPosters(listed, new Set(), showThumbs, list.signal).catch(() => undefined);
+assert.deepEqual(calls.map((signal) => signal?.aborted), [true]);
+Object.assign(server, { run, respond });
+
 // A package: its media first, then the document that names them where they are now.
 const media = 'sound'.repeat(10);
 const packageOf = (src: string) => new Blob([
@@ -109,7 +151,6 @@ assert.deepEqual([imported.mediaRestored, imported.mediaMissing], [1, []]);
 assert.equal(await store.loadCreativeMode(imported.meta.id), 'trailer');
 // One that fails leaves nothing behind.
 const count = server.projects.size;
-const { run } = server;
 server.run = (user, name, args, signal) => (
   name === 'publish_upload' ? Promise.reject(new ServerError('storage_full')) : run.call(server, user, name, args, signal)
 );

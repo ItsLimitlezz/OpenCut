@@ -356,7 +356,7 @@ export function isProjectStoreRequest(value: unknown): value is ProjectStoreRequ
       && !Object.keys(value.entries).some((key) => key.startsWith('export-recovery:'));
   }
   if (value.operation === 'set') {
-    return Object.keys(value).length === 3
+    return Object.keys(value).length === (Object.hasOwn(value, 'base') ? 4 : 3)
       && isProjectStoreKey(value.key)
       && !value.key.startsWith('agent-session-generation:')
       && !value.key.startsWith('export-recovery:')

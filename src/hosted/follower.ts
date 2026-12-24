@@ -5,6 +5,8 @@ import { Naps } from './naps';
 import { retryAfter } from './retry';
 
 const WATCH_MS = 25_000;
+/** An answer that is this late does not come any more: a dead connection can stay silent for a quarter of an hour. */
+const LATE_MS = 20_000;
 
 export interface ProjectNews {
   readonly revision: string;
@@ -61,9 +63,11 @@ export class Follower {
     const started = Date.now();
     // Without waiting at first, to learn the epoch, and after a failure, to know soon whether it works again.
     const waitMs = this.failures || seen.writerEpoch === undefined ? 0 : WATCH_MS;
+    const late = new AbortController();
+    const timer = setTimeout(() => late.abort(), waitMs + LATE_MS);
     const { revision, writer, writerEpoch } = await this.call('watch_project', {
       projectId, afterRevision: seen.revision, writerEpoch: seen.writerEpoch, waitMs,
-    }, signal);
+    }, AbortSignal.any([signal, late.signal])).finally(() => clearTimeout(timer));
     const isReconnect = this.failures > 0;
     this.failures = 0;
     await this.onNews({ revision, writer, isReconnect });

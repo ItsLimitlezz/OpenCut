@@ -5,6 +5,7 @@ import { loadProject, loadProjectThumb, saveProjectThumb } from '../../persist/p
 import type { ProjectMeta } from '../../persist/projectStoreCoordinators';
 import { onOwnMachine } from '../../hosted/availability';
 import { callOperation } from '../../hosted/headlessClient';
+import { loadHostedProject } from '../../hosted/hostedProjects';
 
 export interface DashboardProps {
   projects: ProjectMeta[];
@@ -66,8 +67,9 @@ export function relativeProjectTime(ms: number, translate: Translate): string {
   return translate('{n} 天前', { n: Math.floor(seconds / 86400) });
 }
 
-async function renderProjectPoster(project: ProjectMeta): Promise<string | null> {
-  const doc = await loadProject(project.id);
+async function renderProjectPoster(project: ProjectMeta, signal: AbortSignal): Promise<string | null> {
+  // A large document must not take the connection from the project that is being opened.
+  const doc = onOwnMachine() ? await loadProject(project.id) : await loadHostedProject(project.id, signal);
   const timeline = doc?.timelines.find((entry) => entry.id === doc.activeTimelineId) ?? doc?.timelines[0];
   if (!timeline?.items?.length) return null;
   const posterItem = timeline.items.filter((item) => item.kind !== 'audio')
@@ -91,32 +93,33 @@ async function renderProjectPoster(project: ProjectMeta): Promise<string | null>
   return base64 ? `data:image/jpeg;base64,${base64}` : null;
 }
 
-async function hydrateProjectPosters(
+export async function hydrateProjectPosters(
   projects: ProjectMeta[],
   rendering: Set<string>,
   setThumbs: Dispatch<SetStateAction<Record<string, string>>>,
-  isAlive: () => boolean,
+  signal: AbortSignal,
 ): Promise<void> {
   const active = projects.filter((project) => !project.deletedAt);
   const cached = await Promise.all(active.map(async (project) => ({ project, thumb: await loadProjectThumb(project.id) })));
-  if (!isAlive()) return;
+  if (signal.aborted) return;
   setThumbs(Object.fromEntries(cached.filter(({ project, thumb }) => thumb?.key === thumbKey(project))
     .map(({ project, thumb }) => [project.id, thumb!.dataUrl])));
   const queue = cached.filter(({ project, thumb }) => thumb?.key !== thumbKey(project)
     && !rendering.has(`${project.id}@${thumbKey(project)}`));
   let cursor = 0;
   const worker = async () => {
-    while (isAlive()) {
+    while (!signal.aborted) {
       const entry = queue[cursor++];
       if (!entry) return;
       const key = thumbKey(entry.project);
       const cacheKey = `${entry.project.id}@${key}`;
       rendering.add(cacheKey);
       try {
-        const dataUrl = await renderProjectPoster(entry.project);
+        const dataUrl = await renderProjectPoster(entry.project, signal);
         if (!dataUrl) continue;
+        // Shown first: a viewer may see the picture, but not store it.
+        if (!signal.aborted) setThumbs((previous) => ({ ...previous, [entry.project.id]: dataUrl }));
         await saveProjectThumb(entry.project.id, key, dataUrl);
-        if (isAlive()) setThumbs((previous) => ({ ...previous, [entry.project.id]: dataUrl }));
       } catch { /* Keep old pictures or placeholders. */ } finally {
         rendering.delete(cacheKey);
       }
@@ -129,9 +132,9 @@ function useProjectPosters(projects: ProjectMeta[]): Readonly<Record<string, str
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const renderingRef = useRef(new Set<string>());
   useEffect(() => {
-    let alive = true;
-    void hydrateProjectPosters(projects, renderingRef.current, setThumbs, () => alive);
-    return () => { alive = false; };
+    const left = new AbortController();
+    void hydrateProjectPosters(projects, renderingRef.current, setThumbs, left.signal);
+    return () => left.abort();
   }, [projects]);
   return thumbs;
 }

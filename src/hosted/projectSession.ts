@@ -54,6 +54,8 @@ export class ProjectSession {
   private refusal: string | undefined;
   private saveFailures = 0;
   private saving: Promise<void> | undefined;
+  /** Ends the calls of a save that will never be answered, because the connection is dead. */
+  private sending = new AbortController();
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private renewTimer: ReturnType<typeof setInterval> | undefined;
   private readonly draft: DraftKeeper;
@@ -103,13 +105,9 @@ export class ProjectSession {
 
   private publish(): void {
     const next = stateOf({
-      access: this.access,
-      isViewer: this.role === 'viewer',
-      writer: this.writer,
-      unsaved: this.unsaved,
-      conflict: this.conflict, conflictHidden: this.conflictHidden,
-      isOffline: this.saveFailures > 1 || this.follower.failures > 1,
-      refusal: this.refusal,
+      access: this.access, isViewer: this.role === 'viewer', writer: this.writer, unsaved: this.unsaved,
+      conflict: this.conflict, conflictHidden: this.conflictHidden, refusal: this.refusal,
+      isOffline: (this.saveFailures > 1 && this.refusal === undefined) || this.follower.failures > 1,
     });
     if (JSON.stringify(next) === JSON.stringify(this.state)) return;
     this.state = next;
@@ -122,10 +120,7 @@ export class ProjectSession {
   async open(): Promise<OpenedProject> {
     const { drafts, clientId } = this.options;
     const draft = await drafts.find(this.projectId, clientId).catch(() => null);
-    const project = await this.read().catch((error: unknown) => {
-      if (draft && this.lostAccess(codeOf(error)) && this.access === 'no-access') return null;
-      throw error;
-    });
+    const project = await (draft ? this.readIfAllowed() : this.read());
     if (project) this.accept(project);
     if (draft) await this.resume(draft, project?.revision);
     if (!project && !this.unsaved) throw new OperationError('not_found', 'You no longer have access to this project.');
@@ -142,6 +137,14 @@ export class ProjectSession {
 
   private read(): Promise<OpenProjectResult> {
     return this.options.call('open_project', { projectId: this.projectId }, this.closed.signal);
+  }
+
+  /** Null when the person has no access to the project any more. */
+  private readIfAllowed(): Promise<OpenProjectResult | null> {
+    return this.read().catch((error: unknown) => {
+      if (this.lostAccess(codeOf(error)) && this.access === 'no-access') return null;
+      throw error;
+    });
   }
 
   private accept({ doc, revision, name, role, writer }: OpenProjectResult): void {
@@ -164,6 +167,7 @@ export class ProjectSession {
       this.doc = doc;
       this.unsaved = true;
       this.predecessor = draft.clientId;
+      this.sent = draft.sentRevisions.map((revision) => ({ revision })); // One may still be on its way.
       this.setWriter(this.writer);
       if (serverRevision === undefined) {
         this.name = draft.name;
@@ -199,7 +203,7 @@ export class ProjectSession {
     this.doc = doc;
     this.unsaved = true;
     this.seat.used();
-    this.refusal = undefined;
+    if (!this.saving) this.refusal = undefined;
     this.draft.keepSoon();
     this.saveSoon();
     this.publish();
@@ -260,19 +264,21 @@ export class ProjectSession {
 
   private async saveOnce(): Promise<void> {
     const { call, clientId, projectId } = this.options;
-    const { epoch } = await this.seat.take(this.revision, this.isSuccessor);
+    const { signal } = this.sending = new AbortController();
+    const { epoch } = await this.seat.take(this.revision, this.isSuccessor, signal);
     this.predecessor = undefined;
     this.isSuccessor = false;
     this.writer = null;
     const { doc } = this;
     const sent = { doc, revision: revisionOf(doc) };
-    if (sent.revision === this.revision) return this.saved(doc, this.revision);
+    // Unless the server may have a later save, which an undo has to take back.
+    if (sent.revision === this.revision && !this.sent.length) return this.saved(doc, this.revision);
     this.sent = [...this.sent.filter(({ revision }) => revision !== sent.revision), sent];
     // First, so that a page that dies now still recognises its own save.
     await this.draft.keep();
     const { revision } = await call('save_project', {
       projectId, clientId, epoch, expectedRevision: this.revision, doc,
-    }); // Not cancelled when the project closes: the server gets it or not, but never half.
+    }, signal); // Not cancelled when the project closes: the server gets it or not, but never half.
     this.saved(doc, revision);
   }
 
@@ -316,25 +322,16 @@ export class ProjectSession {
       this.setConflict({ cause: 'writer', writer });
       return false;
     }
-    if (isTemporary(code)) return this.pauseSaving();
-    if (code === 'forbidden') return this.learnRole(error);
-    if (this.lostAccess(code)) return false;
+    // The person can tell somebody about a full disk, so it must not look like a lost connection.
+    if (isTemporary(code)) return this.pauseSaving(code === 'storage_full' ? messageOf(error) : undefined);
+    if (code === 'forbidden') {
+      // A role that was taken away, or only something in this document that the person may not use.
+      const failure = await this.reload().then(() => '', codeOf);
+      if (isTemporary(failure)) return this.pauseSaving();
+      if (this.lostAccess(failure) || this.conflict) return false;
+    } else if (this.lostAccess(code)) return false;
+    this.sent.pop();
     this.refusal = messageOf(error);
-    this.publish();
-    return false;
-  }
-
-  /** A role that was taken away, or only something in this document that the person may not use. */
-  private async learnRole(refused: unknown): Promise<boolean> {
-    try {
-      ({ role: this.role } = await this.read());
-    } catch (error) {
-      if (isTemporary(codeOf(error))) return this.pauseSaving();
-      this.lostAccess(codeOf(error));
-      return false;
-    }
-    if (this.role === 'viewer') this.setConflict({ cause: 'access' });
-    else this.refusal = messageOf(refused);
     this.publish();
     return false;
   }
@@ -351,7 +348,8 @@ export class ProjectSession {
   // ── connection ────────────────────────────────────────────────────────────
 
   /** Waits before the next try, longer each time. Always true. */
-  private async pauseSaving(): Promise<true> {
+  private async pauseSaving(reason?: string): Promise<true> {
+    this.refusal = reason;
     this.saveFailures += 1;
     this.publish();
     await this.naps.sleep(retryAfter(this.saveFailures));
@@ -365,27 +363,26 @@ export class ProjectSession {
     this.renew();
   }
 
-  private renew(): void {
-    if (!this.saving) void this.seat.renew();
-  }
+  private renew(): void { void this.seat.renew(this.saving !== undefined); }
 
   // ── what others do ────────────────────────────────────────────────────────
 
   private async observe({ revision, writer, isReconnect }: ProjectNews): Promise<void> {
-    if (isReconnect) this.naps.wakeAll(); // A save that waits for the connection need not wait longer.
+    if (isReconnect) {
+      this.sending.abort(); // It began on the lost connection. If it arrived, its revision says so.
+      this.naps.wakeAll();
+    }
     const wasLost = this.access !== 'ok';
     this.access = 'ok';
     this.setWriter(writer);
     if (!writer && !this.saving) this.seat.lose(); // It ended while this machine slept.
     if (this.writer || !(this.saving || this.seat.isTaken)) { // Otherwise the answer to our own save tells the rest.
-      if (revision !== this.revision && !this.isOwnSave(revision)) {
-        await this.reload();
-      } else if (this.writer && this.unsaved && !this.conflict) {
+      // The server also ends the connection when the role changes.
+      if (wasLost || isReconnect || (revision !== this.revision && !this.isOwnSave(revision))) await this.reload();
+      if (this.writer && this.unsaved && !this.conflict) {
         this.setConflict({ cause: 'writer', writer: this.writer });
       } else if (this.conflict?.cause === 'writer' && !this.writer) {
         this.setConflict(null); // They left without changing anything, so ours can go on.
-      } else if (wasLost && !this.unsaved) {
-        await this.reload(); // With another role, perhaps.
       }
       if (this.unsaved && !this.conflict) this.saveSoon();
     }
@@ -402,7 +399,12 @@ export class ProjectSession {
   private async reload(): Promise<void> {
     const project = await this.read();
     const shown = this.doc;
-    if (this.unsaved) return this.setConflict({ cause: 'changed' });
+    this.role = project.role;
+    const isNew = project.revision !== this.revision && !this.isOwnSave(project.revision);
+    if (this.unsaved && isNew) return this.setConflict({ cause: 'changed' });
+    if (this.unsaved && this.role === 'viewer') return this.setConflict({ cause: 'access' });
+    if (this.conflict?.cause === 'access') this.setConflict(null); // They may edit again.
+    if (this.unsaved || !isNew) return; // Showing it again would clear what can be undone.
     this.accept(project);
     this.doc = keepSelection(this.doc, shown);
     this.feed.send(this.doc, shown);
@@ -431,10 +433,7 @@ export class ProjectSession {
 
   /** Drops the unsaved changes and shows what the server has, if the person may still see it. */
   async useServerVersion(): Promise<void> {
-    const project = await this.read().catch((error: unknown) => {
-      if (this.lostAccess(codeOf(error)) && this.access === 'no-access') return null;
-      throw error;
-    });
+    const project = await this.readIfAllowed();
     const shown = this.doc;
     this.discard();
     if (!project) return;

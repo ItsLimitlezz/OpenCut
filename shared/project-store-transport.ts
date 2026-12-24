@@ -37,7 +37,8 @@ export type ProjectStoreRequest =
   | { operation: 'snapshot' }
   | { operation: 'entry'; key: string }
   | { operation: 'merge'; entries: Record<string, unknown> }
-  | { operation: 'set'; key: string; value: unknown }
+  /** `base` is what the sender last knew of a list that others change as well (server/web/project-store.ts). */
+  | { operation: 'set'; key: string; value: unknown; base?: unknown }
   | { operation: 'delete'; key: string }
   | { operation: 'purge-project'; projectId: string }
   | {
