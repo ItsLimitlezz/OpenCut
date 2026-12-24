@@ -4,8 +4,7 @@ import { nextFocus, type Dir, type Rect } from './nextFocus';
 
 const FOCUSABLE = [
   'a[href]', 'button', 'input', 'select', 'textarea', 'summary',
-  // Not a group: the viewer's transform frame takes only a mouse or a finger, and A did nothing on it.
-  '[tabindex]:not([tabindex="-1"],[role="group"])',
+  '[tabindex]:not([tabindex="-1"])',
   // Roving-tabindex lists keep all but one item at -1; the pad reaches them all.
   '[role="option"]', '[role^="menuitem"]', '[role="tab"]', '[role="slider"]', '[role="button"]',
   // Plain text to the desktop: a word that is chosen cuts itself out of the video, or takes the playhead there.
@@ -16,8 +15,11 @@ export function isVisible(el: Element): boolean {
   return el.isConnected && el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length > 0;
 }
 
+/** The frame around the picture and its handles are dragged with a finger or a mouse; A does nothing on them. */
+const POINTER_ONLY = '.cc-preview-transform-overlay,.cc-preview-transform-overlay *';
+
 function canFocus(el: HTMLElement): boolean {
-  return !el.matches(':disabled,[aria-disabled="true"],[inert] *,input[type="hidden"]') && isVisible(el);
+  return !el.matches(`:disabled,[aria-disabled="true"],[inert] *,input[type="hidden"],${POINTER_ONLY}`) && isVisible(el);
 }
 
 export function focusablesIn(root: HTMLElement): HTMLElement[] {
