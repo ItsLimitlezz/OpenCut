@@ -20,7 +20,7 @@ Files: tools carry no file bytes. Send and fetch them over HTTP on this same ser
 - Upload: create_upload, then PUT the file to uploadPath?offset=N in chunks of at most chunkBytes (Content-Type: application/octet-stream), then complete_upload and import_upload.
 - Download: get_artifact, then GET its downloadPath.
 
-Exports run in the background: start_export returns a job, and get_job with waitSeconds waits for it.`;
+Exports and transcriptions run in the background: start_export and start_transcription return a job, and get_job with waitSeconds waits for it.`;
 
 function toolResult(result: JsonObject, isError = false): CallToolResult {
   // The text names the images in the order in which they follow it, without their bytes.

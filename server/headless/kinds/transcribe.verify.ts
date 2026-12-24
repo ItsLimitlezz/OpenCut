@@ -1,6 +1,6 @@
 // Transcriptions in real workers, with a stand-in for whisper.cpp: what is refused at once, what
 // may happen to the project and the file meanwhile, and what a stop, a crash or a cancel leaves.
-import { principal, refused } from '../test-library.ts';
+import { principal, refused, TEST_ROOT } from '../test-library.ts';
 import { holdRecogniser, recogniserRuns } from '../test-speech.ts';
 import { writeSpeech } from '../test-tones.ts';
 import { clipOf, narrated, recording, spoken } from '../test-narration.ts';
@@ -90,6 +90,12 @@ async function assertTranscribed(project: Project, { output }: Job): Promise<voi
   await refused(start(project, { assetId: 'known' }), 'conflict', /already has a transcript.*replace/);
   await refused(start(project, { language: 'English' }), 'invalid_request', /language/);
   await refused(project.call('start_transcription', { assetId: 'voice' }, 'export'), 'forbidden', /"edit"/);
+  // Not the fault of the file, so nobody is told to import another one.
+  writeFileSync(join(TEST_ROOT, 'ffprobe'), '#!/bin/sh\nkill -9 $$\n', { mode: 0o755 });
+  process.env.OPENCHATCUT_FFPROBE = join(TEST_ROOT, 'ffprobe');
+  await refused(start(project), 'internal');
+  delete process.env.OPENCHATCUT_FFPROBE;
+  assert.match(logged.splice(0).join(), /stopped by SIGKILL/);
   process.env.OPENCHATCUT_ASR_MODEL = 'base';
   await refused(start(project), 'transcription_rejected', /no speech model.*occ doctor/);
   process.env.OPENCHATCUT_ASR_MODEL = 'tiny';
@@ -101,14 +107,16 @@ async function assertTranscribed(project: Project, { output }: Job): Promise<voi
   const project = await narrated([voice], [clipOf(voice, {})]);
   const release = holdRecogniser('goodbye');
   const requestId = randomUUID();
-  const job = await start(project, { requestId });
+  const [job] = await Promise.all([
+    start(project, { requestId }),
+    refused(start(project), 'conflict', new RegExp(`${requestId} already transcribes`)),
+  ]);
   assert.deepEqual([job.id, job.kind, job.assetId, job.output], [requestId, 'transcribe', 'voice', undefined]);
   await recognising('goodbye', 0);
   const { phase, progress } = await read(project, job);
   assert.equal(phase, 'recognition');
   assert(progress > 0.5 && progress < 1, `${progress} after the longer part and before the other`);
   assert.equal((await start(project, { requestId })).id, requestId);
-  await refused(start(project), 'conflict', new RegExp(`${requestId} already transcribes`));
   await project.edit('move_item', { itemId: 'voice', startFrame: 60 });
   assert.deepEqual((await project.call('list_assets', {}, 'read') as any).assets[0].transcribed, undefined);
   release();
@@ -126,7 +134,9 @@ async function assertTranscribed(project: Project, { output }: Job): Promise<voi
   await project.edit('transcribe_track');
   const before = (await assetOf(project))!.transcriptGenerationId;
   await refused(start(project), 'conflict', /replace/);
-  assert.equal((await end(project, await start(project, { replace: true, language: 'pt-BR' }))).output!.language, 'pt');
+  const again = await start(project, { replace: true, language: 'pt-BR' });
+  assert.equal((await start(project, { requestId })).id, requestId, 'a repeated request gets its own job, whatever runs now');
+  assert.equal((await end(project, again)).output!.language, 'pt');
   assert.notEqual((await assetOf(project))!.transcriptGenerationId, before);
   assert.equal((await project.items())[0]!.transcriptGenerationId, before);
 }

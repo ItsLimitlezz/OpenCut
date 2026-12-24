@@ -99,9 +99,10 @@ export const transcribeKind: JobKind<TranscribeArguments, TranscribeInput, Trans
     const file = name && (await resolveOrHydrateUploadFile(name, undefined, signal))?.file;
     if (!file) throw rejected(`The file of "${asset.name}" is missing. Put it back, or import it again and use the new asset.`);
     await requireAudio(file, signal).catch((error: unknown) => {
-      throw !(error instanceof SpeechError) ? error : rejected(error.code === 'no_audio'
-        ? `"${asset.name}" has no sound. Choose another asset.`
-        : `The file of "${asset.name}" cannot be read. Import a working one.`);
+      const code = error instanceof SpeechError && error.code;
+      if (code === 'no_audio') throw rejected(`"${asset.name}" has no sound. Choose another asset.`);
+      if (code === 'unreadable_media') throw rejected(`The file of "${asset.name}" cannot be read. Import a working one.`);
+      throw error; // Not the fault of the file.
     });
     return {
       input: { file, version: await fileVersion(file), sourceRevision: sourceRevisionOf(asset), language },

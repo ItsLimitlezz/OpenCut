@@ -3,6 +3,7 @@ import { ApiError, defineOperation, type Operation } from '../contract.ts';
 import { jobView } from '../job-record.ts';
 import { listJobs, startJob } from '../jobs.ts';
 import type { TranscribeArguments } from '../kinds/transcribe.ts';
+import { withLock } from '../lock.ts';
 import { PROJECT_ID, REQUEST_ID } from '../schema.ts';
 
 export const transcriptionOperations: readonly Operation[] = [
@@ -11,7 +12,7 @@ export const transcriptionOperations: readonly Operation[] = [
     description: 'Recognise the speech in an audio or video asset and store its words with the asset. '
       + 'Returns a job at once: follow it with get_job. It takes minutes, and the project may be edited meanwhile. '
       + 'When the job is completed, output says how many words there are, and the project has a new revision. '
-      + 'A clip gets the words with the step transcribe_track of apply_edit; a clip that is placed afterwards has them already. '
+      + 'A clip gets the words with the step transcribe_track of apply_edit; a clip that is placed afterwards has them already, and an audio clip then starts at its first word. '
       + 'Whisper usually leaves out "um" and "uh", so clean_script cannot find those. '
       + 'After an interruption the job goes on by itself.',
     scope: 'edit',
@@ -35,13 +36,17 @@ export const transcriptionOperations: readonly Operation[] = [
     },
     async run({ requestId, ...request }, { principal }) {
       const { projectId, assetId } = request;
-      const running = (await listJobs(projectId)).find((job) => (
-        job.kind === 'transcribe' && job.assetId === assetId && job.id !== requestId && ['queued', 'running'].includes(job.status)
-      ));
-      if (running) {
-        throw new ApiError('conflict', `Job ${running.id} already transcribes this asset. Follow it with get_job, or cancel it first.`, { jobId: running.id });
-      }
-      return { job: jobView(await startJob('transcribe', request, principal, requestId)) };
+      // A job is listed only once it is accepted. Without turns, two requests at once would both start one.
+      return withLock(`transcribe:${projectId}:${assetId}`, async () => {
+        const jobs = await listJobs(projectId);
+        const running = jobs.find((job) => (
+          job.kind === 'transcribe' && job.assetId === assetId && ['queued', 'running'].includes(job.status)
+        ));
+        if (running && !jobs.some(({ id }) => id === requestId)) {
+          throw new ApiError('conflict', `Job ${running.id} already transcribes this asset. Follow it with get_job, or cancel it first.`, { jobId: running.id });
+        }
+        return { job: jobView(await startJob('transcribe', request, principal, requestId)) };
+      });
     },
   }),
 ];
