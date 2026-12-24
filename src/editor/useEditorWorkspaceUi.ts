@@ -18,6 +18,7 @@ import {
 } from '../export/backgroundExportStore';
 import { subscribeAgentExportJobs } from '../export/agentExportTracking';
 import { resumePersistedServerExports } from '../export/serverExportOperation';
+import { useExportNews } from '../handheld/useExportNews';
 import { mayUseProviders, onOwnMachine } from '../hosted/availability';
 import { recoverHostedExports } from '../hosted/hostedExport';
 import { useEditorPanelLayout, type EditorPanelLayout } from '../hooks/useEditorPanelLayout';
@@ -215,6 +216,7 @@ export function useEditorWorkspaceExportActions(
   );
   const [exportOpen, setExportOpen] = useState(false);
   const onExport = useCallback(() => setExportOpen(true), []);
+  useExportNews(exportJobs, exportOpen);
   useEditorActions({
     commands: input.commands,
     docRef: input.docRef,

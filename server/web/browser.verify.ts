@@ -23,7 +23,7 @@ const DOWNLOADS = join(TEST_ROOT, 'downloads');
 mkdirSync(DOWNLOADS);
 
 const provider = await startProvider();
-const { origin: ORIGIN, launcher, stop } = await startWebService(provider.settings);
+const { origin: ORIGIN, launcher, stop } = await startWebService(provider);
 
 // ── people ──────────────────────────────────────────────────────────────────
 

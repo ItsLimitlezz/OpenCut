@@ -74,12 +74,15 @@ function sessionFor(origin: string, servers: TrustedServers): Session {
 
 let checks = 0;
 
+/** What the person waits for. Something else that they do ends it, so that no window opens over that later. */
+let waiting: AbortController | undefined;
+
 /**
  * Looks at a server before anything of the person goes there. This happens in a session without cookies that ends
  * here and accepts a certificate nobody knows, so what it brings back proves nothing until the person has compared it.
  * Null when the server is the one it should be.
  */
-async function check(origin: string, servers: TrustedServers, accepted?: string): Promise<Exclude<ServerAnswer, { state: 'opened' }> | null> {
+async function check(origin: string, servers: TrustedServers, signal: AbortSignal, accepted?: string): Promise<Exclude<ServerAnswer, { state: 'opened' }> | null> {
   const stranger = session.fromPartition(`server check ${checks += 1}`);
   let shown: Certificate | undefined;
   stranger.setCertificateVerifyProc(({ hostname, certificate, verificationResult }, answer) => {
@@ -87,11 +90,12 @@ async function check(origin: string, servers: TrustedServers, accepted?: string)
     shown ??= certificate;
     answer(certificate.data === shown.data ? ACCEPT : LIKE_CHROMIUM);
   });
-  const get = (path: string) => stranger.fetch(origin + path, { redirect: 'error', signal: AbortSignal.timeout(ANSWER_MS) });
+  const get = (path: string) => stranger.fetch(origin + path, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(ANSWER_MS)]) });
   try {
     const response = await get('/login');
     if (isDown(response.status)) return { state: 'unreachable' };
-    if (!(await response.text()).includes('OpenChatCut')) return { state: 'not-openchatcut' };
+    // An editor without a login, such as the one of this app, would have no way back in a full screen.
+    if (!(await response.text()).includes('action="/login')) return { state: 'not-openchatcut' };
   } catch (error) {
     return { state: String(error).includes('ERR_CERT_') ? 'bad-certificate' : 'unreachable' };
   }
@@ -139,7 +143,7 @@ function closeWithUnsavedChanges(win: BrowserWindow): void {
 }
 
 /** Resolves once there is something to see. */
-async function openWindow({ origin, url }: ServerAddress, ses: Session, parent: BrowserWindow): Promise<ServerAnswer> {
+async function openWindow({ origin, url }: ServerAddress, ses: Session, parent: BrowserWindow, signal: AbortSignal): Promise<ServerAnswer> {
   const handheld = isHandheldWindow(parent);
   const win = new BrowserWindow({
     ...resolveInitialDesktopWindowBounds(screen.getDisplayMatching(parent.getBounds()).workArea),
@@ -148,37 +152,34 @@ async function openWindow({ origin, url }: ServerAddress, ses: Session, parent: 
     title: 'OpenChatCut',
     webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
-  windows.set(origin, win);
   installResponsiveWindowScale(win);
   installDesktopPageGuards(win, origin);
   installTextContextMenu(win);
   closeWithUnsavedChanges(win);
   const onDownload = (_event: unknown, item: DownloadItem) => { if (handheld) saveInDownloads(item); };
   ses.on('will-download', onDownload);
+  // Without the project list there is nothing to come back to, and nothing that a new start of the app would show.
+  const follow = () => win.close();
+  parent.once('closed', follow);
   win.once('closed', () => {
+    parent.off('closed', follow);
     windows.delete(origin);
     ses.off('will-download', onDownload);
     if (!parent.isDestroyed()) focusExistingWindow(parent);
   });
 
   const page = win.webContents;
-  if (handheld) {
-    // The login leads to the plain address, which would lose the layout.
-    page.on('will-redirect', (event) => {
-      if (!event.isMainFrame || event.url !== `${origin}/`) return;
-      event.preventDefault();
-      void win.loadURL(handheldPageUrl(event.url)).catch(() => undefined);
-    });
-  }
   const hasArrived = await new Promise<boolean>((resolve) => {
     page.once('did-navigate', (_event, _url, status) => resolve(!isDown(status)));
     win.loadURL(handheld ? handheldPageUrl(url) : url).catch(() => resolve(false));
     setTimeout(resolve, ANSWER_MS, false);
+    signal.addEventListener('abort', () => resolve(false));
   });
   if (!hasArrived) {
     win.destroy();
     return { state: refused.has(origin) ? 'needs-restart' : 'unreachable' };
   }
+  windows.set(origin, win);
   // From here on an empty page would leave the person in a full screen without a way out, so the app takes over.
   const lose = (state: LostServer['state']) => {
     if (win.isDestroyed()) return;
@@ -189,7 +190,20 @@ async function openWindow({ origin, url }: ServerAddress, ses: Session, parent: 
     const ABORTED = -3; // Another page takes its place.
     if (isMainFrame && code !== ABORTED) lose('unreachable');
   });
-  page.on('did-navigate', (_event, _url, status) => { if (isDown(status)) lose('unreachable'); });
+  // The page can come without its program, when the network changes on the way. Then it stays empty.
+  let emptyCheck: NodeJS.Timeout | undefined;
+  page.on('did-navigate', (_event, _url, status) => {
+    clearTimeout(emptyCheck);
+    if (isDown(status)) lose('unreachable');
+  });
+  const checkForEmptyPage = () => {
+    emptyCheck = setTimeout(() => {
+      if (win.isDestroyed()) return;
+      void page.executeJavaScript(`document.body.innerText.trim() === ''`).then((isEmpty) => { if (isEmpty === true) lose('unreachable'); }, () => undefined);
+    }, ANSWER_MS);
+  };
+  if (!page.isLoading()) checkForEmptyPage();
+  page.on('did-finish-load', checkForEmptyPage);
   page.on('render-process-gone', (_event, { reason }) => { if (reason !== 'clean-exit') lose('stopped'); });
   win.show();
   setHandheldWindow(win, handheld);
@@ -198,6 +212,8 @@ async function openWindow({ origin, url }: ServerAddress, ses: Session, parent: 
 
 /** `accepted` is the fingerprint of the certificate that the person has compared, if they were asked. */
 export async function connectToServer(parent: BrowserWindow, servers: TrustedServers, text: string, accepted?: string): Promise<ServerAnswer> {
+  waiting?.abort();
+  const { signal } = waiting = new AbortController();
   const address = parseServerAddress(text);
   if (!address) return { state: 'bad-address' };
   const open = windows.get(address.origin);
@@ -205,7 +221,9 @@ export async function connectToServer(parent: BrowserWindow, servers: TrustedSer
     focusExistingWindow(open);
     return { state: 'opened', origin: address.origin };
   }
-  return await check(address.origin, servers, accepted) ?? openWindow(address, sessionFor(address.origin, servers), parent);
+  const problem = await check(address.origin, servers, signal, accepted);
+  if (problem) return problem;
+  return signal.aborted ? { state: 'unreachable' } : openWindow(address, sessionFor(address.origin, servers), parent, signal);
 }
 
 export function installServerConnection(trustedOrigin: string): void {
@@ -217,6 +235,7 @@ export function installServerConnection(trustedOrigin: string): void {
     }
     return connectToServer(parent, servers, address, accepted);
   }));
+  ipcMain.handle(SERVER_CHANNELS.giveUp, trustedDesktopHandler(trustedOrigin, () => waiting?.abort()));
 }
 
 /** The app was started again on a handheld while such a window covers it. */

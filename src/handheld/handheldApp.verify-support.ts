@@ -24,7 +24,7 @@ const freePort = () => new Promise<number>((resolve, reject) => {
 });
 
 /** A controller the page can read. A press lasts exactly one poll, so a busy machine cannot stretch it into a repeat. */
-const FAKE_PAD = `(() => {
+export const FAKE_PAD = `(() => {
   const BUTTONS = ['a','b','x','y','lb','rb','lt','rt','view','menu','ls','rs','up','down','left','right'];
   const idle = () => ({ index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: BUTTONS.map(() => ({ pressed: false, value: 0 })) });
   const waiting = [];
@@ -124,7 +124,9 @@ export async function handheldPage(page: Page, origin: string, { pad = false, lo
       await cdp.send('Page.setInterceptFileChooserDialog', { enabled: true });
       const asked = new Promise<{ backendNodeId: number }>((resolve) => { client.on('Page.fileChooserOpened', resolve as never); });
       return async () => {
-        await cdp.send('DOM.setFileInputFiles', { files, backendNodeId: (await asked).backendNodeId });
+        const chooser = await Promise.race([asked, wait(20_000)]);
+        assert.ok(chooser, 'nothing asks for files');
+        await cdp.send('DOM.setFileInputFiles', { files, backendNodeId: chooser.backendNodeId });
         await cdp.send('Page.setInterceptFileChooserDialog', { enabled: false });
       };
     },

@@ -39,15 +39,16 @@ export function ServerConnection() {
     setStep({ kind: 'connecting' });
     const number = attempt.current += 1;
     const answer = await window.openChatCutDesktop!.connectToServer(address, acceptedFingerprint);
+    if (number !== attempt.current) return; // Given up in the meantime.
     if (answer.state === 'opened') {
       localStorage.setItem(ADDRESS_KEY, answer.origin);
       setStep(null);
-    } else if (number !== attempt.current) return; // Given up in the meantime.
-    else if (answer.state === 'unknown-certificate') setStep({ kind: 'certificate', certificate: answer });
+    } else if (answer.state === 'unknown-certificate') setStep({ kind: 'certificate', certificate: answer });
     else setStep({ kind: 'address', problem: answer.state });
   };
   const close = () => {
     attempt.current += 1;
+    void window.openChatCutDesktop!.giveUpServer();
     setStep(null);
   };
   return step && <ConnectDialog step={step} address={address} onAddress={setAddress} onConnect={(accepted) => void connect(accepted)} onClose={close} />;
@@ -75,8 +76,8 @@ function ConnectDialog({ step, address, onAddress, onConnect, onClose }: {
   };
   return (
     // At the top, because the on-screen keyboard takes the lower half.
-    <div style={{ ...backdrop, alignItems: 'flex-start', paddingTop: '8vh' }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('连接到服务器')} tabIndex={-1} style={{ ...card, width: 520, outline: 'none' }}>
+    <div className="cc-connect" style={{ ...backdrop, alignItems: 'flex-start', paddingTop: '5vh' }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('连接到服务器')} tabIndex={-1} style={{ ...card, width: 520, maxHeight: 'calc(80vh / var(--hh-scale, 1))', outline: 'none' }}>
         <form onSubmit={submit} style={body}>
           <strong style={{ fontSize: 15 }}>{t('连接到服务器')}</strong>
           {step.kind === 'connecting' && <p role="status" style={text}>{t('正在连接…')}</p>}
@@ -92,7 +93,7 @@ function ConnectDialog({ step, address, onAddress, onConnect, onClose }: {
             </>
           )}
           {step.kind === 'certificate' && <Certificate {...step.certificate} />}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
             <button ref={step.kind === 'address' ? undefined : first} type="button" onClick={onClose} style={button}>{t('返回')}</button>
             {step.kind !== 'connecting' && (
               <button ref={step.kind === 'address' ? first : undefined} type="submit" disabled={!address.trim()} style={{ ...button, ...primary }}>

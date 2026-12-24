@@ -1,4 +1,6 @@
 // Leaves the page on purpose, with the unsaved changes kept in this browser.
+import { SERVER_WINDOW } from '../../shared/server-connection';
+import { getUiMode } from '../handheld/uiMode';
 import { t } from '../i18n/locale';
 import { flushBeforeStorageRelocation } from '../persist/storageRelocation';
 import { showAppToast } from '../ui/appToast';
@@ -39,6 +41,11 @@ export async function logOut(): Promise<void> {
     flushBeforeStorageRelocation().catch(() => undefined),
     new Promise((resolve) => { setTimeout(resolve, SAVE_WAIT_MS); }),
   ]);
+  // That question does not listen to a controller, and a window of the desktop app does not even ask it.
+  const cannotAsk = getUiMode() === 'handheld' || navigator.userAgent.includes(SERVER_WINDOW);
+  if (cannotAsk && activeSession()?.hasUnsavedChanges) {
+    return showAppToast(t('工程仍未保存，已阻止离开。请继续编辑以重试保存。'), { error: true });
+  }
   const form = document.createElement('form');
   form.method = 'post';
   form.action = '/logout';

@@ -22,6 +22,7 @@ const DESKTOP = `(() => {
     subscribeUiScale: () => () => {},
     projectStore: async () => ({ version: 1, entries: {} }),
     connectToServer: async (...question) => { asked.push(question.filter(Boolean)); return answers.shift(); },
+    giveUpServer: async () => {},
     subscribeLostServer: (listener) => { window.loseServer = listener; return () => {}; },
   };
 })()`;
@@ -38,6 +39,8 @@ async function connect(input: 'pad' | 'touch'): Promise<void> {
   await app.open(`/?ui=handheld&${input}`);
   // What comes last moves the buttons.
   await until(`location.search.endsWith('${input}') && document.body.innerText.includes('Configure a model')`, 'the project list', 100);
+  // Whoever reads the controller also gives fingers their keyboard, and arrives a little after the list.
+  await run('fakePad.polls(1)');
   if (input === 'touch') await run('fakePad.unplug()');
 
   await hands.choose('Connect to a server');
@@ -45,6 +48,8 @@ async function connect(input: 'pad' | 'touch'): Promise<void> {
   if (input === 'touch') await hands.choose('192.168.1.20', dialog);
   await until(`document.querySelector('.hh-osk')`, 'the on-screen keyboard');
   await hands.type('192.168.1.20');
+  await app.shoot(process.env.HH_SHOTS, `connect-address-${input}`);
+  assert.equal(await run(`Math.round(document.querySelector('${dialog}').getBoundingClientRect().width / innerWidth * 100)`), 41, 'as large as everything around it');
   assert(await run(`(() => {
     const field = document.querySelector('${dialog} input').getBoundingClientRect();
     return field.bottom <= document.querySelector('.hh-osk').getBoundingClientRect().top;
@@ -52,11 +57,12 @@ async function connect(input: 'pad' | 'touch'): Promise<void> {
   await hands.closeKeyboard();
   await hands.choose('Connect', dialog);
   await says('The server does not answer.');
+  await app.shoot(process.env.HH_SHOTS, `connect-problem-${input}`);
   await hands.choose('Retry', dialog);
   await says('This device does not know 192.168.1.20 yet.');
   await says(FINGERPRINT);
   assert.equal(await run(`document.activeElement.textContent`), 'Back', 'one more press does not trust it');
-  await app.shoot(process.env.HANDHELD_SHOTS, `connect-certificate-${input}`);
+  await app.shoot(process.env.HH_SHOTS, `connect-certificate-${input}`);
   await hands.choose('Trust this server', dialog);
   await gone();
   assert.deepEqual(await run('asked'), [['192.168.1.20'], ['192.168.1.20'], ['192.168.1.20', FINGERPRINT]]);
@@ -87,6 +93,9 @@ try {
     await run(`localStorage.clear(); localStorage.setItem('cc.locale', 'en')`);
     await connect(input);
   }
+} catch (error) {
+  await app.shoot(process.env.HH_SHOTS, 'failed-connect');
+  throw error;
 } finally {
   await app.close();
 }

@@ -15,7 +15,7 @@
  * player does on every frame.
  */
 html[data-cc-ui='handheld'] { --hh-unit:var(--hh-scale, 1); }
-html[data-cc-ui='handheld'] :is(.hh-dialogs > *, .cc-workflow-backdrop, #root > div:has(> .cc-window-titlebar)) { --hh-unit:1; zoom:var(--hh-scale, 1); }
+html[data-cc-ui='handheld'] :is(.hh-dialogs > *, .cc-workflow-backdrop, .cc-connect, #root > div:has(> .cc-window-titlebar)) { --hh-unit:1; zoom:var(--hh-scale, 1); }
 html[data-cc-ui='handheld'] #root > div:has(> .cc-window-titlebar) { height:100% !important; }
 /* The input package writes its dialogs, keyboard and button list in px too. */
 html[data-cc-ui='handheld'] :is(.hh-dialog, .hh-osk, .hh-remap) { zoom:var(--hh-scale, 1); }

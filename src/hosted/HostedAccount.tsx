@@ -32,7 +32,7 @@ export function HostedAccount({ user }: { user: HostedPage['user'] }) {
             <span style={{ ...line, color: theme.textDim }}>
               {user.login}{user.isAdmin ? ` · ${t('管理员')}` : ''}
             </span>
-            {backToApp && <button type="button" onClick={() => void backToApp!()} style={menuButton}>{t('返回应用')}</button>}
+            {backToApp && <button type="button" onClick={backToApp} style={menuButton}>{t('返回应用')}</button>}
             <button type="button" disabled={leaving} onClick={() => void leave()} style={menuButton}>{leaving ? t('正在保存…') : t('退出登录')}</button>
           </div>
         </>

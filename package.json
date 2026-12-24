@@ -67,7 +67,7 @@
     "verify:handheld-shell": "tsx --tsconfig tsconfig.app.json src/handheld/shell.verify.ts && tsx --tsconfig tsconfig.app.json src/handheld/shell.browser.verify.ts",
     "verify:handheld-desktop": "tsx --tsconfig tsconfig.node.json desktop/handheld-launch.verify.ts && tsx --tsconfig tsconfig.node.json desktop/handheld-packaging.verify.ts",
     "verify:handheld-journey": "tsx --tsconfig tsconfig.app.json src/handheld/handheld.browser.verify.ts",
-    "verify:handheld-server": "tsx server/web/handheld.browser.verify.ts",
+    "verify:handheld-server": "tsx server/web/handheld.browser.verify.ts && tsx --tsconfig tsconfig.node.json desktop/server-journey.verify.ts",
     "verify:handheld-connect": "tsx --tsconfig tsconfig.node.json desktop/server-trust.verify.ts && tsx --tsconfig tsconfig.node.json desktop/server-window.verify.ts && tsx --tsconfig tsconfig.app.json src/connect/serverConnection.browser.verify.ts",
     "verify:handheld-login": "tsx server/web/login-pad.browser.verify.ts",
     "verify:web-editor": "tsx server/web/isolation.verify.ts && tsx server/web/browser.verify.ts && tsx --tsconfig tsconfig.app.json src/hosted/sessionRecovery.verify.ts",

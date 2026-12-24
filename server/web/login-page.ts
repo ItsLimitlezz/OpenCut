@@ -25,7 +25,7 @@ input[readonly] { color: #b0b0b0; border-color: #363636; }
 .check input { width: 1.375rem; height: 1.375rem; margin: 0; accent-color: #dc7036; }
 button { width: 100%; min-height: 3rem; font: inherit; font-weight: 600; color: #fff; background: #b9541f; border: 0; border-radius: .5rem; cursor: pointer; }
 button:hover { background: #a84b1a; }
-#leave { margin-top: .5rem; background: #363636; }
+#leave { margin-top: 1.25rem; background: #363636; }
 a { display: flex; align-items: center; justify-content: center; min-height: 3rem; margin-top: .5rem; color: #e2e2e2; }
 :focus-visible { outline: .1875rem solid #dc7036; outline-offset: .125rem; }
 .note { margin: .375rem 0 0; color: #b0b0b0; font-size: .875rem; }

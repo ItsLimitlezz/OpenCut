@@ -83,6 +83,7 @@ let finished: string;
   setNetwork();
   await render.complete();
   await until(() => shown(finished).progress.phase === 'completed');
+  assert.equal(shown(finished).progress.processedFrames, 50, 'all of them, whatever the last answer before the end said');
   assert.equal(shown(finished).busy, null);
   const [file] = await listHostedExports(projectId);
   assert.equal(file!.name, 'First cut.mp4');

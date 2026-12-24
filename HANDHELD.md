@@ -101,7 +101,9 @@ A browser reports a controller only after you press one of its buttons.
 ## Connect to a server
 
 The app can also edit the projects on [your own server](docker/WEB.md), in full screen and
-without a browser.
+without a browser. This is the easiest way to it from a handheld: there is no certificate to
+install, and a controller is enough. Set up the server first, and open the link for your
+password on a computer, where you can copy it.
 
 1. Choose **Connect to a server** above the project list. In an open project, choose the
    house in the top bar first.
@@ -110,7 +112,8 @@ without a browser.
 3. If the server made its own certificate, the app shows a fingerprint. Compare it with
    [what the server prints](docker/WEB.md#in-the-desktop-app) and choose
    **Trust this server** only if both are the same. The app asks this once.
-4. Log in. You stay logged in on this device.
+4. Log in. With a controller, press **A** on a field to get a keyboard. **Menu** goes on to the
+   next field, and logs you in after the last one. You stay logged in on this device.
 
 **Back to the app** returns to the projects on the device. It is in the menu of the editor,
 in the account menu of the project list and on the login page. If the server stops
@@ -218,8 +221,8 @@ An agent needs an API key or a connected agent, as on the desktop.
 
 - **Some files still need the system picker.** Subtitle files, project packages
   (`.ccproj`), JSON files and whole folders open the picker of Windows or SteamOS. It
-  does not listen to the controller, so use touch or the trackpad there. On your own
-  server this is also how media gets in.
+  does not listen to the controller, so use touch or the trackpad there. In a project on
+  your own server this is also how videos get in.
 - **Large files outside the media panel.** Importing has no size limit. A file chosen in
   another place, such as a reference for a generation, can be at most 512 MB. Import a
   larger one in **Media** first.
@@ -242,13 +245,11 @@ AI services. This is the setup the handheld layout is made for.
 
 **From your own server.** OpenChatCut can also run on another computer that you and the
 people you invite log in to. [The web editor on your own server](docker/WEB.md) explains
-how to set it up. In the handheld's browser:
+how to set it up. Then [connect to it](#connect-to-a-server) in the app. Without the app, open
+`https://192.168.1.20/?ui=handheld` in a browser, with the address of your server. In both:
 
-- Open the server's address with `?ui=handheld` at the end and log in. If the project
-  list then has the desktop layout, use its gamepad button once. For the login itself use
-  touch and the keyboard of the system.
 - **Media → Upload media** opens the file picker of the system. While a file uploads you see
-  its progress and can pause it, and you can go on editing. After a lost connection it
+  its progress and can cancel it, and you can go on editing. After a lost connection it
   goes on by itself.
 - Without a connection you can keep editing. A note says so, and your changes are saved
   when the server is back.
@@ -284,6 +285,7 @@ editor were checked with the app on a Linux desktop. These still need a real dev
 - the Windows installer and its shortcut, and adding it to Armoury Crate
 - the AppImage in Gaming Mode, and the values Steam sets there
 - full screen on both devices, sleep and resume
+- in Gaming Mode, the second window that opens for a server, and the picker of the system
 
 ## 中文说明
 
@@ -303,7 +305,9 @@ editor were checked with the app on a Linux desktop. These still need a real dev
 ### 连接到服务器
 
 在工程列表上方选择「连接到服务器」，输入[自己的服务器](docker/WEB.md)的地址，即可全屏编辑服务器上的工程，无需浏览器。
+这是在掌机上使用服务器最简单的方式：无需安装证书，只用手柄即可。请先在电脑上打开邀请链接并设置密码。
 如果服务器使用自己的证书，应用会显示指纹：请在服务器上运行 `./docker/web-fingerprint.sh`，内容完全相同时才选择「信任此服务器」。
+登录时，在输入框上按 A 会打开屏幕键盘，按 Menu 进入下一项，最后一项填完后即登录。
 「返回应用」在编辑器菜单、工程列表的账户菜单和登录页中。下载的文件保存在设备的「下载」文件夹。
 
 ### 手柄
@@ -340,9 +344,9 @@ editor were checked with the app on a Linux desktop. These still need a real dev
 推荐在掌机上使用桌面应用：素材留在本机，文件浏览器无需设置。
 
 **自己的服务器**：也可以在另一台电脑上运行需要登录的网页编辑器，设置方法见 [docker/WEB.md](docker/WEB.md)。
-在掌机浏览器中打开服务器地址并在末尾加上 `?ui=handheld`，然后登录（登录时请用触屏和系统键盘）。如果登录后是桌面布局，按一次顶栏的手柄按钮。
+设置好后在应用中[连接](#连接到服务器)。没有应用时，在浏览器中打开服务器地址并在末尾加上 `?ui=handheld`。
 
-- 「素材 → 上传素材」打开系统文件选择器；上传时可以看到进度、暂停并继续剪辑，断网后会自动续传。
+- 「素材 → 上传素材」打开系统文件选择器；上传时可以看到进度、取消上传，也可以继续剪辑，断网后会自动续传。
 - 断网时可以继续剪辑，恢复连接后自动保存。同一时间只有一个窗口可以编辑，其他窗口可点提示中的「接手编辑」。
 - 导出在服务器上进行，关闭浏览器也会继续；完成后在「菜单 → 导出历史」中下载。
 - Agent 和设置只对管理员显示；只能查看工程的人看不到编辑按钮。「菜单 → 退出登录」会先保存再退出。

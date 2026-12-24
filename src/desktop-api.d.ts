@@ -96,6 +96,7 @@ declare global {
       projectStore(request: ProjectStoreRequest): Promise<ProjectStoreResponse>;
       editorCredentials(): Promise<EditorBootstrapInfo>;
       connectToServer(address: string, acceptedFingerprint?: string): Promise<ServerAnswer>;
+      giveUpServer(): Promise<void>;
       subscribeLostServer(listener: (lost: LostServer) => void): () => void;
       updates: DesktopUpdateApi;
       inference: DesktopInferenceApi;

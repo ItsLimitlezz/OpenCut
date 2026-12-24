@@ -88,9 +88,10 @@ export function padHands(app: HandheldPage): Hands {
     async type(text) {
       for (const key of text) {
         for (let step = 0; step < 20; step += 1) {
-          const [from, to] = await run<[string, string]>(`[document.querySelector('.hh-osk [data-cursor]').dataset.oskKey,
-            [...document.querySelectorAll('.hh-osk-key')].find((e) => e.getAttribute('aria-label') === '${key}').dataset.oskKey]`);
+          const [from, to] = await run<[string, string | undefined]>(`[document.querySelector('.hh-osk [data-cursor]').dataset.oskKey,
+            [...document.querySelectorAll('.hh-osk-key')].find((e) => e.getAttribute('aria-label') === '${key}')?.dataset.oskKey]`);
           if (from === to) break;
+          if (!to) { await press('view'); continue; } // It is on another page of the keyboard.
           const [row, column] = from.split(',').map(Number) as [number, number];
           const [toRow, toColumn] = to.split(',').map(Number) as [number, number];
           await press(toRow < row ? 'up' : toRow > row ? 'down' : toColumn < column ? 'left' : 'right');
