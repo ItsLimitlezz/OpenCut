@@ -149,7 +149,8 @@ export function indexStoreKey(key: string, value: unknown): void {
     ).run(key, digest);
     db.exec('COMMIT');
   } catch {
-    db.exec('ROLLBACK');
+    // The value itself is stored already. Its next write indexes it again.
+    try { db.exec('ROLLBACK'); } catch { /* SQLite did it, for example on a full disk */ }
   }
 }
 

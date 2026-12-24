@@ -2,8 +2,8 @@ import { runProjectMigrations } from '../../src/persist/migrations/index.ts';
 import { revisionOf } from '../../src/agent/external-edit-session.ts';
 import type { ProjectDoc } from '../../src/editor/types.ts';
 import {
-  withSerializedProjectStore,
-  type LockedProjectStore,
+  withAtomicProjectStore,
+  type AtomicProjectStore,
   type StoredEntryValue,
 } from '../plugins/project-store.ts';
 import {
@@ -46,11 +46,11 @@ function ownershipCompatibility(entry: StoredEntryValue, projectId: string): 'ab
 }
 
 
-async function storedProject(
-  store: LockedProjectStore,
+function storedProject(
+  store: AtomicProjectStore,
   projectId: string,
-): Promise<{ doc: ProjectDoc; revision: string } | null> {
-  const entry = await store.readEntry(`project:${projectId}`);
+): { doc: ProjectDoc; revision: string } | null {
+  const entry = store.readEntry(`project:${projectId}`);
   const doc = entry.found ? normalizedProject(entry.value) : null;
   return doc ? { doc, revision: revisionOf(doc) } : null;
 }
@@ -64,12 +64,12 @@ export async function claimBrowserProjectOwnership(
   if (!validProjectEditOwnershipIdentity(projectId, ownerId) || !expectedRevision) {
     return { status: 'blocked' };
   }
-  return withSerializedProjectStore(async (store) => {
-    const project = await storedProject(store, projectId);
+  return withAtomicProjectStore((store) => {
+    const project = storedProject(store, projectId);
     if (!project || project.revision !== expectedRevision) {
       return { status: 'stale', currentRevision: project?.revision };
     }
-    const entry = await store.readEntry(projectEditOwnershipKey(projectId));
+    const entry = store.readEntry(projectEditOwnershipKey(projectId));
     const compatibility = ownershipCompatibility(entry, projectId);
     if (compatibility === 'blocked') return { status: 'blocked' };
     const current = compatibility === 'current' ? parseProjectEditOwnership(entry.value, projectId)! : null;
@@ -103,7 +103,7 @@ export async function claimBrowserProjectOwnership(
       epoch: sameOwner ? current.epoch : (current?.epoch ?? 0) + 1,
       baseRevision: expectedRevision,
     };
-    await store.writeEntry(projectEditOwnershipKey(projectId), renewedProjectEditOwnership(claim, expectedRevision));
+    store.writeEntry(projectEditOwnershipKey(projectId), renewedProjectEditOwnership(claim, expectedRevision));
     return { status: 'claimed', claim };
   });
 }
@@ -115,10 +115,10 @@ export async function claimOfflineProjectOwnership(
   if (!validProjectEditOwnershipIdentity(projectId, ownerId)) {
     return { status: 'blocked' };
   }
-  return withSerializedProjectStore(async (store) => {
-    const project = await storedProject(store, projectId);
+  return withAtomicProjectStore((store) => {
+    const project = storedProject(store, projectId);
     if (!project) return { status: 'missing' };
-    const entry = await store.readEntry(projectEditOwnershipKey(projectId));
+    const entry = store.readEntry(projectEditOwnershipKey(projectId));
     const compatibility = ownershipCompatibility(entry, projectId);
     if (compatibility === 'blocked') return { status: 'blocked' };
     const current = compatibility === 'current' ? parseProjectEditOwnership(entry.value, projectId)! : null;
@@ -131,7 +131,7 @@ export async function claimOfflineProjectOwnership(
       epoch: (current?.epoch ?? 0) + 1,
       baseRevision: project.revision,
     };
-    await store.writeEntry(projectEditOwnershipKey(projectId), renewedProjectEditOwnership(claim, project.revision));
+    store.writeEntry(projectEditOwnershipKey(projectId), renewedProjectEditOwnership(claim, project.revision));
     return { status: 'claimed', claim, ...project };
   });
 }
@@ -140,15 +140,15 @@ export async function renewProjectEditOwnership(
   claim: ProjectEditOwnershipClaim,
   _baseRevision = claim.baseRevision,
 ): Promise<OwnershipRenewResult> {
-  return withSerializedProjectStore(async (store) => {
-    const ownership = await store.readEntry(projectEditOwnershipKey(claim.projectId));
+  return withAtomicProjectStore((store) => {
+    const ownership = store.readEntry(projectEditOwnershipKey(claim.projectId));
     if (ownershipCompatibility(ownership, claim.projectId) === 'blocked') return { status: 'blocked' };
     const current = parseProjectEditOwnership(ownership.value, claim.projectId);
     if (!current
       || current.ownerKind !== claim.ownerKind
       || current.ownerId !== claim.ownerId
       || current.epoch !== claim.epoch) return { status: 'stale' };
-    const project = await storedProject(store, claim.projectId);
+    const project = storedProject(store, claim.projectId);
     // Renewal is a lease refresh for a still-owning transport, not a content
     // compare-and-swap. A different owner/epoch (a real takeover) is rejected
     // above, and an expired lease is only revivable while this exact owner is
@@ -160,7 +160,7 @@ export async function renewProjectEditOwnership(
     // actually stored instead of killing the edit session.
     if (!project) return { status: 'stale' };
     const renewed = { ...claim, baseRevision: project.revision };
-    await store.writeEntry(
+    store.writeEntry(
       projectEditOwnershipKey(claim.projectId),
       renewedProjectEditOwnership(renewed, project.revision),
     );
@@ -169,15 +169,15 @@ export async function renewProjectEditOwnership(
 }
 
 export async function releaseProjectEditOwnership(claim: ProjectEditOwnershipClaim): Promise<void> {
-  await withSerializedProjectStore(async (store) => {
+  await withAtomicProjectStore((store) => {
     const key = projectEditOwnershipKey(claim.projectId);
-    const entry = await store.readEntry(key);
+    const entry = store.readEntry(key);
     const current = parseProjectEditOwnership(entry.value, claim.projectId);
     if (!current
       || current.ownerKind !== claim.ownerKind
       || current.ownerId !== claim.ownerId
       || current.epoch !== claim.epoch) return;
-    await store.writeEntry(key, {
+    store.writeEntry(key, {
       ...renewedProjectEditOwnership(current, current.baseRevision),
       leaseExpiresAt: 0,
     });

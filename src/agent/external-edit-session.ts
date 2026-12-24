@@ -51,8 +51,9 @@ export class ExternalEditSessionOutcomeError extends Error {
   constructor(
     outcome: Exclude<ExternalEditSessionTerminalStatus, 'applied'>,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'ExternalEditSessionOutcomeError';
     this.outcome = outcome;
   }

@@ -37,18 +37,12 @@ export function rejectedOfflineCommit(input: {
   readonly editorUrl: string;
 }): OfflineReviewFailure {
   const { result } = input;
-  const outcome = input.disposed
-    ? 'cancelled'
-    : result.status === 'metadata-conflict'
-      ? 'failed'
-      : 'stale';
+  const outcome = input.disposed ? 'cancelled' : 'stale';
   const message = input.disposed
     ? 'The MCP transport closed before commit; the incremental draft checkpoint was preserved.'
     : result.status === 'browser-takeover'
       ? `Project ${input.projectId} opened in a browser before commit. Start a new MCP session at ${input.editorUrl}.`
-      : result.status === 'stale'
-        ? `Stored project ${input.projectId} changed before commit. Start a new MCP session.`
-        : 'Project metadata kept changing; no offline edits were written.';
+      : `Stored project ${input.projectId} changed before commit. Start a new MCP session.`;
   return { outcome, message, staleProposal: outcome === 'stale' };
 }
 

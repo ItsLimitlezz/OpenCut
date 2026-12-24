@@ -165,7 +165,7 @@ export class OfflineExternalEditRuntime {
       } catch (error) {
         if (error instanceof ExternalEditorCallError) throw error;
         const message = error instanceof Error ? error.message : String(error);
-        throw new ExternalEditorCallError('failed', message);
+        throw new ExternalEditorCallError('failed', message, { cause: error });
       } finally {
         if (releaseAfter) {
           await this.persistence.releaseOwnership(this.ownership).catch((error: unknown) =>
@@ -298,7 +298,7 @@ export class OfflineExternalEditRuntime {
       const message = redactTextForAgentRuntime(
         error instanceof Error ? error.message : String(error),
       ).slice(0, 1_200);
-      throw new ExternalEditorCallError('failed', message);
+      throw new ExternalEditorCallError('failed', message, { cause: error });
     }
     const failure = externalToolResultFailure(invocation, result);
     if (failure) {
@@ -306,7 +306,7 @@ export class OfflineExternalEditRuntime {
       throw new ExternalEditorCallError('failed', projectedFailureMessage(projected));
     }
     const captured = captureExternalToolActions(candidate, name, args);
-    const reconciled = reconcileExternalEditSession(captured, live.doc, live.revision);
+    const reconciled = (this.persistence.reconcile ?? reconcileExternalEditSession)(captured, live.doc, live.revision);
     if (reconciled.status === 'conflict') {
       this.failActiveSessions('stale');
       throw conflictingEditError(this.projectId, reconciled.conflicts);

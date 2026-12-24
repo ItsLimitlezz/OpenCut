@@ -4,7 +4,7 @@
 import { makeDraft } from '../editor/store.ts';
 import type { ProjectDoc } from '../editor/types.ts';
 import { revisionOf, type ExternalEditSession } from './external-edit-session.ts';
-import { mergeProjectEdit } from './external-edit-merge.ts';
+import { mergeProjectEdit, withViewOf } from './external-edit-merge.ts';
 
 export type ExternalEditSessionReconcileResult =
   | { readonly status: 'conflict'; readonly conflicts: readonly string[] }
@@ -20,12 +20,17 @@ export function reconcileExternalEditSession(
   liveRevision = revisionOf(liveDoc),
 ): ExternalEditSessionReconcileResult {
   if (session.status !== 'drafting' || !session.draft) return { status: 'ok', session };
-  const merged = mergeProjectEdit(session.baseDoc, session.draft.getDoc(), liveDoc);
+  const drafted = session.draft.getDoc();
+  if (session.baseRevision === liveRevision) {
+    // Nothing to merge. Comparing whole documents to find that out is slow on a large project.
+    const doc = withViewOf(drafted, liveDoc);
+    return {
+      status: 'ok',
+      session: doc === drafted ? session : { ...session, draft: makeDraft(doc), updatedAt: Date.now() },
+    };
+  }
+  const merged = mergeProjectEdit(session.baseDoc, drafted, liveDoc);
   if (merged.status === 'conflict') return merged;
-  if (
-    session.baseRevision === liveRevision
-    && revisionOf(merged.doc) === revisionOf(session.draft.getDoc())
-  ) return { status: 'ok', session };
   return {
     status: 'ok',
     session: {
@@ -48,10 +53,11 @@ export function reconcileExternalEditSessions<T extends { readonly session: Exte
   liveDoc: ProjectDoc,
   liveRevision: string,
   replace: (state: T, session: ExternalEditSession) => T,
+  reconcile = reconcileExternalEditSession,
 ): ReconcileDraftStatesResult<T> {
   const changed: T[] = [];
   for (const state of states) {
-    const result = reconcileExternalEditSession(state.session, liveDoc, liveRevision);
+    const result = reconcile(state.session, liveDoc, liveRevision);
     if (result.status === 'conflict') return result;
     if (result.session !== state.session) changed.push(replace(state, result.session));
   }

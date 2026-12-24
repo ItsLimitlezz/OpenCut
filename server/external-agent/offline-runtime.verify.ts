@@ -269,6 +269,26 @@ assert.equal(coeditStore.current.timelines[0]!.height, 1920);
 assert.equal(coeditStore.current.timelines[0]!.name, 'Manual rename', 'human edit is kept');
 assert.equal(coeditStore.current.timelines[0]!.selectedId, 'clip-clicked-by-human', 'human selection is kept');
 
+// The same view stays when nobody else changed the project: an agent that creates a timeline or adds a
+// clip does not switch what the editor shows, so later edits still go to the timeline that was open.
+{
+  const store = new MemoryPersistence(projectDoc());
+  store.current.timelines[0]!.selectedId = 'clip-clicked-by-human';
+  const agent = await OfflineExternalEditRuntime.create(projectId, editorUrl, {
+    persistence: store,
+    isBrowserConnected: () => false,
+  });
+  const id = editSessionId(await agent.execute('begin_edit_session', { approvalMode: 'auto' }));
+  await agent.execute('manage_timelines', { editSessionId: id, action: 'create', name: 'Second' });
+  await agent.execute('edit_item', { editSessionId: id, adds: [{ type: 'text', text: 'Hi' }] });
+  await agent.execute('review_edit_session', { editSessionId: id });
+  const { activeTimelineId, timelines } = store.current;
+  assert.equal(activeTimelineId, 'timeline-1');
+  assert.deepEqual(timelines.map(({ name, items, selectedId }) => [name, items.length, selectedId]), [
+    ['Timeline 1', 1, 'clip-clicked-by-human'], ['Second', 0, null],
+  ]);
+}
+
 class CommitRacePersistence extends MemoryPersistence {
   override async commitProject(input: Parameters<MemoryPersistence['commitProject']>[0]) {
     const live = structuredClone(this.current);
