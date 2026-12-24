@@ -31,6 +31,7 @@ import type {
   DirectoryWatchProgressEvent,
 } from '../shared/directory-import';
 import type { TranscriptWindowPayload } from '../shared/transcript-window';
+import type { LostServer, ServerAnswer } from '../shared/server-connection';
 interface DesktopExportDirectoryGrant {
   readonly grantId: string;
   readonly label: string;
@@ -94,6 +95,8 @@ declare global {
       revealExport(destinationId: string, filename: string): Promise<void>;
       projectStore(request: ProjectStoreRequest): Promise<ProjectStoreResponse>;
       editorCredentials(): Promise<EditorBootstrapInfo>;
+      connectToServer(address: string, acceptedFingerprint?: string): Promise<ServerAnswer>;
+      subscribeLostServer(listener: (lost: LostServer) => void): () => void;
       updates: DesktopUpdateApi;
       inference: DesktopInferenceApi;
     };

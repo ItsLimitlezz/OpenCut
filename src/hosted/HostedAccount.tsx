@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useT } from '../i18n/locale';
 import { theme, themeAlpha } from '../theme';
 import type { HostedPage } from '../../shared/hosted-editor';
+import { backToApp } from './appWindow';
 import { useDialogKeyboard } from './dialogKeyboard';
 import { logOut } from './leaving';
 
@@ -31,7 +32,8 @@ export function HostedAccount({ user }: { user: HostedPage['user'] }) {
             <span style={{ ...line, color: theme.textDim }}>
               {user.login}{user.isAdmin ? ` · ${t('管理员')}` : ''}
             </span>
-            <button type="button" disabled={leaving} onClick={() => void leave()} style={logOutButton}>{leaving ? t('正在保存…') : t('退出登录')}</button>
+            {backToApp && <button type="button" onClick={() => void backToApp!()} style={menuButton}>{t('返回应用')}</button>}
+            <button type="button" disabled={leaving} onClick={() => void leave()} style={menuButton}>{leaving ? t('正在保存…') : t('退出登录')}</button>
           </div>
         </>
       )}
@@ -51,7 +53,7 @@ const menu: React.CSSProperties = {
   boxShadow: `0 12px 36px ${themeAlpha.shadow(0.45)}`,
 };
 const line: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
-const logOutButton: React.CSSProperties = {
+const menuButton: React.CSSProperties = {
   font: 'inherit', width: '100%', minHeight: 30, marginTop: 6, cursor: 'pointer', color: theme.text,
   background: theme.panel, border: `0.5px solid ${theme.border}`, borderRadius: 4,
 };

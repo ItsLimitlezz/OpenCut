@@ -24,6 +24,7 @@ const EN = {
   logOutQuestion: 'Log out on this device?',
   logOut: 'Log out',
   back: 'Back to the editor',
+  toApp: 'Back to the app',
   needsScript: 'OpenChatCut needs JavaScript. Allow it for this page and load it again.',
 };
 export type LoginText = Readonly<Record<keyof typeof EN, string>>;
@@ -50,6 +51,7 @@ const ZH: LoginText = {
   logOutQuestion: '要在此设备上退出登录吗？',
   logOut: '退出登录',
   back: '返回编辑器',
+  toApp: '返回应用',
   needsScript: 'OpenChatCut 需要 JavaScript。请为此页面启用后重新加载。',
 };
 
@@ -75,6 +77,7 @@ const IT: LoginText = {
   logOutQuestion: 'Uscire su questo dispositivo?',
   logOut: 'Esci',
   back: 'Torna all’editor',
+  toApp: 'Torna all’app',
   needsScript: 'OpenChatCut richiede JavaScript. Consentilo per questa pagina e ricaricala.',
 };
 
@@ -100,6 +103,7 @@ const RU: LoginText = {
   logOutQuestion: 'Выйти на этом устройстве?',
   logOut: 'Выйти',
   back: 'Вернуться в редактор',
+  toApp: 'Вернуться в приложение',
   needsScript: 'Для OpenChatCut нужен JavaScript. Разрешите его для этой страницы и обновите её.',
 };
 
@@ -125,6 +129,7 @@ const KO: LoginText = {
   logOutQuestion: '이 기기에서 로그아웃할까요?',
   logOut: '로그아웃',
   back: '편집기로 돌아가기',
+  toApp: '앱으로 돌아가기',
   needsScript: 'OpenChatCut에는 JavaScript가 필요합니다. 이 페이지에서 허용한 후 새로 고치세요.',
 };
 
@@ -150,6 +155,7 @@ const TH: LoginText = {
   logOutQuestion: 'ออกจากระบบบนอุปกรณ์นี้หรือไม่',
   logOut: 'ออกจากระบบ',
   back: 'กลับไปที่ตัวแก้ไข',
+  toApp: 'กลับไปที่แอป',
   needsScript: 'OpenChatCut ต้องใช้ JavaScript อนุญาตสำหรับหน้านี้แล้วโหลดใหม่',
 };
 

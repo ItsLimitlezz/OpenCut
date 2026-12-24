@@ -9,10 +9,11 @@ import mcpGuide from './mcpGuide';
 import media from './media';
 import settings from './settings';
 import hostedTransfer from './hostedTransfer';
+import serverConnection from './serverConnection';
 import topbar from './topbar';
 import transcript from './transcript';
 
 export const IT: Record<string, string> = Object.assign(
   {}, hostedSession,
-  captions, components, handheld, localModels, media, settings, mcpGuide, topbar, transcript, hostedTransfer,
+  captions, components, handheld, localModels, media, settings, mcpGuide, topbar, transcript, hostedTransfer, serverConnection,
 );
