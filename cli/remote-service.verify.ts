@@ -395,9 +395,20 @@ async function exports(): Promise<Child> {
   const { path } = await remote(laptop, 'download', artifactId, ...inProject, '--out', LAPTOP);
   assert.equal(path, join(LAPTOP, 'First cut.mp4'));
   assert.equal(framesOf(path), 36);
+  // The same picture as a still, which the client saves as a file and an agent sees as an image.
+  const look = ['render_frames', ...inProject, '--args', '{"frames":[0]}', '--out', LAPTOP];
+  const { images: [still] } = await remote(laptop, ...look);
+  assert.equal(still.path, join(LAPTOP, 'frame-000000.jpg'));
+  assert.equal((await refused(1, laptop, ...look)).code, 'target_exists');
+  const { content } = await direct.client.callTool({ name: 'render_frames', arguments: { projectId: cutProject, frames: [0] } }) as Json;
+  assert.deepEqual(content.map(({ type }: Json) => type), ['text', 'image']);
+  const seen = join(TEST_ROOT, 'seen.jpg');
+  writeFileSync(seen, content[1].data, 'base64');
   // The source is black before the part that was cut out.
-  const [red, green, blue] = colourOf(path);
-  assert(red > 180 && green < 60 && blue < 60, `the first frame is not red: ${[red, green, blue]}`);
+  for (const picture of [path, still.path, seen]) {
+    const [red, green, blue] = colourOf(picture);
+    assert(red > 180 && green < 60 && blue < 60, `${picture} is not red: ${[red, green, blue]}`);
+  }
   return service;
 }
 

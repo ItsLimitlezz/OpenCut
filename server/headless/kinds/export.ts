@@ -41,7 +41,7 @@ function publicMessage(error: { readonly message: string }): string {
   return clientErrorMessage(message.split('\n', 1)[0]).slice(0, 500);
 }
 
-const MEDIA_MISSING = 'Media on this timeline is missing or cannot be read. Import or replace it, then export again.';
+const MEDIA_MISSING = 'Some media is missing or cannot be read. Import or replace it, then try again.';
 
 export function exportRefusal(error: unknown): ApiError {
   // The exporter says RangeError when the frames do not fit the timeline.

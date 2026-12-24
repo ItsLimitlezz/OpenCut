@@ -12,7 +12,7 @@ import { registerMediaReference } from '../media-references.ts';
 import { getStoredEntry, setStoredEntry } from '../plugins/project-store.ts';
 import type { JsonObject, Principal } from './contract.ts';
 import { createDispatcher } from './dispatch.ts';
-import { replaceStillRenderer, stopFrames } from './frames.ts';
+import { replaceStillRenderer, startFrames, stopFrames } from './frames.ts';
 import { OPERATIONS } from './registry.ts';
 
 type Input = Parameters<Parameters<typeof replaceStillRenderer>[0]>[0];
@@ -28,6 +28,9 @@ replaceStillRenderer((input) => new Promise((resolve, reject) => {
   input.signal.addEventListener('abort', () => reject(new Error('Target closed.')), { once: true });
   if (instant) finish();
 }));
+
+const logged: string[] = [];
+console.error = (...line: unknown[]) => { logged.push(line.map(String).join(' ')); };
 
 const dispatcher = createDispatcher(OPERATIONS);
 const reader = principal(['read']);
@@ -60,6 +63,7 @@ const key = `project:${projectId}`;
   assert.equal(timelineId, ((await getStoredEntry(key)).value as ProjectDoc).activeTimelineId);
   const framesOf = async (args: JsonObject) => (await look({ projectId, ...args })).images.map(({ frame }: JsonObject) => frame);
   assert.deepEqual(await framesOf({ seconds: [1.5, 0, 0.01] }), [45, 0], 'the nearest frame, once');
+  assert.deepEqual(await framesOf({ seconds: [1.99] }), [59], 'still inside, so not frame 60');
   assert.deepEqual(await framesOf({}), [8, 23, 38, 53]);
   assert.equal(renders.at(-1)!.longEdge, 640);
   await look({ projectId, longEdge: 200 });
@@ -70,7 +74,7 @@ const key = `project:${projectId}`;
 {
   const drawn = renders.length;
   await refused(look({ projectId, frames: [59, 60] }), 'invalid_request', /Frame 60 is past the end: this timeline has the frames 0 to 59, at 30 per second/);
-  await refused(look({ projectId, seconds: [1e300] }), 'invalid_request', /past the end/);
+  for (const time of [2, 1e300]) await refused(look({ projectId, seconds: [time] }), 'invalid_request', /past the end/);
   await refused(look({ projectId, frames: [1], seconds: [1] }), 'invalid_request', /not both/);
   await refused(look({ projectId, timelineId: 'a', assetId: 'b' }), 'invalid_request', /not both/);
   await refused(look({ projectId, frames: Array.from({ length: 13 }, (_, index) => index) }), 'invalid_request', /12/);
@@ -119,7 +123,7 @@ const { id: media } = await createTestProject('Media', 0);
 
   instant = false;
   const links = join(uploadDir(), 'export-references');
-  for (const end of ['finish', 'fail', 'leave'] as const) {
+  for (const end of ['finish', 'fail', 'full', 'leave'] as const) {
     const caller = new AbortController();
     const drawn = renders.length;
     const film = look({ projectId: media, assetId: 'film', frames: [119] }, reader, caller.signal);
@@ -136,6 +140,10 @@ const { id: media } = await createTestProject('Media', 0);
       render.fail(new Error(`cannot decode ${uploadDir()}/outside.mp4`));
       const { message } = await refused(film, 'export_rejected', /cannot decode/);
       assert(!message.includes(uploadDir()), 'no host path in the answer');
+      assert(logged.some((line) => line.includes(`cannot decode ${uploadDir()}`)), 'the log has the rest');
+    } else if (end === 'full') {
+      render.fail(Object.assign(new Error('no space left'), { code: 'ENOSPC' }));
+      await refused(film, 'storage_full');
     } else {
       caller.abort();
       await refused(film, 'unavailable', /cancelled/);
@@ -199,8 +207,12 @@ const { id: media } = await createTestProject('Media', 0);
   const began = renders.length;
   const ended = [look({ projectId }), look({ projectId }, other)].map((call) => refused(call, 'unavailable', /service is stopping/));
   await until(() => renders.length > began);
+  instant = true;
+  const late = refused(look({ projectId }), 'unavailable', /service is stopping/); // Not at the queue yet.
   await stopFrames();
-  await Promise.all(ended);
+  await Promise.all([...ended, late]);
   assert.equal(renders.length, began + 1);
+  startFrames();
+  assert.equal((await look({ projectId })).images.length, 4, 'a service that starts again draws again');
 }
 console.log('headless frames.verify: ok');

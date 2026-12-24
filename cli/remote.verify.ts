@@ -259,8 +259,16 @@ assert.equal((jsonLines(unexplained.stderr)[0].error as JsonObject).code, 'not_f
   assert.equal(taken.status, 1);
   assert.equal((jsonLines(taken.stderr)[0].error as JsonObject).code, 'target_exists');
   assert.deepEqual(readdirSync(folder).map((name) => readFileSync(join(folder, name), 'utf8')), ['mine'], 'all of them or none');
+  // The second image cannot be written, as on a full disk: what was there stays, and nothing half done.
+  mkdirSync(`${paths[1]}.part`);
+  const full = await occ([...command, '--force', '--json']);
+  assert.equal(full.status, 1);
+  assert.equal((jsonLines(full.stderr)[0].error as JsonObject).code, 'local_file');
+  rmSync(`${paths[1]}.part`, { recursive: true });
+  assert.deepEqual(readdirSync(folder).map((name) => readFileSync(join(folder, name), 'utf8')), ['mine']);
   assert.deepEqual(await resultOf([...command, '--force']), answer);
   assert.equal(readFileSync(paths[1]!, 'utf8'), 'picture 1200');
+  assert.equal(readdirSync(folder).length, 2);
 }
 
 // --- ops, upload, download, wait -----------------------------------------------

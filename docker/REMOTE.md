@@ -159,11 +159,11 @@ occ remote render_frames --project "$project" --out frames --force --args "{\"as
 The files are named after their frame, such as `frame-000018.jpg`. `--force` replaces files that are already there.
 
 - **What.** The active timeline, another one with `timelineId`, or one file of the project with `assetId`. The frames of a file are the ones that `sourceStartFrame` counts. With `expectedRevision`, the call fails with `stale_revision` if the project is no longer the one you read. The answer names the revision that was drawn.
-- **Which frames.** Up to 12, as `frames` or `seconds`. Without either you get 4 spread over the whole length.
+- **Which frames.** Up to 12, as `frames` or `seconds`. Without either you get 4 spread over the whole length, or 1 of a picture.
 - **Size.** JPEG with a long side of 640 pixels. `longEdge` takes 160 to 1024. An image is never larger than the original.
 - **Time.** Usually some seconds. The service draws for one call at a time, in the order they came, and next to a running export. A call may draw for 5 minutes. A key can have 8 calls open. If you stop the command, the service stops drawing.
 
-A call fails with `export_rejected`, and says why, if there is nothing to see, for example on a timeline with only sound, if a media file is missing, or if a motion graphic has an error. A timeline with sound and captions does work. Where nothing covers the picture you see a dark checkerboard, which the export also has. Of an animated GIF on a timeline you see the first picture. The export plays it.
+A call fails with `export_rejected`, and says why, if there is nothing to see, for example on a timeline with only sound, if a media file is missing, if a motion graphic has an error, or if a font cannot be loaded. Most caption styles and fonts come from Google Fonts, which the container cannot reach, so exports fail there too. The default caption style `black-bar`, `bili`, `tiktok` and the font Noto Sans SC work without internet. A timeline with sound and captions does work. Where nothing covers the picture you see a dark checkerboard, which the export also has. Of an animated GIF on a timeline you see the first picture. The export plays it.
 
 ## 5. When the project has changed
 

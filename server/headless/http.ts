@@ -11,7 +11,7 @@ import { authenticate } from './auth.ts';
 import { readJsonBody } from './body.ts';
 import { API_PREFIX, ApiError, ERROR_STATUS, type Operation, type Principal } from './contract.ts';
 import { createDispatcher, toApiError } from './dispatch.ts';
-import { stopFrames } from './frames.ts';
+import { startFrames, stopFrames } from './frames.ts';
 import { recoverJobs, resumeJobs, stopJobs } from './jobs.ts';
 import { removeStaleRenders } from './kinds/export.ts';
 import { handleHeadlessMcp } from './mcp.ts';
@@ -180,6 +180,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
         await Promise.all([
           recoverUploads(), recoverImports(), recoverArtifacts(), recoverJobs(), recoverProposals(), releaseInterruptedEdits(),
         ]);
+        startFrames();
         await tidy();
         tidying = setInterval(tidy, TIDY_MS).unref();
         resumeJobs(); // Last: recovering artifacts removes files that a job is just storing.

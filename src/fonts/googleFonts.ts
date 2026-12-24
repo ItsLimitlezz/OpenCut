@@ -78,7 +78,13 @@ export function ensureFont(family: string, _fontWeight = 400): Promise<void> {
     .then((font) => font.waitUntilDone())
     .catch((error: unknown) => {
       fontPromises.delete(faceKey);
-      throw error;
+      // The browser says only "Failed to fetch", and that is all a client of the render would hear.
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `The font "${canonical}" could not be loaded from Google Fonts (${reason}). `
+          + 'Without internet access, use one that comes with the app, such as "Noto Sans SC".',
+        { cause: error },
+      );
     });
   fontPromises.set(faceKey, promise);
   return promise;

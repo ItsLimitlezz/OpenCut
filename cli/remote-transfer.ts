@@ -296,7 +296,14 @@ export function saveFrames(client: RemoteClient, { args, out, force }: {
       { image: { ...image, path: resolve(out, `frame-${String(Number(image.frame)).padStart(6, '0')}.jpg`) }, data }
     ));
     for (const { image } of files) requireFree(image.path, force);
-    for (const { image, data } of files) await writeFile(image.path, data, 'base64');
+    // All of them or none: a disk that fills up must not leave half an image or half a set.
+    const parts = files.map(({ image }) => `${image.path}.part`);
+    try {
+      for (const [index, { data }] of files.entries()) await writeFile(parts[index]!, data, 'base64');
+      for (const [index, { image }] of files.entries()) await rename(parts[index]!, image.path);
+    } finally {
+      await Promise.all(parts.map((part) => rm(part, { force: true }).catch(() => undefined)));
+    }
     return { ...answer, images: files.map(({ image }) => image) };
   });
 }

@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { ensureBrowser } from '@remotion/renderer';
 import sharp from 'sharp';
 import type { MediaAsset, ProjectDoc, Timeline, TimelineItem } from '../../src/editor/types.ts';
 import { ffmpegBin } from '../media-binaries.ts';
@@ -178,6 +179,20 @@ try {
   // The last caption stays for one and a half seconds.
   const [word, silence] = await look({ projectId: spoken, seconds: [(page.start + page.end) / 2000, page.end / 1000 + 1.8] });
   assert(await brightest(word!) > 200 && await brightest(silence!) < 100, 'the caption shows while the word is spoken, and not after');
+
+  // The container has no network, so the font has to come with the app, and one that does not is named.
+  const chrome = await ensureBrowser() as { readonly path: string };
+  const configured = process.env.CC_BROWSER_EXECUTABLE;
+  process.env.CC_BROWSER_EXECUTABLE = join(TEST_ROOT, 'offline-chrome');
+  writeFileSync(process.env.CC_BROWSER_EXECUTABLE,
+    `#!/bin/sh\nexec '${chrome.path}' --host-resolver-rules='MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1' "$@"\n`, { mode: 0o700 });
+  const spokenAt = { projectId: spoken, seconds: [(page.start + page.end) / 2000] };
+  await refused(look(spokenAt), 'export_rejected', /font "Inter Tight" could not be loaded .* such as "Noto Sans SC"/);
+  await edit({ action: 'enable', preset: 'black-bar' });
+  assert(await brightest((await look(spokenAt))[0]!) > 200, 'a caption without internet');
+  if (configured === undefined) delete process.env.CC_BROWSER_EXECUTABLE;
+  else process.env.CC_BROWSER_EXECUTABLE = configured;
+
   await edit({ action: 'disable' });
   await refused(look({ projectId: spoken }), 'export_rejected', /only sound/);
 

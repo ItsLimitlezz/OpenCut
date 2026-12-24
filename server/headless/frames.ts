@@ -3,10 +3,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { evenMidpoints } from '../../src/agent/tools/frames-pick.ts';
 import { assetPreviewState } from '../../src/editor/assetPreview.ts';
-import { isSequenceGraphError, resolveTimelineRenderPlan } from '../../src/editor/sequenceGraph.ts';
+import { resolveTimelineRenderPlan } from '../../src/editor/sequenceGraph.ts';
 import { captionTrackEntries, isVisualItemKind, type ProjectDoc, type Timeline, type TimelineState } from '../../src/editor/types.ts';
 import { TaskLimiter } from '../task-limiter.ts';
 import { ApiError, serviceStopping, type JsonObject, type OperationContext, type ResultImage } from './contract.ts';
+import { storageFailure } from './dispatch.ts';
 import { exportRefusal } from './kinds/export.ts';
 import { requireProject, requireRevision } from './transaction.ts';
 
@@ -60,6 +61,7 @@ export function replaceStillRenderer(renderer: RenderStills): RenderStills {
 const turns = new TaskLimiter(1);
 /** The requests that are waiting or being rendered, each with the way to stop it. */
 const unfinished = new Map<AbortController, { readonly caller: string; readonly work: Promise<JsonObject> }>();
+let stopping = false;
 
 function timelineSubject(doc: ProjectDoc, timelineId = doc.activeTimelineId): Subject {
   const timeline = doc.timelines.find(({ id }) => id === timelineId);
@@ -100,7 +102,12 @@ function assetSubject(doc: ProjectDoc, assetId: string): Subject {
 
 function framesOf({ durationInFrames, state: { fps }, still, name }: Subject, { frames, seconds }: FramesArguments): number[] {
   if (frames && seconds) throw new ApiError('invalid_request', 'Give frames or seconds, not both.');
-  const chosen = frames ?? seconds?.map((time) => Math.round(time * fps)) ?? evenMidpoints(durationInFrames, still ? 1 : DEFAULT_IMAGES);
+  const nearest = (time: number): number => {
+    const frame = Math.round(time * fps);
+    // The last half frame would round to one that does not exist, but the time is still inside.
+    return frame === durationInFrames && time * fps < durationInFrames ? frame - 1 : frame;
+  };
+  const chosen = frames ?? seconds?.map(nearest) ?? evenMidpoints(durationInFrames, still ? 1 : DEFAULT_IMAGES);
   // The renderer would show the last frame instead, and the caller would take it for the one it asked for.
   const outside = chosen.find((frame) => frame >= durationInFrames);
   if (outside !== undefined) {
@@ -147,6 +154,10 @@ async function render(request: FramesArguments, controller: AbortController): Pr
       frames,
       longEdge: Math.min(longEdge, Math.max(state.width, state.height)),
       signal,
+    }).catch((error: unknown) => {
+      // The caller hears only its first line.
+      if (!signal.aborted) console.error('[headless] could not render still images:', error);
+      throw error;
     });
     const images: ResultImage[] = stills.map(({ frame, base64 }) => ({ frame, mediaType: 'image/jpeg', data: base64 }));
     return {
@@ -159,9 +170,9 @@ async function render(request: FramesArguments, controller: AbortController): Pr
     };
   } catch (error) {
     if (signal.aborted) throw signal.reason;
-    if (error instanceof ApiError) throw error;
-    // Its message names the timelines and clips, and needs no more words.
-    throw isSequenceGraphError(error) ? new ApiError('export_rejected', error.message) : exportRefusal(error);
+    // The dispatcher has the words for a full disk or a busy database.
+    if (error instanceof ApiError || storageFailure(error)) throw error;
+    throw exportRefusal(error);
   } finally {
     clearTimeout(limit);
     await cleanup?.().catch((error: unknown) => console.error('[headless] could not remove temporary media of still images:', error));
@@ -171,6 +182,7 @@ async function render(request: FramesArguments, controller: AbortController): Pr
 
 /** Resolves with the images as JSON. Rejects once the render has really stopped. */
 export async function renderFrames(request: FramesArguments, { principal, signal }: OperationContext): Promise<JsonObject> {
+  if (stopping) throw serviceStopping();
   const caller = principal.id;
   if ([...unfinished.values()].filter((entry) => entry.caller === caller).length >= MAX_UNFINISHED) {
     throw new ApiError('conflict', `This key already waits for ${MAX_UNFINISHED} calls of render_frames. Try again when one has answered.`);
@@ -189,8 +201,13 @@ export async function renderFrames(request: FramesArguments, { principal, signal
   }
 }
 
-/** End every render on shutdown. Its browser must not outlive the service. */
+export function startFrames(): void {
+  stopping = false;
+}
+
+/** End every render on shutdown and begin no other. Their browsers must not outlive the service. */
 export async function stopFrames(): Promise<void> {
+  stopping = true;
   for (const controller of unfinished.keys()) controller.abort(serviceStopping());
   const ended = Promise.allSettled([...unfinished.values()].map(({ work }) => work));
   await Promise.race([ended, delay(STOP_WAIT_MS, undefined, { ref: false })]);
