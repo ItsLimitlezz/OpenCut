@@ -1,8 +1,7 @@
 // The log of the service: what it would print, kept in a few files in the library that never
 // grow beyond a limit. Every text loses its secrets first, on the terminal too, because what
 // is printed there often ends up in a log as well.
-import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { formatWithOptions } from 'node:util';
@@ -51,7 +50,7 @@ function sizeOf(path: string): number {
 }
 
 /** Appends at once and not later, because the last words before a crash matter most. */
-function createWriter(onFailure: (error: unknown) => void): (level: LogLevel, message: string) => void {
+function createWriter(): (level: LogLevel, message: string) => void {
   let size: number | undefined;
   let failed = false;
   return (level, message) => {
@@ -71,28 +70,40 @@ function createWriter(onFailure: (error: unknown) => void): (level: LogLevel, me
       failed = false;
     } catch (error) {
       size = undefined;
-      if (!failed) onFailure(error); // Once, not for every line until it works again.
+      if (failed) return; // Said once, not for every line until it works again.
       failed = true;
+      console.error('[headless] cannot write the service log:', error);
     }
   };
 }
 
+/** Writes to the files while a service runs. */
+let write: ReturnType<typeof createWriter> | undefined;
+const redacting = new WeakSet<Console['log']>();
+
+/** For good: what a worker or a crash prints after the service has stopped can have secrets too. */
+function redactConsole(): void {
+  for (const name of Object.keys(LEVEL_OF) as Array<keyof typeof LEVEL_OF>) {
+    const print = console[name];
+    if (redacting.has(print)) continue;
+    console[name] = (...values: unknown[]) => {
+      // Nothing may be shortened before the secrets are out: half of one would not be recognised.
+      const message = cleanMessage(formatWithOptions({ maxStringLength: Infinity }, ...values));
+      print(message);
+      write?.(LEVEL_OF[name], message);
+    };
+    redacting.add(console[name]);
+  }
+}
+
 /** Everything printed through the console goes to the log too, until the returned function is called. */
 export function installServiceLog(about: string): () => void {
-  const originals = { ...console };
-  const write = createWriter((error) => originals.error(redactSecrets(`[headless] cannot write the service log: ${String(error)}`)));
-  const names = Object.keys(LEVEL_OF) as Array<keyof typeof LEVEL_OF>;
-  const replaced: Partial<Console> = Object.fromEntries(names.map((name) => [name, (...values: unknown[]) => {
-    // Nothing may be shortened before the secrets are out: half of one would not be recognised.
-    const message = cleanMessage(formatWithOptions({ maxStringLength: Infinity }, ...values));
-    originals[name](message);
-    write(LEVEL_OF[name], message);
-  }]));
-  Object.assign(console, replaced);
+  redactConsole();
+  write = createWriter();
   write('info', `${about} started, process ${process.pid}`);
   return () => {
-    write('info', `${about} stopped`);
-    for (const name of names) if (console[name] === replaced[name]) console[name] = originals[name];
+    write?.('info', `${about} stopped`);
+    write = undefined;
   };
 }
 
@@ -129,16 +140,24 @@ function parseLine(line: string): LogEntry | undefined {
   }
 }
 
-/** The newest entries, the oldest of them first. Works without a running service. */
-export async function readServiceLog({ limit = DEFAULT_LOG_ENTRIES, level = 'info' }: LogQuery): Promise<LogEntry[]> {
+function textOf(path: string): string {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw error;
+  }
+}
+
+/**
+ * The newest entries, the oldest of them first. Works without a running service.
+ * In one go, because a file that is renamed between two reads would be read twice.
+ */
+export function readServiceLog({ limit = DEFAULT_LOG_ENTRIES, level = 'info' }: LogQuery): LogEntry[] {
   const wanted = LOG_LEVELS.slice(LOG_LEVELS.indexOf(level));
   const newestFirst: LogEntry[] = [];
   for (let age = 0; age < MAX_FILES; age += 1) {
-    const text = await readFile(fileOf(age), 'utf8').catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return '';
-      throw error;
-    });
-    for (const line of text.split('\n').reverse()) {
+    for (const line of textOf(fileOf(age)).split('\n').reverse()) {
       // Read only as much as is needed: a file has thousands of lines.
       if (newestFirst.length === limit) return newestFirst.reverse();
       const entry = parseLine(line);

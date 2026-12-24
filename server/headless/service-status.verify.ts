@@ -71,12 +71,17 @@ if (process.getuid?.() !== 0) { // Root may write everywhere.
     chmodSync(folder, 0o700);
   }
 }
+const { error: print } = console;
+const logged: string[] = [];
+console.error = (what: string) => { logged.push(what); };
 closeSqliteProjectStore();
 renameSync(storePath(), `${storePath()}.kept`);
 writeFileSync(storePath(), 'not a database, and long enough to be looked at');
-assert.deepEqual(await failing(), ['database']);
+assert.deepEqual([await failing(), await failing()], [['database'], ['database']]);
+assert.deepEqual(logged, ['[headless] not ready, because the check "database" failed:'], 'the log has the reason, once');
 renameSync(`${storePath()}.kept`, storePath());
 assert.deepEqual(await failing(), [], 'it recovers by itself');
+console.error = print;
 
 // The frames go to one disk and the file to the other, so both need room before a job is accepted.
 {

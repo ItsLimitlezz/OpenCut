@@ -189,6 +189,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
         tidying = setInterval(tidy, TIDY_MS).unref();
         resumeJobs(); // Last: recovering artifacts removes files that a job is just storing.
       } catch (error) {
+        console.error('[headless] the service could not start:', error);
         release();
         throw error;
       }

@@ -30,8 +30,7 @@ export const serviceOperations: readonly Operation[] = [
       additionalProperties: false,
     },
     async run(query) {
-      const entries = await readServiceLog(query);
-      return { entries: entries.map((entry) => ({ ...entry, message: hideHostPaths(entry.message) })) };
+      return { entries: readServiceLog(query).map((entry) => ({ ...entry, message: hideHostPaths(entry.message) })) };
     },
   }),
 ];

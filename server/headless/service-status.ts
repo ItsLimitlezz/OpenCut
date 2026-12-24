@@ -60,6 +60,9 @@ async function freeDiskSpace(): Promise<Record<'library' | 'media' | 'temporary'
   return { library: library!, media: media!, temporary: temporary! };
 }
 
+/** The checks that failed last time. The log has the reason once, not for every request. */
+const failing = new Set<string>();
+
 export async function readiness(): Promise<Readiness> {
   const checks = await Promise.all(([
     ['database', 'The project database cannot be read. Read the log with "occ logs" and check the disk of the library.', async () => {
@@ -69,9 +72,19 @@ export async function readiness(): Promise<Readiness> {
       await Promise.all([runtimeProfile().rootDir, uploadDir(), tmpdir()].map(probeWritable));
     }],
     ['disk', 'Less than 1 GiB is free where the library, the media or temporary files are. Delete exports or free some space.', async () => {
-      if (Math.min(...Object.values(await freeDiskSpace())) < DEFAULT_LIMITS.freeDiskBytes) throw new Error('disk full');
+      if (Math.min(...Object.values(await freeDiskSpace())) < DEFAULT_LIMITS.freeDiskBytes) throw new Error('less than 1 GiB is free');
     }],
-  ] as const).map(async ([name, hint, check]) => check().then(() => ({ name, ok: true }), () => ({ name, ok: false, hint }))));
+  ] as const).map(async ([name, hint, check]) => {
+    try {
+      await check();
+      failing.delete(name);
+      return { name, ok: true };
+    } catch (error) {
+      if (!failing.has(name)) console.error(`[headless] not ready, because the check "${name}" failed:`, error);
+      failing.add(name);
+      return { name, ok: false, hint };
+    }
+  }));
   return { ok: checks.every(({ ok }) => ok), checks };
 }
 

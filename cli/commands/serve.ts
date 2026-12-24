@@ -131,6 +131,11 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
     listener.listen(where);
     await once(listener, 'listening').catch(error => { throw new CliError(`${problem} (${error.code}).`); });
   };
+  // Node would print this itself, with every secret in it. The process ends all the same.
+  process.once('uncaughtException', error => {
+    console.error('[headless] the service crashed:', error);
+    process.exit(1);
+  });
   // Take both addresses before start(): it takes over the jobs in the library, so it must not
   // run when the address shows that a service is already there. Requests wait for it.
   try {
@@ -153,11 +158,6 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
     }
     throw error;
   }
-  // Node would print this itself, with every secret in it. The process ends all the same.
-  process.once('uncaughtException', error => {
-    console.error('[headless] the service crashed:', error);
-    process.exit(1);
-  });
   isRunning = true;
   started.resolve();
   const shutdown = async () => {

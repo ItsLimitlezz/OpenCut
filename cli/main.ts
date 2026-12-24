@@ -80,9 +80,10 @@ Exit codes
   6  no valid answer from the service, or --timeout was reached
 
 Service
-  \`occ status\` asks the service on this machine how it is doing. The exit code is 1 if
-  it is not ready and 6 if it does not answer. \`occ logs\` prints the newest entries of
-  its log, also when the service does not run. Credentials are not in the log.
+  \`occ status\` asks the service on this machine, or the one in OCC_URL, how it is doing.
+  The exit code is 1 if it is not ready and 6 if it does not answer. \`occ logs\` prints the
+  newest entries of the log in the library of this machine, also when no service runs.
+  Credentials are not in the log.
 
 Projects
   <project> accepts a full id, a unique id prefix, or a unique name.`;

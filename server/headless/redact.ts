@@ -21,10 +21,14 @@ const RECOGNISABLE: readonly RegExp[] = [
   /\bocc1\.[^\s"'`,;)\]}]+/gid,
   /\b(?:bearer|basic)\s+([^\s"'`,;)\]}]+)/gid,
   // A field of a header, a query or an object, also as JSON inside of JSON.
-  /(?:token|secret|password|passwd|passphrase|api[-_]?key|access[-_]?key|private[-_]?key|credentials?|signature|authorization|cookie)(?:\\*["'])?\s{0,3}[:=]\s{0,3}(?:(?:bearer|basic|key|token)\s+)?(\\*"[^"]*|\\*'[^']*|[^\s"'`,;&)\]}]+)/gid,
+  // In lists of headers and in a Map, a comma or an arrow follows the quoted name.
+  /(?:token|secret|password|passwd|passphrase|api[-_]?key|access[-_]?key|private[-_]?key|credentials?|signature|authorization|cookie)(?:(?:\\*["'])?\s{0,3}[:=]>?|\\*["'],)\s{0,3}(?:(?:bearer|basic|key|token)\s+)?(\\*"[^"]*|\\*'[^']*|[^\s"'`,;&)\]}]+)/gid,
   /\bcookie:\s{0,3}([^\n"']+)/gid,
   // What a signed URL is signed with.
   /\b(?:https?|wss?):\/\/[^\s"'`<>?#]+((?:[?#][^\s"'`<>]+)?)/gid,
+  // The query without its host, as in the `path` of a request and the `search` of a URL object.
+  /\?([\w.~%[\]-]+=[^\s"'`<>]*)/gd,
+  /\bURLSearchParams \{([^}]*)/gd,
   /:\/\/([^\s"'`<>/]+)@/gd,
   /(?<![\w-])(?=[\w-]*\beyJ)[\w-]+\.[\w-]+\.[\w-]*/gd, // A JSON Web Token.
   // 32 random bytes in base64url, the form of every token that OpenChatCut makes.

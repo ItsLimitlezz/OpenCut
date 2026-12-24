@@ -3,10 +3,12 @@
 import { contextFor, createTestProject, OPERATOR_TOKEN, principal, refused, TEST_ROOT } from './test-library.ts';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import { setImmediate } from 'node:timers/promises';
 import { getKey, seedKeystore } from '../keystore.ts';
 import { OPERATOR } from './contract.ts';
 import { createDispatcher, toApiError } from './dispatch.ts';
@@ -67,10 +69,10 @@ const finish = installServiceLog('OpenChatCut test');
     `Basic ${Buffer.from(`user:${lines[0]}`).toString('base64')}`, `{"refresh_token":"${signature}"}`, `x-api-key: ${signature}`,
     `Cookie: a=1; session=${signature}`, `Authorization: Key ${signature}`, process.env.HTTPS_PROXY!, jwt,
   ]) {
-    const once = JSON.stringify({ text });
+    const json = JSON.stringify({ text });
     console.error('plain', text);
     console.error(nested(text));
-    console.warn(once, JSON.stringify(once), JSON.stringify(JSON.stringify(once)), { once, deep: { headers: { authorization: text } } });
+    console.warn(json, JSON.stringify(json), JSON.stringify(JSON.stringify(json)), { json, deep: { headers: { authorization: text } } });
     console.debug(Buffer.from(text), new Uint8Array(Buffer.from(text)), [text], new Map([[text, text]]));
     // Where util.inspect cuts long texts, and where the log does. What comes before is gone by then, or the end would not show.
     for (const length of [9_980, 8 * 1024 - 5, 64 * 1024 - 20]) {
@@ -80,6 +82,12 @@ const finish = installServiceLog('OpenChatCut test');
     }
     console.error(`${'x '.repeat(4 * 1024 - 2)}${text}`);
   }
+  // Addresses and headers as objects and lists, with a secret that has no form of its own.
+  for (const name of ['sig', 'X-Amz-Signature', 'key']) {
+    const address = new URL(`https://bucket.example/a.mp4?${name}=${signature}`);
+    console.error(address, address.searchParams, { path: address.pathname + address.search }, `GET ${address.pathname}${address.search} failed`);
+  }
+  console.error(new Map([['authorization', `Key ${signature}`]]), new Headers({ 'x-api-key': signature }), ['x-api-key', signature], [['Cookie', `a=${signature}`]]);
   const all = logFile();
   assertClean(all, 'the log');
   assertClean(JSON.stringify(await read({ limit: 500 })), 'the operation');
@@ -96,7 +104,7 @@ for (const text of [
 ]) assert.equal(redactSecrets(text), text);
 
 // A text made to be slow to search does not hold up the service.
-for (const part of ['https://', '-eyJ', '<aa ', ' aa', 'Uint8Array(1) [', '\\', '%25', 'cookie: ', 'token="', '://a']) {
+for (const part of ['https://', '-eyJ', '<aa ', ' aa', 'Uint8Array(1) [', '\\', '%25', 'cookie: ', 'token="', '://a', '?a', '"token",', 'URLSearchParams {']) {
   const before = process.cpuUsage();
   redactSecrets(`<aa${part.repeat(64 * 1024 / part.length)}`);
   const { user } = process.cpuUsage(before);
@@ -124,7 +132,7 @@ for (const part of ['https://', '-eyJ', '<aa ', ' aa', 'Uint8Array(1) [', '\\', 
   logOutput(output, '[long]');
   for (let sent = 0; sent < 200_000; sent += 10_000) output.write('y'.repeat(10_000));
   output.end(`${OPERATOR_TOKEN}\nnext\rlast`);
-  await new Promise((resolve) => output.once('close', resolve));
+  await once(output, 'close');
   assert.deepEqual((await read({ limit: 3 })).map(({ message }) => message), ['[long] (left out a line that is too long)', '[long] next', '[long] last']);
 }
 
@@ -166,7 +174,13 @@ for (const part of ['https://', '-eyJ', '<aa ', ' aa', 'Uint8Array(1) [', '\\', 
   finish();
   const began = printed.length;
   console.error('not in the log');
-  assert.equal(printed.length, began + 1);
+  // Such as a worker that is slow to end.
+  const output = new PassThrough();
+  logOutput(output, '[late]');
+  output.end(`${OPERATOR_TOKEN}\n`);
+  await once(output, 'close');
+  assert.deepEqual(printed.slice(began), ['not in the log', '[late] [redacted]']);
+  assert(!logFile().includes('[late]'));
   const again = installServiceLog('OpenChatCut next');
   const texts = async (args: object) => (await read(args)).map(({ message }) => message);
   const [started, ...before] = (await texts({ limit: 6 })).reverse();
@@ -187,8 +201,21 @@ if (process.platform !== 'win32') assert.deepEqual([statSync(FOLDER).mode & 0o77
   const files = readdirSync(FOLDER);
   assert.deepEqual(files.sort(), ['service.1.log', 'service.2.log', 'service.3.log', 'service.4.log', 'service.log']);
   for (const file of files) assert(statSync(join(FOLDER, file)).size <= 5 * 1024 * 1024);
-  const newest = await readServiceLog({ limit: 1000 });
+  const newest = readServiceLog({ limit: 1000 });
   assert.deepEqual(newest.map(({ message }) => Number.parseInt(message, 10)), Array.from({ length: 1000 }, (_, index) => 4000 + index), 'also across files');
+
+  // The files move on while somebody reads. No entry comes twice.
+  let count = 0;
+  const fill = () => console.info(`${count += 1} ${'text '.repeat(1500)}`);
+  while (statSync(join(FOLDER, 'service.log')).size < 5 * 1024 * 1024 - 9_000 || count < 1000) fill();
+  let isRead = false;
+  const reading = (async () => readServiceLog({ limit: 1000 }))().finally(() => { isRead = true; });
+  while (!isRead) {
+    fill();
+    await setImmediate();
+  }
+  const numbers = (await reading).map(({ message }) => Number.parseInt(message, 10));
+  assert.deepEqual([numbers.length, new Set(numbers).size], [1000, 1000]);
 
   // A log that cannot be written is said once, and the next line tries again.
   rmSync(FOLDER, { recursive: true });
@@ -200,7 +227,7 @@ if (process.platform !== 'win32') assert.deepEqual([statSync(FOLDER).mode & 0o77
   assert.match(printed[1]!, /cannot write the service log: Error: E/);
   rmSync(FOLDER);
   console.error('three');
-  assert.deepEqual((await readServiceLog({})).map(({ message }) => message), ['three']);
+  assert.deepEqual(readServiceLog({}).map(({ message }) => message), ['three']);
   end();
 }
 mkdirSync(FOLDER, { recursive: true });

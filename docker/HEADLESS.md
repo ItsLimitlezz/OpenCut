@@ -88,7 +88,7 @@ occ_server logs --lines 50
 occ_server logs --level error
 ```
 
-`occ status` asks the running service. It shows whether the service is ready, its version, free disk space and the unfinished jobs of all projects. The exit code is 1 if the service is not ready and 6 if it does not answer. With `--json` it also shows the limits for jobs. A service on another port needs `OPENCHATCUT_PORT`.
+`occ status` asks the running service. It shows whether the service is ready, its version, free disk space and the unfinished jobs of all projects. The exit code is 1 if the service is not ready and 6 if it does not answer. With `--json` it also shows the limits for jobs. A service on another port needs `OPENCHATCUT_PORT`. If `OCC_URL` and `OCC_TOKEN_FILE` are set, it asks the service there, with a key that has the scope `operate`.
 
 Monitoring can use two addresses, which need no key:
 
@@ -97,9 +97,9 @@ Monitoring can use two addresses, which need no key:
 | `GET /healthz` | 200 as soon as the process runs, also while it still starts. |
 | `GET /readyz` | 200 if the service can work, otherwise 503. `checks` in the answer names what is wrong. |
 
-A service is ready if it has started, can read the project database, can write to the library, the media folder and the temporary folder, and has at least 1 GiB free on each of their disks. The container counts as healthy while the service is ready. A service that is not ready still answers, so you can free space by deleting exports.
+A service is ready if it has started, can read the project database, can write to the library, the media folder and the temporary folder, and has at least 1 GiB free on each of their disks. The container counts as healthy while the service is ready. A service that is not ready still answers, so you can free space by deleting exports. The log has the reason once, when a check begins to fail.
 
-`occ logs` prints the newest entries of the log. It reads the files, so it also works after a crash: use `occ_compose run --rm --no-deps server logs` if the container is down. The log is in the library under `headless/logs`, in at most five files of 5 MB. It has the messages of the service and of the jobs. A client that gets an `errorId` finds the details there. What goes wrong before the service has its library is only in `occ_compose logs`.
+`occ logs` prints the newest entries of the log. It reads the files, so it also works after a crash: use `occ_compose run --rm --no-deps server logs` if the container is down. The log is in the library under `headless/logs`, in at most five files of 5 MB. It has the messages of the service and of the jobs. If a service stops during its start, the log says why. A client that gets an `errorId` finds the details there. What goes wrong before the service has its library is only in `occ_compose logs`.
 
 Credentials are replaced by `[redacted]` before anything is written or printed: machine keys, the operator token, the API keys and proxy passwords in the settings and the environment, `Authorization` headers and the queries of URLs. The files do contain names of folders and media, so treat them as private.
 

@@ -11,7 +11,7 @@ export async function runLogsCommand(line: CommandLine, json: boolean): Promise<
   const limit = positiveInteger(flagText(line, 'lines') ?? String(DEFAULT_LOG_ENTRIES), 'lines');
   const level = (flagText(line, 'level') ?? 'info') as LogLevel;
   if (!LOG_LEVELS.includes(level)) throw new UsageError(`--level expects ${LOG_LEVELS.join(', ')}, got "${level}"`);
-  const entries = await readServiceLog({ limit, level });
+  const entries = readServiceLog({ limit, level });
   if (json) printJson({ entries });
   else if (!entries.length) writeStderr('The log has no such entries. Only `occ serve` writes to it.');
   else writeStdout(entries.map(({ time, level: seriousness, message }) => `${formatTimestamp(time)}  ${seriousness.padEnd(5)}  ${message}`).join('\n'));

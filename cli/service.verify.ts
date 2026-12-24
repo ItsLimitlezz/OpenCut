@@ -115,7 +115,7 @@ const [gone, all, errors, last, wrong, elsewhere] = await Promise.all([
 assert.deepEqual([gone.status, JSON.parse(gone.stderr).error.code], [6, 'unreachable']);
 assert.match(all.stdout, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d {2}info {3}OpenChatCut \S+ started, process \d+\n/);
 assert.deepEqual(JSON.parse(errors.stdout).entries.map(({ message }: { message: string }) => message.split(':', 1)[0]), [
-  `[headless] ignoring unreadable jobs record ${slow.slice(-41, -5)}`, '[headless] the service crashed',
+  `[headless] ignoring unreadable jobs record ${slow.slice(-41, -5)}`, '[headless] not ready, because the check "disk" failed', '[headless] the service crashed',
 ]);
 assert.match(last.stdout, /^\S+ \S+ {2}error {2}\[headless\] the service crashed/);
 assert.equal(wrong.status, 2);
