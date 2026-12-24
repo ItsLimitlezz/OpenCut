@@ -156,7 +156,7 @@ async function asCliError(error: unknown): Promise<CliError> {
 /** Dynamic, because importing the router freezes the profile that --data-dir selects. */
 async function loadRouter(): Promise<typeof import('./router.ts')> {
   // What libraries will drop one day is news for developers, not for everyone who types a command.
-  process.noDeprecation = true;
+  if (!process.noDeprecation) process.noDeprecation = true; // Read-only if the option of Node has set it.
   try {
     return await import('./router.ts');
   } catch (error) {

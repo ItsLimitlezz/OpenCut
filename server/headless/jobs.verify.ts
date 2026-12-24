@@ -395,7 +395,7 @@ const { id: busy } = await createTestProject('Busy');
   await early;
   const { status, progress, error } = await client;
   assert.deepEqual([status, progress, error], ['queued', 0, undefined]);
-  assert(Date.now() - began < 2000);
+  assert(Date.now() - began < 4500); // Not only after the 5 seconds that stopJobs gives to the rest.
   await refused(start(), 'unavailable');
   await stopped;
   const took = Date.now() - began;

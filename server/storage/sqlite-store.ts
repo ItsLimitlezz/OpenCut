@@ -68,8 +68,8 @@ export function sqliteStoreReady(): boolean {
 /** All callers share one startup import; failure blocks every storage operation. */
 export function initializeSqliteProjectStore(): Promise<void> {
   initialization ??= Promise.resolve().then(async () => {
-    const db = openDatabase();
-    ensureJsonImported(db, runtimeProfile(), databaseHadKvTableAtOpen);
+    const db = await patiently(openDatabase);
+    await patiently(() => ensureJsonImported(db, runtimeProfile(), databaseHadKvTableAtOpen));
     const receipt = readAuthoritativeImportReceipt(db);
     if (!receipt || receipt.phase !== RECEIPT_PHASE) {
       throw new Error('SQLite initialization completed without an authoritative receipt');
@@ -177,15 +177,19 @@ export function sqliteImmediateTransaction<T>(work: (store: SQLiteImmediateStore
 export const SQLITE_BUSY = 5;
 const LOCK_ATTEMPTS = 4;
 
+/** As sqliteImmediateTransaction, but patient while another process keeps writing. */
+export const sqlitePatientTransaction = <T>(work: (store: SQLiteImmediateStore) => T): Promise<T> => (
+  patiently(() => sqliteImmediateTransaction(work))
+);
+
 /**
- * As sqliteImmediateTransaction, but patient while another process keeps writing. SQLite waits
- * 5 seconds for the lock and blocks this whole process meanwhile, so everything else gets a
- * moment before the next attempt.
+ * SQLite waits 5 seconds for the lock and blocks this whole process meanwhile, so everything else
+ * gets a moment before the next attempt.
  */
-export async function sqlitePatientTransaction<T>(work: (store: SQLiteImmediateStore) => T): Promise<T> {
+async function patiently<T>(attemptOnce: () => T): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return sqliteImmediateTransaction(work);
+      return attemptOnce();
     } catch (error) {
       if (attempt === LOCK_ATTEMPTS || (error as { errcode?: number }).errcode !== SQLITE_BUSY) throw error;
       await new Promise((resolve) => setTimeout(resolve, 10));
