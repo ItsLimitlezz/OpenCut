@@ -40,6 +40,14 @@ export const playhead = (app: HandheldApp): Promise<number> => app.run(`(() => {
   return Number(minutes) * 60 + Number(seconds);
 })()`);
 
+/** The last few frames to this second, one at a time. */
+async function stepTo(app: HandheldApp, seconds: number, step: (forward: boolean) => Promise<void>): Promise<void> {
+  for (let steps = 0, at = await playhead(app); at !== seconds; steps += 1, at = await playhead(app)) {
+    assert.ok(steps < 60, `the playhead stays at ${at} on the way to ${seconds}`);
+    await step(at < seconds);
+  }
+}
+
 const appears = (app: HandheldApp, name: string, within: string) => app.until(`!!${find(name, within)}`, `"${name}" in ${within}`, 60);
 
 export function padHands(app: HandheldApp): Hands {
@@ -97,8 +105,7 @@ export function padHands(app: HandheldApp): Hands {
       await run(`fakePad.axes(1, 0, 0, 0)`);
       for (const end = Date.now() + 30_000; await playhead(app) < seconds - 0.4 && Date.now() < end;) await wait(10);
       await run(`fakePad.letGo()`);
-      while (await playhead(app) < seconds) await press('rb');
-      while (await playhead(app) > seconds) await press('lb');
+      await stepTo(app, seconds, (forward) => press(forward ? 'rb' : 'lb'));
     },
     split: () => press('y'),
     async trimEnd(frames) {
@@ -165,8 +172,7 @@ export function touchHands(app: HandheldApp): Hands {
       for (let left = seconds - await playhead(app); left > 0.3; left = seconds - await playhead(app)) {
         await drag([{ x, y }], [{ x: x - Math.min(400, Math.max(20, left * perSecond)), y }]);
       }
-      while (await playhead(app) < seconds) await tap('Forward 1 frame', '.hh-transport');
-      while (await playhead(app) > seconds) await tap('Back 1 frame', '.hh-transport');
+      await stepTo(app, seconds, (forward) => tap(`${forward ? 'Forward' : 'Back'} 1 frame`, '.hh-transport'));
     },
     split: () => tap('Split', '.hh-transport'),
     async trimEnd(frames) {

@@ -266,13 +266,24 @@ try {
   const frame = `document.querySelector('.cc-preview-transform-outline polygon').getAttribute('points')`;
   const picture = await run(frame);
   await run(`(document.querySelector('.cc-preview-transform-handle').focus(), true)`);
-  await press('rb');
-  assert.notEqual(await run(time), start, 'RB steps a frame with a handle still focused');
+  // Back, because the playhead is on the last frame of the clip.
+  await press('lb');
+  assert.notEqual(await run(time), start, 'LB steps a frame with a handle still focused');
   assert.equal(await run(frame), picture, 'and leaves the picture where it is');
   assert.deepEqual(await run(`import('/src/handheld/focus/focusables.ts').then((m) => m.focusablesIn(document.body)
     .filter((el) => el.closest('.cc-preview-transform-overlay')).map((el) => el.className))`), [], 'no handle is a stop');
-  // Choosing the clip is saved as well, and a page with an unfinished save asks before it reloads.
+
+  // ── Another layout right after an edit: saved first, because the browser would ask in a dialog no controller can use ──
   await until(`window.dispatchEvent(new Event('beforeunload', { cancelable: true }))`, 'the save');
+  await click('[data-hh-tab="menu"]');
+  await run(`(window.addEventListener('beforeunload', (event) => sessionStorage.setItem('asked', event.defaultPrevented)),
+    // After the answer to this, which the page would take with it.
+    setTimeout(() => document.querySelector('[data-timeline-clip]:not([aria-pressed="true"])').click(), 100),
+    setTimeout(() => [...document.querySelectorAll('.hh-row')].find((row) => row.textContent === 'Switch to desktop layout').click(), 120), true)`);
+  await until(`document.querySelector('.cc-topbar')`, 'the desktop layout', 60);
+  assert.equal(await run(`sessionStorage.getItem('asked')`), 'false', 'nothing was left to save');
+  await open(`/?ui=handheld${editor}`);
+  await until(`document.querySelector('.hh-timeline-row')`, 'the handheld layout again', 60);
 
   // ── Sizes ──
   for (const [width, height] of [[1920, 1080], [1536, 864], [1280, 720], [1280, 800]] as const) {

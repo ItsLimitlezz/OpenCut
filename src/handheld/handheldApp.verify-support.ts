@@ -112,6 +112,8 @@ export async function startHandheldApp({ env = {}, pad = false, server = ['node_
     const client = page._client();
     const cdp = { send: client.send.bind(client) as unknown as (method: string, params: object) => Promise<{ value: { data: string } }> };
     const run = <T>(source: string): Promise<T> => (page.evaluate as unknown as (source: string) => Promise<T>).call(page, source);
+    // An open dialog of the browser would stop every answer of the page.
+    client.on('Page.javascriptDialogOpening', () => { void cdp.send('Page.handleJavaScriptDialog', { accept: true }); });
     await fetchCodeFor(page, origin);
     const until = async (source: string, what: string, seconds = 20) => {
       for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(100)) {
