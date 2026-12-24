@@ -1,0 +1,128 @@
+Edit tool at bc6aaaf4,Server direct policy,Audit group,Identical ChatCut identifier
+add_audio,Listed,Verify existing path,No
+add_motion_graphic,Listed,Verify existing path,No
+apply_script,Listed,Verify existing path,Yes
+browse_library,Listed,Verify existing path,Yes
+browse_local_media,Listed,Verify existing path,No
+clear_timeline,Listed,Verify existing path,No
+duplicate_item,Listed,Verify existing path,No
+edit_captions,Partial,Verify existing path,Yes
+edit_item,Listed,Verify existing path,Yes
+edit_track,Listed,Verify existing path,Yes
+export_jianying_draft,Listed,Verify existing path,No
+find_transcript,Listed,Verify existing path,Yes
+import_asset,Listed,Verify existing path,No
+import_assets,Listed,Verify existing path,No
+import_folder,Listed,Verify existing path,No
+import_timeline,Listed,Verify existing path,No
+list_audio,Listed,Verify existing path,No
+list_templates,Listed,Verify existing path,No
+manage_effects,Listed,Verify existing path,No
+manage_markers,Listed,Verify existing path,Yes
+manage_timelines,Listed,Verify existing path,Yes
+move_item,Listed,Verify existing path,No
+read_agent_artifact,Listed,Verify existing path,No
+read_captions,Listed,Verify existing path,Yes
+read_local_text_file,Listed,Verify existing path,No
+read_project,Listed,Verify existing path,Yes
+read_script,Listed,Verify existing path,Yes
+read_timeline,Listed,Verify existing path,No
+read_transcript,Listed,Verify existing path,No
+remove_item,Listed,Verify existing path,No
+search_templates,Listed,Verify existing path,No
+set_aspect_ratio,Listed,Verify existing path,No
+set_item_timing,Listed,Verify existing path,No
+split_item,Listed,Verify existing path,Yes
+update_item_props,Listed,Verify existing path,No
+update_watermark,Listed,Verify existing path,No
+analyze_music,Unlisted,Analysis and preview,No
+detect_beats,Unlisted,Analysis and preview,No
+detect_scenes,Unlisted,Analysis and preview,No
+find_highlights,Unlisted,Analysis and preview,No
+inspect_color,Unlisted,Analysis and preview,No
+inspect_music,Unlisted,Analysis and preview,No
+music_edit_plan,Unlisted,Analysis and preview,No
+music_image_plan,Unlisted,Analysis and preview,No
+view_asset_frames,Unlisted,Analysis and preview,Yes
+view_timeline_frames,Unlisted,Analysis and preview,No
+convert_motion_graphic_to_video,Unlisted,Delivery,No
+export_motion_graphic_prores,Unlisted,Delivery,Yes
+publish_to_social,Unlisted,Delivery,No
+read_export_history,Unlisted,Delivery,No
+register_converted_video,Unlisted,Delivery,No
+submit_export,Unlisted,Delivery,Yes
+submit_render_job,Unlisted,Delivery,No
+track_export,Unlisted,Delivery,Yes
+track_social_publish,Unlisted,Delivery,No
+verify_export,Unlisted,Delivery,No
+create_motion_graphic,Unlisted,Graphics and styles,No
+create_motion_graphic_from_code,Unlisted,Graphics and styles,Yes
+edit_asset,Unlisted,Graphics and styles,Yes
+manage_design_style,Unlisted,Graphics and styles,Yes
+manage_template,Unlisted,Graphics and styles,Yes
+place_graphics_in_safe_zone,Unlisted,Graphics and styles,No
+ToolSearch,Unlisted,Interaction and review,No
+ask_followup_questions,Unlisted,Interaction and review,Yes
+load_skill,Unlisted,Interaction and review,No
+report_user_friction,Unlisted,Interaction and review,No
+review_scene_plan,Unlisted,Interaction and review,No
+review_timeline_team,Unlisted,Interaction and review,No
+download_media,Unlisted,Media and assets,Yes
+finalize_uploaded_asset,Unlisted,Media and assets,No
+import_media,Unlisted,Media and assets,Yes
+import_url_asset,Unlisted,Media and assets,No
+manage_media_pool,Unlisted,Media and assets,Yes
+probe_media,Unlisted,Media and assets,No
+push_asset,Unlisted,Media and assets,Yes
+request_asset_download,Unlisted,Media and assets,Yes
+search_content,Unlisted,Media and assets,No
+search_fonts,Unlisted,Media and assets,Yes
+search_media,Unlisted,Media and assets,No
+search_stock_media,Unlisted,Media and assets,Yes
+install_skill,Unlisted,Privileged operations,No
+manage_skill,Unlisted,Privileged operations,Yes
+run_code,Unlisted,Privileged operations,No
+run_skill_script,Unlisted,Privileged operations,No
+web_batch_scrape,Unlisted,Privileged operations,No
+web_browser,Unlisted,Privileged operations,Yes
+web_crawl,Unlisted,Privileged operations,No
+web_map,Unlisted,Privileged operations,No
+web_search,Unlisted,Privileged operations,No
+create_project,Unlisted,Projects and history,Yes
+delete_project,Unlisted,Projects and history,Yes
+duplicate_project,Unlisted,Projects and history,Yes
+edit_project,Unlisted,Projects and history,Yes
+get_editor_url,Unlisted,Projects and history,Yes
+list_projects,Unlisted,Projects and history,Yes
+manage_versions,Unlisted,Projects and history,No
+redo_last_change,Unlisted,Projects and history,No
+restore_project,Unlisted,Projects and history,Yes
+target_project,Unlisted,Projects and history,Yes
+undo_last_change,Unlisted,Projects and history,No
+rerun_generation,Unlisted,Provider jobs,No
+submit_image,Unlisted,Provider jobs,Yes
+submit_motion_graphic,Unlisted,Provider jobs,Yes
+submit_music,Unlisted,Provider jobs,Yes
+submit_shader,Unlisted,Provider jobs,Yes
+submit_sound,Unlisted,Provider jobs,Yes
+submit_video,Unlisted,Provider jobs,Yes
+submit_voice,Unlisted,Provider jobs,Yes
+track_progress,Unlisted,Provider jobs,Yes
+apply_caption_avoidance,Unlisted,Speech and captions,No
+clean_script,Unlisted,Speech and captions,Yes
+delete_text,Unlisted,Speech and captions,No
+edit_gap,Unlisted,Speech and captions,No
+manage_transcript,Unlisted,Speech and captions,Yes
+transcribe_track,Unlisted,Speech and captions,No
+apply_layout,Unlisted,Timeline and sound,No
+auto_grade,Unlisted,Timeline and sound,No
+auto_reframe,Unlisted,Timeline and sound,No
+change_cam,Unlisted,Timeline and sound,No
+isolate_voice,Unlisted,Timeline and sound,Yes
+manage_link_group,Unlisted,Timeline and sound,No
+multicam_sync,Unlisted,Timeline and sound,Yes
+normalize_loudness,Unlisted,Timeline and sound,No
+remove_silence,Unlisted,Timeline and sound,No
+sync_cuts_to_music,Unlisted,Timeline and sound,No
+sync_images_to_music,Unlisted,Timeline and sound,No
+track_objects,Unlisted,Timeline and sound,No
