@@ -10,7 +10,7 @@ import { installFonts } from './sync-google-fonts.mjs';
 
 const folder = await mkdtemp(join(tmpdir(), 'google-fonts-'));
 try {
-  const files = { 'test/v1/a.woff2': 'the letter a', 'test/v1/b.woff2': 'the letter b' };
+  const files = { 'test/v1/a.woff2': 'the letter a', 'test/v1/b.woff2': 'the letter b', 'test/v1/c.woff2': 'the letter c' };
   const sums = Object.entries(files)
     .map(([name, bytes]) => `${createHash('sha256').update(bytes).digest('hex')}  ${name}\n`).join('');
   const urls = [];
@@ -23,10 +23,12 @@ try {
   await assert.rejects(installFonts(sums, folder, changed), /refusing test\/v1\/b\.woff2: its sha256 is/);
   assert(!existsSync(join(folder, 'test/v1/b.woff2')), 'refused bytes are not written');
   assert(!existsSync(join(folder, 'SHA256SUMS')), 'the renderer does not use half of the fonts');
+  // A download that goes on after the refusal would get in the way of the next attempt.
+  assert.deepEqual(urls, ['https://fonts.gstatic.com/s/test/v1/a.woff2'], 'nothing is downloaded after a refusal');
 
   await installFonts(sums, folder, google);
   assert.equal(await readFile(join(folder, 'SHA256SUMS'), 'utf8'), sums);
-  assert.deepEqual((await readdir(join(folder, 'test/v1'))).sort(), ['a.woff2', 'b.woff2']);
+  assert.deepEqual((await readdir(join(folder, 'test/v1'))).sort(), ['a.woff2', 'b.woff2', 'c.woff2']);
 
   urls.length = 0;
   await writeFile(join(folder, 'test/v1/a.woff2'), 'damaged');

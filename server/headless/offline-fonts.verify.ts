@@ -86,7 +86,7 @@ try {
   writeFileSync(process.env.CC_BROWSER_EXECUTABLE,
     `#!/bin/sh\nexec '${chrome.path}' --host-resolver-rules='MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1' "$@"\n`, { mode: 0o700 });
 
-  // --- Everything that ships renders: one timeline loads the fonts of all its clips and captions ---
+  // --- One timeline loads the fonts of all its clips and captions, or refuses to be drawn ----------
 
   const words = [{ text: 'Hamburg', start: 0, end: 900 }];
   const everything = await project(

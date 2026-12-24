@@ -25,11 +25,10 @@ const sha256Of = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 /** `sums` is the text of a SHA256SUMS file. It is written last, so a folder that has it is complete. */
 export async function installFonts(sums, folder, download = fetchArchive) {
-  const files = sums.trim().split('\n').map((line) => line.split('  '));
-  async function install([sha256, name]) {
+  for (const [sha256, name] of sums.trim().split('\n').map((line) => line.split('  '))) {
     const path = join(folder, name);
     const installed = await readFile(path).catch(() => null);
-    if (installed && sha256Of(installed) === sha256) return;
+    if (installed && sha256Of(installed) === sha256) continue;
     const bytes = await download(SOURCE + name);
     const actual = sha256Of(bytes);
     if (actual !== sha256) throw new Error(`refusing ${name}: its sha256 is ${actual}, pinned is ${sha256}`);
@@ -37,7 +36,6 @@ export async function installFonts(sums, folder, download = fetchArchive) {
     await writeFile(`${path}.part`, bytes);
     await rename(`${path}.part`, path);
   }
-  for (let next = 0; next < files.length; next += 8) await Promise.all(files.slice(next, next + 8).map(install));
   await writeFile(join(folder, 'SHA256SUMS'), sums);
 }
 

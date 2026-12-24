@@ -161,7 +161,9 @@ The container cannot reach Google Fonts, but it holds the fonts of every built-i
 
 > Anton, Archivo Black, Bangers, Barlow Condensed, Bowlby One, Caveat, Cormorant Garamond, DM Sans, Dancing Script, Fraunces, Fredoka, Inter, Inter Tight, Libre Baskerville, Montserrat, Mulish, Newsreader, Nunito, Oswald, Pinyon Script, Playfair Display, Roboto, Sora, Space Mono, Special Elite, Unbounded, VT323
 
-For Chinese there are Noto Sans SC and the display fonts that come with the app, such as Smiley Sans. A few templates name fonts that OpenChatCut has nowhere, such as Lora, and look the same here as in the editor. The four large Chinese fonts LXGW WenKai TC, Noto Serif SC, Noto Serif TC and ZCOOL QingKe HuangYou still come from Google. In the container, frames and exports with one of them fail with `export_rejected` or a failed job that names the font.
+For Chinese there are Noto Sans SC and the display fonts that come with the app, such as Smiley Sans. Some templates name a font that OpenChatCut has nowhere, such as Lora, or name it where OpenChatCut does not look, such as in a constant. Here and in the editor, their text is in a substitute font, unless something else on the timeline loads the right one. The four large Chinese fonts LXGW WenKai TC, Noto Serif SC, Noto Serif TC and ZCOOL QingKe HuangYou still come from Google. In the container, frames and exports with one of them fail with `export_rejected` or a failed job that names the font.
+
+Two templates, Speaker Intro Card and Company Introduction — Split Layout, show a photo from the internet. In the container, frames and exports with them fail because of missing media until you set their `photoUrl` to a picture of your project.
 
 A service that runs directly on the server loads fonts from Google when it can. If that server has no internet, run this in the checkout while it has, and restart the service:
 
