@@ -3,8 +3,8 @@
 // Left out on purpose:
 // - Secrets: provider keys, the operator's token and the sign-in of xAI. See SECRETS.
 // - The folders of job attempts. A job starts again from its frozen input.
-// - run-recovery-v1.sqlite3, the unfinished turns of the editor's own agent. Without it the editor
-//   shows them as interrupted; with it, it would send their paid requests again.
+// - run-recovery-v1.sqlite3, the unfinished turns of the built-in agent, in the editor and in the service.
+//   Without it they show as interrupted; with it, they would send their paid requests again.
 // - Files that were being written, and the previews of media, which are made again.
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
@@ -30,7 +30,9 @@ export function areaFolder(area: Area): string {
 
 export function secretFiles(): Array<{ readonly name: string; readonly path: string }> {
   const { rootDir, keystorePath, mode, id } = runtimeProfile();
+  const providerKeys = process.env.OPENCHATCUT_PROVIDER_KEYS_FILE;
   return [
+    ...(providerKeys ? [{ name: 'the file that OPENCHATCUT_PROVIDER_KEYS_FILE names (keys of the providers)', path: providerKeys }] : []),
     { name: 'settings (keys of the providers)', path: keystorePath },
     { name: 'mcp-token (the operator\'s token)', path: mcpTokenPath(mode === 'isolated-dev' ? { profileId: id } : {}) },
     { name: 'xai-oauth-session.json (the sign-in of xAI)', path: join(rootDir, 'xai-oauth-session.json') },

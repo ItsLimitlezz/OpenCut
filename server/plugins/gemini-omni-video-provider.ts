@@ -10,6 +10,7 @@ import { proxyDispatcher } from '../outbound-proxy.ts';
 import { resolveUploadFile, isSafeUploadName, uploadDir } from '../media-dir.ts';
 import { ffprobeBin } from '../media-binaries.ts';
 import type { RegisterGenerationProviderTask } from './generation-jobs.ts';
+import { VideoProviderError } from './video-provider-error.ts';
 import type { ValidVideoRequest } from './video-validation.ts';
 import {
   buildOmniVideoRequestBodySync,
@@ -144,7 +145,7 @@ async function activeFileDownloadUrl(baseUrl: string, apiKey: string, fileId: st
       headers: { 'x-goog-api-key': apiKey },
       signal: AbortSignal.timeout(60_000),
     });
-    if (!response.ok) throw new Error(await providerError(response));
+    if (!response.ok) throw new VideoProviderError(await providerError(response), response.status);
     const file = await response.json() as { state?: string; error?: { message?: string } };
     if (file.state === 'ACTIVE') return `${baseUrl}/v1beta/files/${fileId}:download?alt=media`;
     if (file.state === 'FAILED') throw new Error(file.error?.message ?? 'gemini-omni video processing failed');
@@ -198,7 +199,7 @@ export async function generateGeminiOmniVideo(
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15 * 60_000),
   });
-  if (!response.ok) throw new Error(await providerError(response));
+  if (!response.ok) throw new VideoProviderError(await providerError(response), response.status);
   const result = await response.json() as Record<string, unknown>;
   const video = extractOmniVideo(result);
   const fileId = video.uri ? omniFileId(video.uri) : undefined;

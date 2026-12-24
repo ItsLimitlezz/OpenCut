@@ -93,15 +93,19 @@ const step = (name) => {
   save();
   process.kill(0, world.signal ?? 'SIGKILL');
 };
-const line = args.join(' ').replace('compose -f docker-compose.headless.yml', 'compose');
+const AGENT = ' -f docker-compose.headless.agent.yml';
+const agent = args.join(' ').includes(AGENT);
+const line = args.join(' ').replace('compose -f docker-compose.headless.yml', 'compose').replace(AGENT, '');
 appendFileSync(file + '.log', line + '\\n');
 const [first, second] = args;
 if (first === 'tag') name(args[2], imageOf(second));
 else if (first === 'rmi') delete tags[second];
 else if (first === 'start') container.running || start();
+else if (first === 'inspect' && args.includes('{{json .Config.Env}}')) console.log(JSON.stringify(['HOME=/home/node', ...container.agent ? ['OPENCHATCUT_PROVIDER_KEYS_FILE=/run/secrets/provider-keys.env'] : []]));
 else if (first === 'inspect') console.log(container.image);
 else if (line.startsWith('image inspect')) console.log(imageOf(args.at(-1)));
 else if (line === 'compose version') console.log('v2.24');
+else if (line === 'compose config --quiet') {}
 else if (line === 'compose config --images server') console.log(TAG);
 else if (line === 'compose build server') {
   step('build');
@@ -119,7 +123,7 @@ else if (line.startsWith('compose up')) {
   if (!line.includes('--no-build')) fail('this would build again');
   const image = imageOf(TAG);
   if (world.failUp) fail('no space left on device');
-  world.container = { image, running: false, health: '' };
+  world.container = { image, agent, running: false, health: '' };
   save();
   step('up');
   Object.assign(container, world.container);
@@ -351,6 +355,23 @@ for (const killAt of ['stop', 'started']) {
   assert.match(output, /not finished.*run this again/);
   assert.equal((await host.run()).code, 0);
   assert.deepEqual(outcome(host), ON_NEW);
+}
+
+// The agent stays on through an upgrade and back, and nobody switches it off by forgetting the option.
+{
+  const host = serverWith({ container: { image: OLD.id, agent: true, running: true, health: 'healthy' } });
+  for (const args of [[], ['--rollback']]) {
+    const { code, output } = await host.run(...args);
+    assert.equal(code, 1);
+    assert.match(output, /Add --agent/);
+    assert.deepEqual([outcome(host), host.world().container.agent], [ON_OLD, true]);
+  }
+  const { code, output } = await host.run('--agent');
+  assert.equal(code, 0, output);
+  assert.match(output, /--rollback --agent$/m);
+  assert.deepEqual([outcome(host), host.world().container.agent], [ON_NEW, true]);
+  assert.equal((await host.run('--rollback', '--agent')).code, 0);
+  assert.deepEqual([outcome(host), host.world().container.agent], [ON_OLD, true]);
 }
 
 // ── Nothing to upgrade, and wrong arguments ──

@@ -32,7 +32,21 @@ import { type ActivationState } from './browser-tool';
 import { supportsDurableRunRecovery, type RunRecoveryRun } from './run-recovery-store';
 import { createRalphLoop, ralphInstructions } from './ralph-loop';
 
-export interface ServerRunInput {
+/**
+ * What a host other than the editor's browser tab sets for its runs. It is never stored with the
+ * run, so the host has to pass the same values again when a run resumes or continues.
+ */
+export interface ServerRunHost {
+  /** Every tool the host can carry out, instead of the browser tools. */
+  readonly catalog?: readonly AgentToolSchema[];
+  /**
+   * Lines of the prompt that say who carries out the tools, instead of those about the browser.
+   * The lines about askOnly and about untrusted material always follow them.
+   */
+  readonly authorityText?: string;
+}
+
+export interface ServerRunInput extends ServerRunHost {
   readonly messages: ModelMessage[];
   readonly backend?: string;
   readonly provider: string;
@@ -107,7 +121,8 @@ export async function createExecutionPlan(run: ServerRun, input: ServerRunInput,
   const provider = normalizeLlmProvider(input.provider);
   const apiMode = resolveModelRequestPolicy(provider, input.openAiApiMode, input.cacheMode).apiMode;
   const backend = serverRunBackend(input.backend);
-  const requested = resolveServerRunToolCatalog(input.tools, run.askOnly);
+  const catalog = input.catalog ?? canonicalServerRunToolCatalog(run.askOnly);
+  const requested = resolveServerRunToolCatalog(input.tools, run.askOnly, catalog);
   const capabilities = backend === 'copilot'
     ? await resolveCopilotRunCapabilities(provider, input.model)
     : resolveServerRunCapabilities(provider, backend, input.model);
@@ -133,7 +148,7 @@ export async function createExecutionPlan(run: ServerRun, input: ServerRunInput,
     : capabilities.maxInputTokens.value;
   const activation: ActivationState = {
     current: new ToolActivation(
-      canonicalServerRunToolCatalog(run.askOnly),
+      catalog,
       input.messages,
       requested.map((schema) => schema.name),
     ),

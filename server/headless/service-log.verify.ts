@@ -30,7 +30,8 @@ const read = async (args: object = {}, caller = principal(['operate'])) => (
   (await dispatcher.dispatch('read_service_log', args, contextFor(caller))).entries as LogEntry[]);
 
 const random = () => randomBytes(24).toString('base64url');
-const awkward = `$%${random()} "it's" a\\b\`/+=&%é${random()}`;
+// Also with what console.log takes for a placeholder.
+const awkward = `$%s%d%${random()} "it's" a\\b\`/+=&%é${random()}`;
 const lines = [random(), random()];
 Object.assign(process.env, {
   OPENAI_API_KEY: awkward,

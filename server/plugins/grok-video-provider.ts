@@ -1,6 +1,7 @@
 import { proxyDispatcher } from '../outbound-proxy.ts';
 import { xaiOauthAccessToken } from '../xai-oauth-session.ts';
 import type { RegisterGenerationProviderTask } from './generation-jobs.ts';
+import { VideoProviderError } from './video-provider-error.ts';
 import type { ValidVideoRequest } from './video-validation.ts';
 
 type FetchInit = Parameters<typeof fetch>[1] & { dispatcher?: unknown };
@@ -46,7 +47,7 @@ export async function generateGrokVideo(
       }),
       signal: AbortSignal.timeout(30_000),
     });
-    if (!startedResponse.ok) throw new Error(await providerError(startedResponse));
+    if (!startedResponse.ok) throw new VideoProviderError(await providerError(startedResponse), startedResponse.status);
     const started = await startedResponse.json() as { request_id?: unknown };
     taskId = String(started.request_id ?? '');
     if (!taskId) throw new Error('grok-imagine-video did not return a request id');
@@ -57,7 +58,7 @@ export async function generateGrokVideo(
     const poll = await fetchWithProxy(`${baseUrl}/videos/${encodeURIComponent(taskId)}`, {
       headers, signal: AbortSignal.timeout(20_000),
     });
-    if (!poll.ok) throw new Error(await providerError(poll));
+    if (!poll.ok) throw new VideoProviderError(await providerError(poll), poll.status);
     const current = await poll.json() as { status?: unknown; video?: { url?: unknown } };
     const status = String(current.status ?? '');
     if (status === 'done') {

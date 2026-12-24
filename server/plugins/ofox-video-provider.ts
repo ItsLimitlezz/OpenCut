@@ -1,6 +1,7 @@
 import { proxyDispatcher } from '../outbound-proxy.ts';
 import type { RegisterGenerationProviderTask } from './generation-jobs.ts';
 import { mediaDataUrl } from './video-media.ts';
+import { VideoProviderError } from './video-provider-error.ts';
 import type { ValidVideoRequest } from './video-validation.ts';
 
 type FetchInit = Parameters<typeof fetch>[1] & { dispatcher?: unknown };
@@ -96,7 +97,7 @@ export async function generateOfoxVideo(
       // request a proportionally larger timeout than the text-only case.
       signal: AbortSignal.timeout(120_000),
     });
-    if (!startedResponse.ok) throw new Error(await providerError(startedResponse));
+    if (!startedResponse.ok) throw new VideoProviderError(await providerError(startedResponse), startedResponse.status);
     const started = await startedResponse.json() as { id?: unknown };
     if (typeof started.id !== 'string' || !started.id.trim()) throw new Error('ofox did not return a task id');
     taskId = started.id;
@@ -107,7 +108,7 @@ export async function generateOfoxVideo(
     const poll = await fetchWithProxy(`${baseUrl}/videos/${encodeURIComponent(taskId)}`, {
       headers, signal: AbortSignal.timeout(20_000),
     });
-    if (!poll.ok) throw new Error(await providerError(poll));
+    if (!poll.ok) throw new VideoProviderError(await providerError(poll), poll.status);
     const current = await poll.json() as { status?: unknown; unsigned_urls?: unknown; error?: { message?: unknown } };
     const status = String(current.status ?? '');
     if (SUCCESSES.has(status)) {

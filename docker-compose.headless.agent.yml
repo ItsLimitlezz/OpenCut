@@ -1,0 +1,15 @@
+# Lets the headless service call the providers in a file of keys. Use it together with
+# docker-compose.headless.yml, or through `docker/install-headless.sh --agent`.
+# It gives the container a way out. It still publishes no ports.
+services:
+  server:
+    network_mode: bridge
+    environment:
+      OPENCHATCUT_PROVIDER_KEYS_FILE: /run/secrets/provider-keys.env
+    volumes:
+      - type: bind
+        source: ${OCC_PROVIDER_KEYS_FILE:?Set OCC_PROVIDER_KEYS_FILE in .env to the absolute path of a file with provider keys}
+        target: /run/secrets/provider-keys.env
+        read_only: true
+        bind:
+          create_host_path: false

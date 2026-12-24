@@ -2,6 +2,7 @@
 # Put the version in this checkout in place of the installed one, after a backup. If it does not
 # become ready, the previous image comes back, with the library as it was if the new one changed it.
 # After an interruption at any point, run this again: it first settles what was left.
+# Takes the options with which the service was installed, such as --agent.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -14,8 +15,13 @@ unfinished='This was not finished. Look at the error above, then run this again.
 say() {
   printf '%s\n' "$*" >&2
 }
+# shellcheck disable=SC2086 # $files and $options are several words, or none.
 compose() {
-  docker compose -f docker-compose.headless.yml "$@"
+  docker compose -f docker-compose.headless.yml $files "$@"
+}
+# shellcheck disable=SC2086
+install() {
+  ./docker/install-headless.sh --reuse-image $options
 }
 # In a container of its own, from the image that has the name now. Works without the service.
 occ() {
@@ -77,7 +83,7 @@ go_back() {
   fi
   docker tag "$previous" "$image"
   ready=yes
-  ./docker/install-headless.sh --reuse-image || ready=no
+  install || ready=no
   # Once it is installed, going back is done. If it had to be ready, it could stand in the way of every later upgrade.
   [ "$(image_of "$(installed_container)")" = "$previous" ] || exit 1
   rm "$state"
@@ -85,7 +91,7 @@ go_back() {
   trap - EXIT
   if [ "$ready" = no ]; then
     say 'The previous version is installed again, but it is not ready either. Its log is above.' \
-      'Solve that and run ./docker/install-headless.sh --reuse-image, or upgrade to a version that works.'
+      "Solve that and run ./docker/install-headless.sh --reuse-image$options, or upgrade to a version that works."
     exit 1
   fi
   say 'The previous version is running again.'
@@ -101,6 +107,16 @@ keep_installed() {
   exit 1
 }
 
+files=
+options=
+rollback=
+for option; do
+  case "$option" in
+    --rollback) rollback=yes ;;
+    --agent) options="$options $option" files="$files -f docker-compose.headless.agent.yml" ;;
+    *) say "Usage: $0 [--rollback] [--agent]"; exit 2 ;;
+  esac
+done
 compose version > /dev/null
 exec 9< docker-compose.headless.yml
 trap 'exit 1' HUP INT TERM # Otherwise the traps for EXIT would say nothing after Ctrl-C.
@@ -108,14 +124,19 @@ flock -n 9 || { say 'Another upgrade is running.'; exit 1; }
 image=$(compose config --images server)
 held=${image%:*}:installed
 
-case "$#:${1-}" in
-  0:) ;;
-  1:--rollback)
-    [ -f "$state" ] || { say 'There is no upgrade to go back from.'; exit 1; }
-    go_back
-    exit ;;
-  *) say "Usage: $0 [--rollback]"; exit 2 ;;
-esac
+container=$(installed_container)
+if [ -n "$container" ] && [ -z "$options" ] \
+  && docker inspect --format '{{json .Config.Env}}' "$container" | grep -q '"OPENCHATCUT_PROVIDER_KEYS_FILE='; then
+  say 'This server has the built-in agent. Add --agent, or it would be off afterwards.' \
+    'To switch it off, run ./docker/install-headless.sh --reuse-image first.'
+  exit 1
+fi
+
+if [ -n "$rollback" ]; then
+  [ -f "$state" ] || { say 'There is no upgrade to go back from.'; exit 1; }
+  go_back
+  exit
+fi
 
 if [ -f "$state" ]; then
   read -r phase previous backup format < "$state"
@@ -138,7 +159,8 @@ compose build server || keep_installed 'The build failed.'
 if [ "$(docker image inspect --format '{{.Id}}' "$image")" = "$previous" ]; then
   let_go
   say 'This version is installed already.'
-  exec ./docker/install-headless.sh --reuse-image
+  install
+  exit
 fi
 say 'Making a backup. The service goes on meanwhile.'
 back_up || keep_installed 'The backup failed.'
@@ -152,10 +174,10 @@ format=$(library_format) || format=
 remember switching
 docker tag "$previous" "${image%:*}:previous"
 let_go
-if ./docker/install-headless.sh --reuse-image; then
+if install; then
   remember settled
   trap - EXIT
-  say 'The new version is running. To go back to the previous one: ./docker/upgrade-headless.sh --rollback'
+  say 'The new version is running. To go back to the previous one: ./docker/upgrade-headless.sh --rollback'"$options"
   exit
 fi
 say 'The new version did not become ready. Its log is above. Going back to the previous one.'

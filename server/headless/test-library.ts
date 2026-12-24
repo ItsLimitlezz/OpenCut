@@ -17,8 +17,8 @@ export const MEDIA_ROOT = join(TEST_ROOT, 'media-root');
 export const OPERATOR_TOKEN = 'verify-operator-token';
 
 for (const name of [
-  'OPENCHATCUT_DEV_PROFILE_ID', 'OPENCHATCUT_MCP_TOKEN_FILE',
-  'OPENCHATCUT_PROJECT_STORE_AUTH_DIR', 'OPENCHATCUT_GENERATION_JOB_STORE', 'MEDIA_DIR',
+  'OPENCHATCUT_DEV_PROFILE_ID', 'OPENCHATCUT_MCP_TOKEN_FILE', 'OPENCHATCUT_PROVIDER_KEYS_FILE',
+  'OPENCHATCUT_PROJECT_STORE_AUTH_DIR', 'OPENCHATCUT_GENERATION_JOB_STORE', 'OPENCHATCUT_RUN_RECOVERY_DB', 'MEDIA_DIR',
   'OCC_URL', 'OCC_TOKEN_FILE',
 ]) delete process.env[name];
 isolateVerifyHome(TEST_ROOT);
@@ -38,6 +38,15 @@ export function principal(scopes: readonly Scope[], projectId?: string): Princip
     scopes,
     ...(projectId ? { projectId } : {}),
   };
+}
+
+/** Makes the key of principal() a real one. Its rights are looked up again before what a run asked for is approved. */
+export async function storeKeyOfPrincipal(scopes: readonly Scope[]): Promise<void> {
+  const { runtimeProfile } = await import('../runtime-profile.ts');
+  const { id, name } = principal(scopes);
+  const folder = join(runtimeProfile().authDir, 'machines');
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  writeFileSync(join(folder, `${id}.json`), JSON.stringify({ id, name, scopes, createdAt: 1, secretSha256: '0'.repeat(64) }));
 }
 
 export function contextFor(caller: Principal, signal = new AbortController().signal): OperationContext {

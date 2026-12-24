@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { acquireExportPermit } from '../plugins/export-runtime.ts';
 import { TaskLimiter } from '../task-limiter.ts';
 import { actorOf, ApiError, serviceStopping, type Principal } from './contract.ts';
-import { toApiError } from './dispatch.ts';
+import { storageFailure, toApiError } from './dispatch.ts';
 import { JOB_KINDS, type JobKind } from './job-kinds.ts';
 import { killProcesses } from './job-processes.ts';
 import {
@@ -38,12 +38,16 @@ const SAVE_PROGRESS_MS = 5_000;
 const CANCEL_WAIT_MS = 15_000;
 const STOP_WAIT_MS = 5_000;
 const RESUME_WAIT_MS = 5_000;
+const SPACE_WAIT_MS = 5_000;
 
 const analysisLimiter = new TaskLimiter(1);
+/** They mostly wait for somebody else's server. */
+const providerLimiter = new TaskLimiter(4);
 /** Renders wait in one queue with the exports of the operator's MCP tools. */
 const LANES: Record<JobKind['lane'], typeof acquireExportPermit> = {
   render: acquireExportPermit,
   analysis: (signal) => analysisLimiter.acquire(signal),
+  provider: (signal) => providerLimiter.acquire(signal),
 };
 
 type JobRequest = Job['request'];
@@ -199,7 +203,12 @@ async function attempt(entry: ActiveJob): Promise<Outcome | undefined> {
     await save(entry);
     return undefined;
   } catch (error) {
-    return signal.aborted ? undefined : unexpected(error, entry.job!);
+    if (signal.aborted) return undefined;
+    if (entry.job!.paid?.state !== 'accepted' || storageFailure(error) !== 'storage_full') return unexpected(error, entry.job!);
+    // Its result is paid for, so it waits for space instead of being given up.
+    log(`no space to go on with job ${entry.job!.id}`)(error);
+    await delay(SPACE_WAIT_MS, undefined, { signal }).catch(() => undefined);
+    return undefined;
   } finally {
     if (tempDir) await removeLeftover(tempDir);
     release();
@@ -219,7 +228,10 @@ async function conclude(job: Job, kind: JobKind, signal: AbortSignal): Promise<O
   if (job.cancelRequested) return { status: 'cancelled' };
   const end = await readResult(job);
   if (end && 'result' in end) return kind.commit(job, end.result, attemptFolder(job), signal);
-  if (job.paid?.state === 'submitting') return SUBMISSION_UNKNOWN;
+  if (job.paid?.state === 'submitting' && end?.error.code !== 'provider_refused') {
+    if (end) log(`job ${job.id} does not know what became of its paid request`)(end.error.stack ?? end.error.message);
+    return SUBMISSION_UNKNOWN;
+  }
   if (end) {
     if (end.error.code === 'paid_request_refused' && job.restoredAt !== undefined) return NOT_PAID_AGAIN;
     log(`job ${job.id} failed`)(end.error.stack ?? end.error.message);

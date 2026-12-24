@@ -82,8 +82,8 @@ export function canonicalServerRunToolCatalog(
 export function resolveServerRunToolCatalog(
   requested: readonly unknown[],
   askOnly: boolean,
+  canonical = canonicalServerRunToolCatalog(askOnly),
 ): readonly AgentToolSchema[] {
-  const canonical = canonicalServerRunToolCatalog(askOnly);
   const byName = new Map(canonical.map((schema) => [schema.name, schema]));
   const selected: AgentToolSchema[] = [];
   const names = new Set<string>();

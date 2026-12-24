@@ -3,13 +3,18 @@ import { mkdtemp, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import appPackage from '../../package.json' with { type: 'json' };
+import { listExternalProjects } from '../external-agent/projects.ts';
 import { uploadDir } from '../media-dir.ts';
 import { resolveMaxActiveExports } from '../plugins/export-runtime.ts';
 import { getStoredEntry } from '../plugins/project-store.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
+import { countPendingActions } from './agent-actions.ts';
+import { configuredProviders } from './agent-models.ts';
+import { countPendingQuestions } from './agent-questions.ts';
 import { DEFAULT_LIMITS, freeBytes } from './job-limits.ts';
 import type { Job } from './job-record.ts';
 import { MAX_UNFINISHED, unfinishedJobs } from './jobs.ts';
+import { countPendingProposals } from './proposals.ts';
 
 export interface ServiceCheck {
   readonly name: string;
@@ -33,6 +38,13 @@ export interface ServiceStatus extends Readiness {
     readonly queued: number;
     readonly unfinished: ReadonlyArray<Pick<Job, 'id' | 'projectId' | 'kind' | 'status' | 'progress' | 'createdAt' | 'createdBy'>>;
   };
+  /**
+   * What nobody has decided or answered yet, of all projects. An approval is an external action or a
+   * proposed edit. Null if the library cannot be read.
+   */
+  readonly waiting: { readonly approvals: number; readonly questions: number } | null;
+  /** Of the built-in agent, which needs one. Never their keys. */
+  readonly modelProviders: readonly string[];
   readonly limits: {
     readonly unfinishedJobs: number;
     readonly unfinishedJobsPerProject: number;
@@ -60,8 +72,12 @@ async function freeDiskSpace(): Promise<Record<'library' | 'media' | 'temporary'
   return { library: library!, media: media!, temporary: temporary! };
 }
 
-/** The checks that failed last time. The log has the reason once, not for every request. */
+/** What failed last time. The log has the reason once, not for every request. */
 const failing = new Set<string>();
+function reportFailure(name: string, message: string, error: unknown): void {
+  if (!failing.has(name)) console.error(`[headless] ${message}:`, error);
+  failing.add(name);
+}
 
 export async function readiness(): Promise<Readiness> {
   const checks = await Promise.all(([
@@ -80,12 +96,26 @@ export async function readiness(): Promise<Readiness> {
       failing.delete(name);
       return { name, ok: true };
     } catch (error) {
-      if (!failing.has(name)) console.error(`[headless] not ready, because the check "${name}" failed:`, error);
-      failing.add(name);
+      reportFailure(name, `not ready, because the check "${name}" failed`, error);
       return { name, ok: false, hint };
     }
   }));
   return { ok: checks.every(({ ok }) => ok), checks };
+}
+
+/** Only of projects that clients can open: nobody can decide about one in the trash. */
+async function waitingRequests(): Promise<ServiceStatus['waiting']> {
+  try {
+    const projectIds = (await listExternalProjects()).map(({ id }) => id);
+    const [actions, proposals, questions] = await Promise.all([
+      countPendingActions(projectIds), countPendingProposals(projectIds), countPendingQuestions(projectIds),
+    ]);
+    failing.delete('waiting');
+    return { approvals: actions + proposals, questions };
+  } catch (error) {
+    reportFailure('waiting', 'could not count what waits for somebody', error);
+    return null;
+  }
 }
 
 export async function serviceStatus(): Promise<ServiceStatus> {
@@ -105,6 +135,8 @@ export async function serviceStatus(): Promise<ServiceStatus> {
         { id, projectId, kind, status, progress, createdAt, createdBy }
       )),
     },
+    waiting: await waitingRequests(),
+    modelProviders: configuredProviders(),
     limits: {
       unfinishedJobs: MAX_UNFINISHED.library,
       unfinishedJobsPerProject: MAX_UNFINISHED.project,

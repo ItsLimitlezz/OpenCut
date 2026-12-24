@@ -152,7 +152,7 @@ async function restoreCommand(line: CommandLine, json: boolean): Promise<void> {
     printJson(report);
     return;
   }
-  const { id, wasInterrupted, createdAt, unfinishedJobs, revokedKeys, brokenOriginals, missing, secrets, replaced } = report;
+  const { id, wasInterrupted, createdAt, unfinishedJobs, unfinishedRuns, withdrawnRequests, revokedKeys, brokenOriginals, missing, secrets, replaced } = report;
   writeStdout(wasInterrupted
     ? `Finished the interrupted restore of ${id}. To restore another backup, run the command again.`
     : `Restored ${id} from ${formatTimestamp(createdAt)} UTC.`);
@@ -162,6 +162,8 @@ async function restoreCommand(line: CommandLine, json: boolean): Promise<void> {
   }
   if (missing.length) writeStdout(`This media was already missing when the backup was made:${named(missing)}`);
   if (unfinishedJobs) writeStdout(`${unfinishedJobs} unfinished jobs go on when the service starts. None of them sends a paid request again.`);
+  if (unfinishedRuns) writeStdout(`${unfinishedRuns} agent runs had not finished. They end when the service starts, because the original may have gone on with them. Start new ones.`);
+  if (withdrawnRequests) writeStdout(`${withdrawnRequests} requests of agent runs are withdrawn: questions, and actions that may have been sent since the backup. Look at the accounts of the providers before you have an action requested again.`);
   if (revokedKeys) writeStdout(`${revokedKeys} machine keys are revoked. Create new ones with occ key create.`);
   if (secrets.length) writeStdout(`A backup has no secrets. Set these up again:${named(secrets)}`);
 }

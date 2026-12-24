@@ -8,7 +8,8 @@ import { uploadNamesIn } from '../../shared/upload-refs.ts';
 import { runProjectMigrations } from '../../src/persist/migrations/index.ts';
 import { defaultRunRecoveryStorePath } from '../agent-runs/run-recovery-store-records.ts';
 import { artifactFile, artifactStore } from '../headless/artifacts.ts';
-import { entriesOf } from '../headless/records.ts';
+import { entriesOf, isUsableRecord } from '../headless/records.ts';
+import '../headless/registry.ts'; // Every kind of record is known only once its module has been loaded.
 import { resolveUploadFile, uploadReadDirs } from '../media-dir.ts';
 import { listMediaReferences, recordedMediaReferenceSource } from '../media-references.ts';
 import { DEFAULT_ROOT_DIR as PLUGINS } from '../plugins/extension-store.ts';
@@ -178,7 +179,10 @@ export async function checkLibrary(): Promise<LibraryReport | null> {
   for (const file of await jsonFiles(join(runtimeProfile().rootDir, 'headless'))) {
     // A running service may have removed it meanwhile.
     const text = await readFile(file, 'utf8').catch(() => undefined);
-    if (text !== undefined) parse(text, file);
+    const value = text === undefined ? undefined : parse(text, file);
+    if (value !== undefined && !isUsableRecord(file, value)) {
+      problems.push({ code: 'damaged_record', message: `${file} is damaged or from a newer version, so the service leaves it out.`, file });
+    }
   }
   for (const file of await jsonFiles(PLUGINS)) markUsed(await readFile(file, 'utf8').then(JSON.parse).catch(() => undefined));
   await checkArtifacts(problems);

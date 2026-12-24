@@ -268,15 +268,17 @@ export function downloadArtifact(client: RemoteClient, { projectId, artifactId, 
       }
       // Unless the other run was faster: then the file has its name already.
       if (!await isInPlace()) {
-        // Another run can also have started and finished within this one, with a part of its own.
-        if (!force && statSync(target, { throwIfNoEntry: false })?.isFile() && await sha256File(target) === sha256) {
-          await rm(part, { force: true });
-          return { artifactId, path: resolve(target), sizeBytes, sha256 };
+        try {
+          requireFree(target, force);
+          await rename(part, target);
+        } catch (error) {
+          // It can also be faster between two of these lines.
+          if (!await isInPlace()) {
+            // Another run can also have started and finished within this one, with a part of its own.
+            if (force || !statSync(target, { throwIfNoEntry: false })?.isFile() || await sha256File(target) !== sha256) throw error;
+            await rm(part, { force: true });
+          }
         }
-        requireFree(target, force);
-        await rename(part, target).catch(async (error: unknown) => {
-          if (!await isInPlace()) throw error;
-        });
       }
     } finally {
       await handle.close();

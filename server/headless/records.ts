@@ -2,15 +2,13 @@
 // library: one private file per record, replaced atomically, grouped by project so
 // a lookup can never cross into another one.
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { atomicWriteFile } from '../plugins/project-store-durable.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import type { JsonObject } from './contract.ts';
 import { PROJECT_ID_PATTERN, RECORD_ID } from './schema.ts';
 
 const PROJECT_ID = new RegExp(PROJECT_ID_PATTERN);
-/** The folder of each kind of record. */
-const roots: string[] = [];
 
 export interface StoredRecord {
   readonly id: string;
@@ -18,6 +16,12 @@ export interface StoredRecord {
   /** Milliseconds since the Unix epoch, like every time in this API. */
   readonly createdAt: number;
 }
+
+/** Null for an unusable record. */
+type Parse<T extends StoredRecord> = (value: JsonObject) => T | null;
+
+/** Each kind of record, by its folder. */
+const kinds = new Map<string, Parse<StoredRecord>>();
 
 interface RecordStore<T extends StoredRecord> {
   /** Private directory for this project's records and any files that belong to them. */
@@ -47,13 +51,24 @@ async function projectsIn(root: string): Promise<string[]> {
   return (await entriesOf(root)).filter((name) => PROJECT_ID.test(name));
 }
 
-/** `parse` checks the fields read back from disk and returns null for an unusable record. */
-export function recordStore<T extends StoredRecord>(
-  kind: string,
-  parse: (value: JsonObject) => T | null,
-): RecordStore<T> {
+function recordFrom<T extends StoredRecord>(parse: Parse<T>, value: unknown, projectId: string, id: string): T | null {
+  const record = value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? parse(value as JsonObject)
+    : null;
+  return record?.id === id && record.projectId === projectId ? record : null;
+}
+
+/** Whether the service can use the record in this file, or leaves it out. True for a kind that no loaded module knows. */
+export function isUsableRecord(path: string, value: unknown): boolean {
+  const directory = dirname(path);
+  const parse = kinds.get(dirname(directory));
+  return !parse || recordFrom(parse, value, basename(directory), basename(path, '.json')) !== null;
+}
+
+/** `parse` checks the fields read back from disk. */
+export function recordStore<T extends StoredRecord>(kind: string, parse: Parse<T>): RecordStore<T> {
   const root = join(runtimeProfile().rootDir, 'headless', kind);
-  roots.push(root);
+  kinds.set(root, parse);
 
   function directory(projectId: string): string {
     if (!PROJECT_ID.test(projectId)) throw new Error('invalid project id');
@@ -79,10 +94,8 @@ export function recordStore<T extends StoredRecord>(
     } catch {
       value = null;
     }
-    const record = value !== null && typeof value === 'object' && !Array.isArray(value)
-      ? parse(value as JsonObject)
-      : null;
-    if (record?.id === id && record.projectId === projectId) return record;
+    const record = recordFrom(parse, value, projectId, id);
+    if (record) return record;
     console.error(`[headless] ignoring unreadable ${kind} record ${id}`);
     return null;
   }
@@ -124,7 +137,7 @@ export async function removeLeftover(path: string): Promise<void> {
 
 /** Remove the halves of records that an interrupted service was writing. Only before anything is written. */
 export async function removeUnfinishedRecords(): Promise<void> {
-  for (const root of roots) {
+  for (const root of kinds.keys()) {
     for (const directory of (await projectsIn(root)).map((projectId) => join(root, projectId))) {
       const unfinished = (await entriesOf(directory)).filter((name) => name.endsWith('.tmp'));
       await Promise.all(unfinished.map((name) => removeLeftover(join(directory, name))));
@@ -147,6 +160,6 @@ export async function removeUnrecordedFiles<T extends StoredRecord>(store: Recor
 /** Remove everything these projects have here, files included. */
 export async function removeRecordsOf(projectIds: readonly string[]): Promise<void> {
   for (const projectId of projectIds.filter((id) => PROJECT_ID.test(id))) {
-    await Promise.all(roots.map((root) => removeLeftover(join(root, projectId))));
+    await Promise.all([...kinds.keys()].map((root) => removeLeftover(join(root, projectId))));
   }
 }

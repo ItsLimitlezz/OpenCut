@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { formatWithOptions } from 'node:util';
 import { runtimeProfile } from '../runtime-profile.ts';
-import { redactSecrets } from './redact.ts';
+import { redactKnownSecrets, redactSecrets } from './redact.ts';
 
 export const LOG_LEVELS = ['info', 'warn', 'error'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -88,6 +88,8 @@ function redactConsole(): void {
     if (redacting.has(print)) continue;
     console[name] = (...values: unknown[]) => {
       // Nothing may be shortened before the secrets are out: half of one would not be recognised.
+      // A "%s" in a secret would be taken for a placeholder, and the rest would not be recognised.
+      if (values.length > 1 && typeof values[0] === 'string') values[0] = redactKnownSecrets(values[0]);
       const message = cleanMessage(formatWithOptions({ maxStringLength: Infinity }, ...values));
       print(message);
       write?.(LEVEL_OF[name], message);

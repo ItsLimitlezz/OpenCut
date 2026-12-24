@@ -6,6 +6,8 @@ import appPackage from '../../package.json' with { type: 'json' };
 import { purgedProjectIds } from '../external-agent/projects.ts';
 import { isClientStreamAbort, serveDiskFile } from '../media-dir.ts';
 import { bindRequestAbort, contentDisposition } from '../plugins/export-http.ts';
+import { recoverActions, stopActions } from './agent-actions.ts';
+import { recoverAgentRuns, stopAgentRuns, tidyAgentRuns } from './agent-runs.ts';
 import { openArtifact, recoverArtifacts } from './artifacts.ts';
 import { authenticate } from './auth.ts';
 import { readJsonBody } from './body.ts';
@@ -16,7 +18,7 @@ import { recoverJobs, resumeJobs, stopJobs } from './jobs.ts';
 import { removeStaleRenders } from './kinds/export.ts';
 import { handleHeadlessMcp } from './mcp.ts';
 import { recoverImports, stopImports } from './media-import.ts';
-import { recoverProposals } from './operations/proposals.ts';
+import { recoverProposals } from './proposals.ts';
 import { removeRecordsOf, removeUnfinishedRecords } from './records.ts';
 import { OPERATIONS } from './registry.ts';
 import { PROJECT_ID_PATTERN, RECORD_ID_PATTERN } from './schema.ts';
@@ -46,7 +48,10 @@ const TIDY_MS = 60 * 60 * 1000;
 /** Frees the space of what nobody can reach or use any more. At start and every hour. */
 async function tidy(): Promise<void> {
   const failed = (error: unknown) => console.error('[headless] could not look for old files:', error);
-  await purgedProjectIds().then(removeRecordsOf).catch(failed);
+  await purgedProjectIds().then(async (purged) => {
+    await tidyAgentRuns(purged).catch(failed); // First, because it finds its runs by their records.
+    await removeRecordsOf(purged);
+  }).catch(failed);
   await removeExpiredUploads().catch(failed);
   await removeStaleRenders();
 }
@@ -186,8 +191,11 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
         ]);
         startFrames();
         await tidy();
+        await recoverActions();
+        const resumeAgentRuns = await recoverAgentRuns();
         tidying = setInterval(tidy, TIDY_MS).unref();
-        resumeJobs(); // Last: recovering artifacts removes files that a job is just storing.
+        resumeJobs(); // Late, because recovering artifacts removes files that a job is just storing.
+        resumeAgentRuns(); // Last, because runs use everything else.
       } catch (error) {
         console.error('[headless] the service could not start:', error);
         release();
@@ -207,7 +215,9 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
     },
     async close() {
       clearInterval(tidying);
-      await Promise.all([stopJobs(), stopImports(), stopFrames()]).finally(release);
+      // First, or a run would take the end of what it waits for as an answer.
+      await stopAgentRuns();
+      await Promise.all([stopJobs(), stopActions(), stopImports(), stopFrames()]).finally(release);
     },
   };
 }

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import Ajv from 'ajv';
 import { atomicWriteFile } from '../plugins/project-store-durable.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
-import { ApiError, SCOPES, type Principal, type Scope } from './contract.ts';
+import { ApiError, OPERATOR, SCOPES, type Principal, type Scope } from './contract.ts';
 import { PROJECT_ID, RECORD_ID } from './schema.ts';
 
 /** A key as an operator sees it. The secret is shown once, when it is issued. */
@@ -175,14 +175,40 @@ export async function revokeMachineKey(id: string): Promise<MachineKey | null> {
   return withoutDigest(revoked);
 }
 
+async function readActiveRecord(id: string): Promise<KeyRecord | null> {
+  const record = RECORD_ID.test(id) ? await readUsableRecord(id) : null;
+  const isActive = record?.revokedAt === undefined && !(record?.expiresAt !== undefined && record.expiresAt <= Date.now());
+  return isActive ? record : null;
+}
+
+const principalOf = ({ id, name, scopes, projectId }: KeyRecord): Principal => (
+  { id, name, scopes, ...(projectId !== undefined ? { projectId } : {}) }
+);
+
 /** Null for an unknown, expired, revoked or damaged key. */
 export async function principalForToken(token: string): Promise<Principal | null> {
   const [, id = '', secret = ''] = TOKEN.exec(token) ?? [];
-  if (!RECORD_ID.test(id)) return null;
-  const record = await readUsableRecord(id);
+  const record = await readActiveRecord(id);
   if (!record || !timingSafeEqual(digest(secret), Buffer.from(record.secretSha256, 'hex'))) return null;
-  if (record.revokedAt !== undefined) return null;
-  if (record.expiresAt !== undefined && record.expiresAt <= Date.now()) return null;
-  const { name, scopes, projectId } = record;
-  return { id, name, scopes, ...(projectId !== undefined ? { projectId } : {}) };
+  return principalOf(record);
+}
+
+/** What a caller of an earlier request may do now, by the id of its principal. For work that goes on without a request. */
+export async function activePrincipal(id: string): Promise<Principal | null> {
+  if (id === OPERATOR.id) return OPERATOR;
+  const record = await readActiveRecord(id);
+  return record && principalOf(record);
+}
+
+/** Whether what this caller started may go on. */
+export async function isKeyActive(id: string): Promise<boolean> {
+  return await activePrincipal(id) !== null;
+}
+
+/** Refuses what an agent run asked for if the key that started the run may not do it any more. */
+export async function requireKeyOfRun(id: string, ...anyOf: readonly Scope[]): Promise<void> {
+  const scopes = (await activePrincipal(id))?.scopes ?? [];
+  if (!anyOf.some((scope) => scopes.includes(scope))) {
+    throw new ApiError('conflict', 'The key that started this agent run was revoked, has expired or lost its rights, so this can no longer be approved. Reject it.');
+  }
 }

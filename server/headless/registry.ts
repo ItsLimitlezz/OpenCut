@@ -1,5 +1,7 @@
 // Every headless operation. A client can do exactly what is listed here.
 import type { Operation } from './contract.ts';
+import { agentRunOperations } from './operations/agent-runs.ts';
+import { approvalOperations } from './operations/approvals.ts';
 import { artifactOperations } from './operations/artifacts.ts';
 import { captionPresetOperations } from './operations/caption-presets.ts';
 import { editOperations } from './operations/edits.ts';
@@ -20,6 +22,8 @@ export const OPERATIONS: readonly Operation[] = [
   ...editOperations,
   ...captionPresetOperations,
   ...proposalOperations,
+  ...agentRunOperations,
+  ...approvalOperations,
   ...versionOperations,
   ...transcriptionOperations,
   ...frameOperations,

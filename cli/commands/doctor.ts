@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { ensureBrowser } from '@remotion/renderer';
 import { ffmpegBin, ffprobeBin, sileroVadBin, whisperCliBin, whisperVadBin } from '../../server/media-binaries.ts';
+import { configuredProviders } from '../../server/headless/agent-models.ts';
+import { loadProviderKeys } from '../../server/headless/provider-keys.ts';
+import { getKey, type KeyName } from '../../server/keystore.ts';
 import { uploadDir } from '../../server/media-dir.ts';
 import { runtimeProfile } from '../../server/runtime-profile.ts';
 import { installedSpeechModel } from '../../server/speech/model.ts';
@@ -17,10 +20,14 @@ const run = promisify(execFile);
 /** Long, because a busy server needs many seconds to load a browser. */
 const PROBE = { timeout: 30_000 };
 
-/** Everything but transcription works without it, so nothing may stop on it. */
 const SPEECH_HINT = 'Transcription is off. Run node scripts/sync-asr-model.mjs small ~/.openchatcut/asr-models, '
   + 'or check OPENCHATCUT_ASR_MODEL (tiny, base, small, medium or large-v3-turbo) and OPENCHATCUT_ASR_MODEL_DIR. '
   + 'A whisper-cli of your own needs whisper-vad-speech-segments beside it.';
+
+const AGENT_HINT = 'The built-in agent is off, because no model provider is set up. '
+  + 'Let OPENCHATCUT_PROVIDER_KEYS_FILE name a file with a key such as LLM_ANTHROPIC_API_KEY=...';
+/** The service runs without these. */
+const OPTIONAL = ['speech', 'agent'];
 
 async function writable(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: 0o700 });
@@ -81,13 +88,17 @@ export async function checkRuntime(): Promise<RuntimeCheck[]> {
       if (!await installedSpeechModel()) throw new Error('missing model');
       await run(whisperVadBin(), ['--help'], PROBE);
     }],
+    ['agent', AGENT_HINT, async () => {
+      const keys = loadProviderKeys(); // Not in the settings yet if this is "occ doctor".
+      if (!configuredProviders((name) => keys[name] ?? getKey(name as KeyName)).length) throw new Error('missing key');
+    }],
   ] as const;
   return Promise.all(checks.map(async ([name, hint, check]) => {
     try {
       await check();
       return { name, ok: true };
     } catch {
-      return { name, ok: false, hint, ...(name === 'speech' ? { optional: true } : {}) };
+      return { name, ok: false, hint, ...(OPTIONAL.includes(name) ? { optional: true } : {}) };
     }
   }));
 }

@@ -22,11 +22,15 @@ import {
   type OpenAiApiMode,
 } from '../../shared/llm-providers';
 
-function proxyOptions(provider: LlmProvider, origin: string): {
-  baseURL: string;
-  apiKey: string;
-  headers: Record<string, string>;
-} {
+/** Where the requests of a provider SDK go, and how. */
+export interface ProviderConnection {
+  readonly baseURL: string;
+  readonly apiKey?: string;
+  readonly headers?: Record<string, string>;
+  readonly fetch?: typeof fetch;
+}
+
+function proxyOptions(provider: LlmProvider, origin: string): ProviderConnection {
   return {
     baseURL: `${origin}/llm`,
     apiKey: 'proxy-injects-the-real-key',
@@ -40,9 +44,8 @@ function proxyOptions(provider: LlmProvider, origin: string): {
 
 function providerFactory(
   provider: LlmProvider,
-  origin: string,
+  options: ProviderConnection,
 ): (modelId: string) => LanguageModelV4 {
-  const options = proxyOptions(provider, origin);
   switch (provider) {
     case 'anthropic': return createAnthropic(options);
     case 'gemini': return createGoogleGenerativeAI(options);
@@ -96,18 +99,31 @@ export const toolCallFinishReasonMiddleware: LanguageModelMiddleware = {
   },
 };
 
-function baseServerLanguageModel(
+function baseLanguageModel(
   provider: LlmProvider,
   modelId: string,
   apiMode: OpenAiApiMode,
-  origin: string,
+  connection: ProviderConnection,
 ): LanguageModelV4 {
   const policy = resolveModelRequestPolicy(provider, apiMode);
   if (policy.protocol === 'openai') {
-    const openai = createOpenAI(proxyOptions(provider, origin));
+    const openai = createOpenAI(connection);
     return policy.apiMode === 'chat' ? openai.chat(modelId) : openai.responses(modelId);
   }
-  return providerFactory(provider, origin)(modelId);
+  return providerFactory(provider, connection)(modelId);
+}
+
+/** The provider-specific SDK model behind both the local proxy and a direct connection. */
+export function createConnectedLanguageModel(
+  provider: LlmProvider,
+  modelId: string,
+  apiMode: OpenAiApiMode,
+  connection: ProviderConnection,
+): LanguageModelV4 {
+  return wrapLanguageModel({
+    model: baseLanguageModel(provider, modelId, apiMode, connection),
+    middleware: toolCallFinishReasonMiddleware,
+  });
 }
 
 /** Use the same local proxy and provider-specific SDKs as the browser Agent. */
@@ -117,10 +133,7 @@ export function createServerLanguageModel(
   apiMode: OpenAiApiMode,
   origin: string,
 ): LanguageModelV4 {
-  return wrapLanguageModel({
-    model: baseServerLanguageModel(provider, modelId, apiMode, origin),
-    middleware: toolCallFinishReasonMiddleware,
-  });
+  return createConnectedLanguageModel(provider, modelId, apiMode, proxyOptions(provider, origin));
 }
 
 // Adapt only the outgoing request. Recovery and compaction keep canonical tool

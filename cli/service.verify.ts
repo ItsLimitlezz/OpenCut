@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -83,9 +83,20 @@ const [shown, json, extra] = await Promise.all([
   run(['status'], { OPENCHATCUT_PORT }), run(['status', '--json'], { OPENCHATCUT_PORT }), run(['status', 'now']),
 ]);
 assert.equal(shown.status, 0, shown.stderr);
-assert.match(shown.stdout, /^OpenChatCut \d\S+, up 0h \dm: ready\nok {4}database\nok {4}storage\nok {4}disk\nfree {2}library \d+\.\d GiB, .*\njobs {2}0 running, 0 queued, at most 50\n$/);
+assert.match(shown.stdout, /^OpenChatCut \d\S+, up 0h \dm: ready\nok {4}database\nok {4}storage\nok {4}disk\nfree {2}library \d+\.\d GiB, .*\njobs {2}0 running, 0 queued, at most 50\nwait {2}0 approvals, 0 questions\nagent off, because no model provider is set up\n$/);
 assert.deepEqual(JSON.parse(json.stdout).checks, passed);
 assert.equal(extra.status, 2);
+
+const isRoot = process.getuid?.() === 0; // It may read everything.
+if (!isRoot) {
+  const unreadable = join(TEST_ROOT, 'library', 'headless', 'questions', project.id);
+  mkdirSync(unreadable, { recursive: true });
+  chmodSync(unreadable, 0);
+  const { status, stdout } = await run(['status'], { OPENCHATCUT_PORT });
+  assert.equal(status, 0);
+  assert.match(stdout, /\nwait {2}unknown, because the library cannot be read: see occ logs\n/);
+  chmodSync(unreadable, 0o700);
+}
 
 // Without room it is still alive, and it says what to do.
 writeFileSync(FULL, '');
@@ -115,7 +126,9 @@ const [gone, all, errors, last, wrong, elsewhere] = await Promise.all([
 assert.deepEqual([gone.status, JSON.parse(gone.stderr).error.code], [6, 'unreachable']);
 assert.match(all.stdout, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d {2}info {3}OpenChatCut \S+ started, process \d+\n/);
 assert.deepEqual(JSON.parse(errors.stdout).entries.map(({ message }: { message: string }) => message.split(':', 1)[0]), [
-  `[headless] ignoring unreadable jobs record ${slow.slice(-41, -5)}`, '[headless] not ready, because the check "disk" failed', '[headless] the service crashed',
+  `[headless] ignoring unreadable jobs record ${slow.slice(-41, -5)}`,
+  ...(isRoot ? [] : ['[headless] could not count what waits for somebody']),
+  '[headless] not ready, because the check "disk" failed', '[headless] the service crashed',
 ]);
 assert.match(last.stdout, /^\S+ \S+ {2}error {2}\[headless\] the service crashed/);
 assert.equal(wrong.status, 2);

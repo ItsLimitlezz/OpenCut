@@ -26,7 +26,9 @@ import { hailuoRequestBody } from './minimax-video.ts';
 import { generateOfoxVideo } from './ofox-video-provider.ts';
 import { generateAgnesVideo } from './agnes-video-provider.ts';
 export { agnesVideoRetrieveUrl } from './agnes-video-provider.ts';
+import type { VideoOptions } from './video-options.ts';
 import { saveVideoResults } from './video-result-save.ts';
+import { VideoProviderError } from './video-provider-error.ts';
 import { getFalVideoEditModel } from '../../shared/fal-video-edit-models.ts';
 import {
   seedanceApiResolution, validateVideoRequest, validateSavedVideoRequest, videoSeconds,
@@ -39,33 +41,6 @@ const fetchWithProxy = (url: RequestInfo | URL, init?: FetchInit): Promise<Respo
   fetch(url, { ...init, dispatcher: proxyDispatcher() } as RequestInit);
 
 const VIDEO_FAILURES = new Set(['failed', 'expired', 'cancelled']);
-
-interface VideoOptions {
-  seedanceBaseUrl: string;
-  seedanceApiKey: string;
-  seedanceModel: string;
-  klingBaseUrl: string;
-  klingApiKey: string;
-  klingModel: string;
-  minimaxBaseUrl: string;
-  minimaxApiKey: string;
-  minimaxModel: string;
-  byteplusBaseUrl: string;
-  byteplusApiKey: string;
-  byteplusModel: string;
-  xaiBaseUrl: string;
-  xaiApiKey: string;
-  xaiVideoModel: string;
-  ofoxBaseUrl: string;
-  ofoxApiKey: string;
-  ofoxVideoModel: string;
-  agnesBaseUrl: string;
-  agnesApiKey: string;
-  agnesVideoModel: string;
-  geminiBaseUrl: string;
-  geminiApiKey: string;
-  geminiOmniVideoModel: string;
-}
 
 async function readJson(req: IncomingMessage): Promise<VideoRequest> {
   const chunks: Buffer[] = [];
@@ -100,9 +75,9 @@ async function providerError(response: Response): Promise<string> {
 
 async function requestJson(url: string, init: RequestInit): Promise<Record<string, unknown>> {
   const response = await fetchWithProxy(url, init);
-  if (!response.ok) throw new Error(await providerError(response));
+  if (!response.ok) throw new VideoProviderError(await providerError(response), response.status);
   const data = await response.json() as Record<string, unknown>;
-  if (typeof data.code === 'number' && data.code !== 0) throw new Error(String(data.message ?? `video provider failed (${data.code})`));
+  if (typeof data.code === 'number' && data.code !== 0) throw new VideoProviderError(String(data.message ?? `video provider failed (${data.code})`), 500);
   return data;
 }
 
@@ -302,12 +277,14 @@ async function generateKling(
 }
 
 interface MinimaxBaseResp { status_code?: number; status_msg?: string }
+/** Rate limit, key, balance, forbidden content, parameters, key. The others can also mean that the answer was lost. */
+const MINIMAX_REFUSALS: ReadonlySet<unknown> = new Set([1002, 1004, 1008, 1026, 2013, 2049]);
 
 /** MiniMax request: HTTP errors AND in-band base_resp errors both throw; the raw body
  * text is kept alongside the parsed JSON so int64 fields can be re-read as strings. */
 async function minimaxJson(url: string, init: RequestInit): Promise<{ raw: string; data: Record<string, unknown> }> {
   const response = await fetchWithProxy(url, init);
-  if (!response.ok) throw new Error(await providerError(response));
+  if (!response.ok) throw new VideoProviderError(await providerError(response), response.status);
   const raw = await response.text();
   let data: Record<string, unknown>;
   try {
@@ -316,7 +293,9 @@ async function minimaxJson(url: string, init: RequestInit): Promise<{ raw: strin
     throw new Error(`hailuo returned invalid JSON: ${raw.slice(0, 200)}`);
   }
   const base = data.base_resp as MinimaxBaseResp | undefined;
-  if (base && base.status_code !== 0) throw new Error(base.status_msg || `hailuo provider failed (${base.status_code})`);
+  if (base && base.status_code !== 0) {
+    throw new VideoProviderError(base.status_msg || `hailuo provider failed (${base.status_code})`, MINIMAX_REFUSALS.has(base.status_code) ? 400 : 500);
+  }
   return { raw, data };
 }
 
@@ -363,7 +342,12 @@ async function generateHailuo(
   throw new Error('hailuo generation timed out');
 }
 
-async function runVideoOperation(
+export function videoName(input: ValidVideoRequest): string {
+  return String(input.name ?? '').trim() || `Video · ${(input.prompt || input.multiPrompts?.[0]?.prompt || input.model).slice(0, 36)}`;
+}
+
+/** Send the request, unless `providerTaskId` names the task of an earlier one, and wait until its video is stored. */
+export async function runVideoOperation(
   operationId: string,
   name: string,
   input: ValidVideoRequest,
@@ -378,7 +362,7 @@ async function runVideoOperation(
   let urls = checkpoint.urls;
   if (!checkpoint.complete) {
     if (providerTaskId?.startsWith('fal:') || (!providerTaskId && input.model === 'fal')) {
-      urls = requireGenerationResultUrls([await generateFalVideo(input, registerProviderTask, providerTaskId)], expectedResultCount);
+      urls = requireGenerationResultUrls([await generateFalVideo(input, registerProviderTask, providerTaskId, options.sendOnce)], expectedResultCount);
     } else if (input.model === 'seedance2' || input.model === 'byteplus') {
       const generated = await generateSeedance(input, seedanceConfig(input.model, options), registerProviderTask, providerTaskId);
       if (input.returnLastFrame && !generated.lastFrameUrl) {
@@ -429,12 +413,9 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
       registerProviderTask,
     ) => {
       const input = validateSavedVideoRequest(snapshot.params as VideoRequest);
-      const name = snapshot.label
-        || String(input.name ?? '').trim()
-        || `Video · ${(input.prompt || input.multiPrompts?.[0]?.prompt || input.model).slice(0, 36)}`;
       return runVideoOperation(
         snapshot.operationId,
-        name,
+        snapshot.label || videoName(input),
         input,
         options,
         registerDownload,
@@ -458,7 +439,7 @@ export function videoGenerationPlugin(options: VideoOptions): Plugin {
           if (input.model === 'fal' && input.mode === 'edit' && !getKey('FAL_KEY').trim()) {
             throw new Error('Fal is not configured. Set FAL_KEY in .env.local and restart.');
           }
-          const name = String(input.name ?? '').trim() || `Video · ${(input.prompt || input.multiPrompts?.[0]?.prompt || input.model).slice(0, 36)}`;
+          const name = videoName(input);
           const submitArgs = Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'operationId'));
           const submission = await createGenerationJob(
             { kind: 'video', ...input },

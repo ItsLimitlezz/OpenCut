@@ -288,6 +288,7 @@ for (const broken of [drop, cut, cutHeaders]) {
   for (const [operation, check] of Object.entries({
     apply_edit: 'read_timeline', create_project: 'list_projects', import_assets: 'list_assets',
     complete_upload: 'list_uploads', import_upload: 'list_assets', propose_edit: 'list_proposals', approve_proposal: 'list_proposals',
+    approve_action: 'list_approvals', reject_action: 'list_approvals', answer_question: 'list_questions',
     save_version: 'list_versions', restore_version: 'read_timeline', delete_version: 'list_versions', start_export: 'list_jobs', cancel_job: 'list_jobs', delete_artifact: 'list_artifacts',
   })) {
     requests = 0;

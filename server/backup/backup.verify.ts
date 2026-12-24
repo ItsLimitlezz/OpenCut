@@ -65,9 +65,10 @@ mkdirSync(attemptFolder(job), { recursive: true });
 writeFileSync(join(attemptFolder(job), 'output.mp4'), 'half');
 await issueMachineKey({ name: 'laptop', scopes: ['read'] });
 
+const providerKeys = process.env.OPENCHATCUT_PROVIDER_KEYS_FILE = join(TEST_ROOT, 'secrets', 'provider-keys.env');
 for (const [path, content] of Object.entries({
   [runtimeProfile().keystorePath]: 'OPENAI_API_KEY=very-secret-1', [mcpTokenPath()]: 'very-secret-2',
-  [join(rootDir, 'xai-oauth-session.json')]: '{"token":"very-secret-3"}',
+  [join(rootDir, 'xai-oauth-session.json')]: '{"token":"very-secret-3"}', [providerKeys]: 'LLM_ANTHROPIC_API_KEY=very-secret-4',
 })) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
@@ -117,7 +118,8 @@ assert.equal(paths(first, 'keys').length, 1);
 assert.deepEqual(first.missing, ['gone now.wav']);
 assert.deepEqual(first.originals.map(({ name, isStored }) => [name, isStored]), [['outside.wav', false]]);
 assert.match(first.originals[0]!.sha256!, /^[0-9a-f]{64}$/);
-assert.equal(first.secrets.length, 3);
+assert.equal(first.secrets.length, 4);
+assert.match(first.secrets.join(), /OPENCHATCUT_PROVIDER_KEYS_FILE/);
 for (const path of objects()) assert.doesNotMatch(readFileSync(join(to, 'objects', path), 'latin1'), /very-secret|unfinished turns/);
 {
   // The link of the export only means something on this machine.

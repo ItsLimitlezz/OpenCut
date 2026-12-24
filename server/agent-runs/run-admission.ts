@@ -1,5 +1,5 @@
 // Admission and ownership handshake for browser-started API/Codex runs.
-import { executeRun, type ServerRunInput } from './executor';
+import { executeRun, type ServerRunHost, type ServerRunInput } from './executor';
 import { canonicalServerRunToolCatalog } from './tool-policy';
 import { cancelRun, isRunTerminal } from './store';
 import type { ServerRun } from './store-types';
@@ -25,7 +25,7 @@ function prepareRecoveryAdmission(
   admissionExpiresAt: number,
   input: ServerRunInput,
 ): RunAdmissionOutcome {
-  const { origin: _origin, tools, ...executionInput } = input;
+  const { origin: _origin, tools, catalog: _catalog, authorityText: _authorityText, ...executionInput } = input;
   return runRecoveryStore().prepareAdmission({
     projectId: run.projectId,
     sessionGeneration: run.sessionGeneration,
@@ -107,7 +107,7 @@ type ResumeOutcome =
  * instead of a silent restart. The response only claims success after the
  * ownership transaction committed.
  */
-export function startResumedRun(run: ServerRun, request: ResumeStartRequest, origin: string, execute = executeRun): ResumeOutcome {
+export function startResumedRun(run: ServerRun, request: ResumeStartRequest, origin: string, execute = executeRun, host: ServerRunHost = {}): ResumeOutcome {
   const key = runRecoveryKeyOf(run);
   const record = runRecoveryStore().load(key);
   if (!record) return { ok: true, outcome: startDeferredRun(run, execute) };
@@ -134,7 +134,7 @@ export function startResumedRun(run: ServerRun, request: ResumeStartRequest, ori
   }
   const saved = record.executionInput;
   if (!saved) return { ok: false, status: 409, reason: 'persisted execution input is unavailable; end this task and start a new one' };
-  const catalog = canonicalServerRunToolCatalog(run.askOnly);
+  const catalog = host.catalog ?? canonicalServerRunToolCatalog(run.askOnly);
   const tools = record.completion ? [] : saved.toolNames.map((name) => catalog.find((tool) => tool.name === name));
   if (tools.some((tool) => !tool)) return { ok: false, status: 409, reason: 'persisted tool catalog is unavailable' };
   if (record.phase === 'admitted' && record.admissionExpiresAt <= Date.now()) {
@@ -148,7 +148,7 @@ export function startResumedRun(run: ServerRun, request: ResumeStartRequest, ori
   discardDeferredRun(run.id);
   const { toolNames: _toolNames, references: _references, ...input } = saved;
   startedRuns.add(run.id);
-  void execute(run, { ...input, origin, tools: tools as ServerRunInput['tools'] }, { resume: record })
+  void execute(run, { ...input, ...host, origin, tools: tools as ServerRunInput['tools'] }, { resume: record })
     .finally(() => startedRuns.delete(run.id));
   return { ok: true, outcome: 'started' };
 }

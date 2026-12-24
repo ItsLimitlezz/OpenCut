@@ -7,13 +7,18 @@ import files from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { uploadDir } from '../media-dir.ts';
+import { getStoredEntry, setStoredEntry } from '../plugins/project-store.ts';
 import { closeSqliteProjectStore, storePath } from '../storage/sqlite-store.ts';
+import { rejectAction, requestAction } from './agent-actions.ts';
+import { answerQuestion, askQuestion } from './agent-questions.ts';
+import './agent-test-actions.ts';
 import { OPERATOR } from './contract.ts';
 import { createDispatcher } from './dispatch.ts';
 import type { Job } from './job-record.ts';
 import { recoverJobs, replaceAttemptRunner, resumeJobs, startJob, stopJobs } from './jobs.ts';
 import { jobOperations } from './operations/jobs.ts';
 import { serviceOperations } from './operations/service.ts';
+import { createProposal, rejectProposal } from './proposals.ts';
 import { readiness, type ServiceStatus } from './service-status.ts';
 
 const GIB = 1024 ** 3;
@@ -45,6 +50,8 @@ const project = await createTestProject();
     checks: ['database', 'storage', 'disk'].map((name) => ({ name, ok: true })),
     freeDiskBytes: free,
     jobs: { running: 0, queued: 0, unfinished: [] },
+    waiting: { approvals: 0, questions: 0 },
+    modelProviders: [],
   });
   assert.match(version, /^\d+\.\d+/);
   assert(Number.isInteger(uptimeSeconds));
@@ -53,6 +60,48 @@ const project = await createTestProject();
   assert.equal((await status(OPERATOR)).ok, true);
   await refused(status(principal(['read', 'edit', 'export'])), 'forbidden', /"operate" scope/);
   await refused(status(principal(['operate'], project.id)), 'forbidden', /limited to one project/);
+}
+
+// What agent runs wait for, in all projects, until somebody decides or answers.
+{
+  const agent = principal(['propose']);
+  const other = await createTestProject('Asking');
+  const requests = [];
+  for (const { id: projectId, revision } of [project, other]) {
+    const call = { projectId, revision, runId: 'run-1', toolCallId: 'call-1', principal: agent };
+    requests.push(await requestAction({ ...call, tool: 'fake_post', policy: { paid: 'deny', upload: 'ask' }, input: { provider: '', prompt: 'x', act: 'accept' } }));
+  }
+  const question = await askQuestion({ projectId: other.id, runId: 'run-1', toolCallId: 'call-2', principal: agent, form: { fields: [{ id: 'tone', label: 'Which tone?' }] } });
+  const proposal = await createProposal({
+    projectId: other.id, expectedRevision: other.revision, summary: 'Move it', principal: agent,
+    edits: [{ tool: 'move_item', args: { itemId: 'item-1', startFrame: 90 } }],
+  });
+  assert.deepEqual((await status()).waiting, { approvals: 3, questions: 1 });
+
+  // Nobody can decide about a project in the trash.
+  const listed = (await getStoredEntry('projects')).value as Array<{ readonly id: string }>;
+  await setStoredEntry('projects', listed.map((meta) => (meta.id === other.id ? { ...meta, deletedAt: 1 } : meta)));
+  assert.deepEqual((await status()).waiting, { approvals: 1, questions: 0 });
+  await setStoredEntry('projects', listed);
+
+  // Whoever asks because something is broken still gets an answer.
+  if (process.getuid?.() !== 0) {
+    const folder = `${LIBRARY}/headless/questions/${other.id}`;
+    const { error: print } = console;
+    const logged: string[] = [];
+    console.error = (what: string) => { logged.push(what); };
+    chmodSync(folder, 0);
+    const [{ ok, waiting }] = [await status(), await status()];
+    chmodSync(folder, 0o700);
+    console.error = print;
+    assert.deepEqual([ok, waiting], [true, null]);
+    assert.deepEqual(logged, ['[headless] could not count what waits for somebody:'], 'the log has the reason, once');
+  }
+
+  for (const { projectId, id } of requests) await rejectAction(projectId, id, caller);
+  await rejectProposal(other.id, proposal.id, caller);
+  await answerQuestion(other.id, question.id, { message: 'Calm' }, caller);
+  assert.deepEqual((await status()).waiting, { approvals: 0, questions: 0 });
 }
 
 // Not ready: each of the disks, the folders and the database counts.

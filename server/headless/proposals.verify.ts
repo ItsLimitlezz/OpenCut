@@ -8,7 +8,8 @@ import { deleteStoredEntry, readStore, setStoredEntry } from '../plugins/project
 import { runtimeProfile } from '../runtime-profile.ts';
 import { ApiError, type JsonObject, type Scope } from './contract.ts';
 import { createDispatcher } from './dispatch.ts';
-import { proposalOperations, recoverProposals } from './operations/proposals.ts';
+import { proposalOperations } from './operations/proposals.ts';
+import { recoverProposals } from './proposals.ts';
 import { applyEdit, requireProject } from './transaction.ts';
 
 const dispatcher = createDispatcher(proposalOperations);

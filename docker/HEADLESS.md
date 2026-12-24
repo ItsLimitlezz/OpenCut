@@ -1,6 +1,6 @@
 # Headless OpenChatCut
 
-The service runs the offline editing tools and the renderer on a CPU-only Linux server, without a desktop, web editor or user accounts. One trusted operator runs it. Other machines work on its projects over SSH with [keys that can be limited and revoked](REMOTE.md). The renderer uses a bundled headless Chromium process. The container has no network, so cloud providers and other outbound services are unavailable. Speech is recognized on the server itself. An export or a transcription that a restart interrupts goes on by itself: see [Jobs and restarts](#jobs-and-restarts).
+The service runs the offline editing tools and the renderer on a CPU-only Linux server, without a desktop, web editor or user accounts. One trusted operator runs it. Other machines work on its projects over SSH with [keys that can be limited and revoked](REMOTE.md). The renderer uses a bundled headless Chromium process. The container has no network, so cloud providers and other outbound services are unavailable unless you [open it](#model-providers). Speech is recognized on the server itself. An export or a transcription that a restart interrupts goes on by itself: see [Jobs and restarts](#jobs-and-restarts).
 
 ## Install and check
 
@@ -79,6 +79,8 @@ Update the checkout to the release you want, then run:
 ./docker/upgrade-headless.sh
 ```
 
+If you installed with `--agent`, add it here and to `--rollback` as well. The script refuses to run without it, because the [agent](#the-built-in-agent) would be off afterwards.
+
 The script builds the new image and makes a [backup](#backup-and-restore) while the service goes on. Then it stops the service, adds what is new to the backup, and starts the new version. It says which version runs in the end, and exits nonzero unless that is the new one.
 
 - **If the build or the backup fails,** the installed version stays as it was.
@@ -107,7 +109,7 @@ A version refuses a library with a higher number than it knows, and says so. Oth
 occ_server verify
 ```
 
-This only reads, so it can run at any time. It exits nonzero if the database is damaged, a project cannot be opened, or media or exports are missing. It also lists files in the media folder that no project, saved version, proposal, job, chat or plugin uses. It never deletes them. A file that is being imported at that moment can be among them.
+This only reads, so it can run at any time. It exits nonzero if the database is damaged, a project cannot be opened, media or exports are missing, or the service cannot use a record of a job, a proposal or a request of an agent. It also lists files in the media folder that no project, saved version, proposal, job, agent request, chat or plugin uses. It never deletes them. A file that is being imported at that moment can be among them.
 
 ## Jobs and restarts
 
@@ -128,7 +130,7 @@ occ_server logs --lines 50
 occ_server logs --level error
 ```
 
-`occ status` asks the running service. It shows whether the service is ready, its version, free disk space and the unfinished jobs of all projects. The exit code is 1 if the service is not ready and 6 if it does not answer. With `--json` it also shows the limits for jobs. A service on another port needs `OPENCHATCUT_PORT`. If `OCC_URL` and `OCC_TOKEN_FILE` are set, it asks the service there, with a key that has the scope `operate`.
+`occ status` asks the running service. It shows whether the service is ready, its version, free disk space, the unfinished jobs of all projects, how many approvals and questions of agents wait for you, and the model providers of the built-in agent. Projects in the trash do not count. The exit code is 1 if the service is not ready and 6 if it does not answer. With `--json` it also shows the limits for jobs. A service on another port needs `OPENCHATCUT_PORT`. If `OCC_URL` and `OCC_TOKEN_FILE` are set, it asks the service there, with a key that has the scope `operate`.
 
 Monitoring can use two addresses, which need no key:
 
@@ -145,13 +147,13 @@ Credentials are replaced by `[redacted]` before anything is written or printed: 
 
 ## Backup and restore
 
-`occ backup` copies the whole library to another folder while the service goes on working. It has the projects with their versions, the media in the library, exports, uploads, unfinished jobs, machine keys, skills and plugins. Each backup has everything that a restore needs. A file that several backups share is stored once.
+`occ backup` copies the whole library to another folder while the service goes on working. It has the projects with their versions, the media in the library, exports, uploads, unfinished jobs, what agents asked for, machine keys, skills and plugins. Each backup has everything that a restore needs. A file that several backups share is stored once.
 
 Not in a backup:
 
 - **Originals under `/import`**, which the service never copies. The backup knows their size and checksum, so they can be found again. Keep a copy of them, or store them too with `--with-originals`.
-- **Secrets**: the keys of providers, the operator's `mcp-token` and the sign-in of xAI. Set them up again after a restore.
-- **Unfinished turns of the web editor's own agent.** The editor shows them as interrupted.
+- **Secrets**: the keys of providers, also those in the file that `OCC_PROVIDER_KEYS_FILE` names, the operator's `mcp-token` and the sign-in of xAI. The backup knows which ones the library had, and the restore lists those that are missing. Set them up again.
+- **What the built-in agent needs to go on with an unfinished run**, in the web editor and in the service. The editor shows such runs as interrupted, and runs of the service fail.
 
 A backup shows everything that is in the projects, so protect its folder like the library. Only its owner can read it. Do not use one folder for the backups of two libraries.
 
@@ -213,6 +215,22 @@ The original server may have gone on after the backup, or may still be running. 
 
 Where nothing was sent, look at the account of the provider before you start the job again. To publish something again that was published after the backup, first check whether it is already online: the backup cannot know.
 
+### Agents after a restore
+
+The same holds for what [agents asked for](REMOTE.md#what-an-agent-asks-for). A restored server never sends an external action that came with the backup, whatever you approve. The restore says how many runs and requests this concerns.
+
+| In the backup | After the restore |
+| --- | --- |
+| Agent run that had not finished, also a paused one | Ends when the service starts, and says why. The original may have gone on, and the same work would be paid twice. Start a new run. |
+| Action that waited for approval | `withdrawn`, with a `message`. It may have been approved and sent since the backup. |
+| Action that was being sent | The provider is asked whether it arrived, if it can tell. The action becomes `submitted`, or `outcome_unknown`. |
+| Action with `outcome_unknown` | Stays so. Approving it again only asks the provider again. |
+| Action that was submitted, failed, was rejected, is `stale` or `withdrawn` | Stays as it was. |
+| Question without an answer | `withdrawn`, because its run ends. |
+| Proposed edit | Still waits: it costs nothing and only changes this library. The restore revokes the keys unless you add `--keep-keys`, and what a run of a revoked key proposed can only be rejected. |
+
+Before you have a withdrawn or unknown action requested again, look at the account of the provider.
+
 ### Move to a new server
 
 1. On the old server, stop the service, so that nothing changes any more. Then make the last backup:
@@ -240,6 +258,65 @@ Where nothing was sent, look at the account of the provider before you start the
 The image holds the Whisper model `small` (190 MB) and recognizes speech on the CPU, without a network. On an old server that is busy, 45 seconds of speech took about three minutes, and much longer while other programs kept its CPU busy. Keep 1 GB of memory free for it. Clients start it with the operation `start_transcription`: see [Cut a recording by its words](REMOTE.md#cut-a-recording-by-its-words). Whisper usually leaves out "um" and "uh": in a test with spontaneous English it wrote down none of 16. `clean_script` cannot remove what is not written down.
 
 To use another model, set `ASR_MODEL` in `.env` to `tiny`, `base`, `medium` or `large-v3-turbo` and run the installer again. The first two are faster and mishear more. The last two are 540 and 570 MB, and slow without a GPU.
+
+## Model providers
+
+By default the service reaches no language model. To let it call one, make a file **outside the checkout** that user id 1000 can read, and write the keys into it, such as `LLM_ANTHROPIC_API_KEY=...`:
+
+```sh
+sudo install -o 1000 -m 600 /dev/null /srv/occ-provider-keys.env
+sudoedit /srv/occ-provider-keys.env
+```
+
+Then name the file in `.env` and open the network:
+
+```sh
+echo OCC_PROVIDER_KEYS_FILE=/srv/occ-provider-keys.env >> .env
+./docker/install-headless.sh --agent
+```
+
+Use this option every time you run the installer or the [upgrade script](#upgrade-and-go-back). After the installer ran without it, the container has no network again.
+
+- **The file** has one `NAME=value` per line, with the names of the settings in `.env.example`, such as `LLM_OPENAI_API_KEY` or, for another address, `LLM_OPENAI_BASE_URL`. `PROXY_URL` sends the requests through a proxy. Settings that say where media is kept are ignored. The service does not start if it cannot read the file or finds none of these settings in it. After a change to the file, run `occ_compose restart server`. A native `occ serve` reads the file that `OPENCHATCUT_PROVIDER_KEYS_FILE` names.
+- **The network.** The container still publishes no ports, and clients still connect [through the socket](REMOTE.md#3-connect). But everything in it can now reach the internet and your local network, also the pages that Chromium renders. Use a firewall on the host if it should reach only the provider.
+
+## Paid actions
+
+An agent that works on the server can ask for a video that a provider makes from a text. It never sends such a request itself: somebody has to [approve](REMOTE.md#what-an-agent-asks-for) it first, one by one.
+
+The action `generate_video` exists if the [keys file](#model-providers) has the key of a video provider when the service starts: `SEEDANCE_API_KEY`, `BYTEPLUS_API_KEY`, `KLING_API_KEY`, `MINIMAX_API_KEY` (hailuo), `AGNES_VIDEO_API_KEY`, `GEMINI_API_KEY`, `FAL_KEY`, `LLM_XAI_API_KEY` or `LLM_OFOX_API_KEY`. The last two also serve language models. So far it takes only a text, no images or videos as a reference.
+
+- **The price is not known.** The service has no price list, and the providers name no price beforehand. The approval shows the provider, its model, the length and the resolution. Look up the price there, and set a limit in your account. If the settings name another model since the request, the approval sends nothing, and the agent has to ask again.
+- **After the approval** a job of the kind `generate_video` follows the request to its end, without a client and across restarts. It has the same ID as the approval: read it with `get_job`. If the provider cannot be reached for a while, the job goes on asking for up to two hours. If the disk is full, the video waits for space.
+- **The result** waits as an upload. The `output` of the completed job has its `uploadId`: `import_upload` adds the video to the media pool. The built-in agent does that itself, without another approval, and then places it with an edit. That is why a run that may ask for paid actions needs a key with the scope `upload`, unless it may not edit. Unlike other uploads it does not expire. `cancel_upload` deletes it.
+- **One approval sends at most one request.** If the service is stopped or killed between the request and its answer, the approval becomes `outcome_unknown` and the job fails with `submission_unknown`. Nothing is sent again. Then look at the account of the provider. Gemini answers only when the video is made, so do not restart the service while such a job is in the phase `sending`.
+- **If there is no video,** the `error` of the job says why. `provider_refused` means that the provider turned the request down. After `video_failed`, the message names the task at the provider, whose account may still have the video. `cancel_job` ends only the job here. The provider may charge for it all the same.
+
+## The built-in agent
+
+With a model provider set up, the service can edit by itself: a client gives it a task with `start_agent_run`, and nobody needs to have the project open. [Give the built-in agent a task](REMOTE.md#give-the-built-in-agent-a-task) shows how. `occ_server status` has a last line such as `agent anthropic`, or says that the agent is off, and `occ doctor` has the check `agent`. Both name providers only, never a key.
+
+These lines in the file with the provider keys decide what it uses:
+
+- `LLM_PROVIDER` is the provider for tasks that name none. It is not needed if only one has a key. The model comes from its own line, such as `LLM_ANTHROPIC_MODEL`.
+- `AGENT_MODEL_PRICES` says what models cost, in US dollars per million tokens. The service knows no prices by itself. Without this line it counts tokens only, shows the cost as `null`, and refuses tasks with a limit in dollars. Take the prices from your provider. The numbers here are only an example:
+
+  ```sh
+  AGENT_MODEL_PRICES='{"anthropic/MODEL":{"input":3,"output":15,"cacheRead":0.3,"cacheWrite":3.75}}'
+  ```
+
+  Without `cacheRead` and `cacheWrite`, those tokens count at the price of `input`. The service does not start if the line is not valid.
+- `AGENT_MODEL_CAPABILITY_OVERRIDES` describes a model that OpenChatCut does not know. Without its context window, a task with it is refused: `[{"backend":"api","provider":"openai","modelId":"MODEL","contextWindowTokens":128000,"supportsImages":true}]`. The agent looks at frames only if its model takes images.
+
+What it may do:
+
+- **Its key decides.** A run has the scopes and the project of the key that started it, and less if its policy says so. Before each request to the model, each change, each export and each paid action the service looks whether that key still exists. After you revoke it, the run ends.
+- **Its policy decides, not the model.** By default it proposes edits and waits for somebody to approve them, and it may not export, spend money or send anything away. Actions that cost money or send something away can never be allowed in advance: each one waits for an approval. See [Paid actions](#paid-actions).
+- **Your project goes to the provider.** The model sees the timeline, the transcripts, names of files and, if it takes images, frames.
+
+A run goes on after a stop, a crash or a restart, about half a minute later if the service was killed. A tool that was interrupted is repeated with the project as the agent knew it, so an edit is made once and nothing is paid twice. A run that waits for an approval keeps waiting under the same id. Runs stop before the next request to the model when their budget is used up, and can then be continued with a larger one. By default that is 60 requests and 2 million tokens. The service keeps the newest 200 finished runs of a project and deletes all of them with the project.
+
+A backup has the runs, but not the talk with the model. After a restore, unfinished runs fail and say so. Start them again.
 
 ## Verify a build
 
