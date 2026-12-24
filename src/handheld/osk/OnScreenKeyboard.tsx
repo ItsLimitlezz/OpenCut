@@ -64,7 +64,8 @@ export function OnScreenKeyboard() {
     };
     // The mouse events that follow a tap would move focus off the field.
     const swallow = (event: MouseEvent): void => {
-      if (!tapping && !onKeyboard(event)) return;
+      // The pad's clicks are synthetic; they are never the end of a tap.
+      if (!event.isTrusted || (!tapping && !onKeyboard(event))) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     };

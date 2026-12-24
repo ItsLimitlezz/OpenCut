@@ -32,10 +32,11 @@ async function openColor(input: HTMLInputElement): Promise<void> {
   commit(input);
 }
 
-export function activateFocused(): boolean {
+export function activateFocused(): void {
   const el = focusedIn(focusRoot());
-  if (!el) return false;
-  if (el instanceof HTMLSelectElement) void openSelect(el);
+  // Something opened by itself, or focus was lost: show where it is before anything is chosen.
+  if (!el) settleFocus();
+  else if (el instanceof HTMLSelectElement) void openSelect(el);
   else if (el instanceof HTMLInputElement && el.type === 'color') void openColor(el);
   else if (isTextField(el)) openOsk(el);
   else {
@@ -46,7 +47,6 @@ export function activateFocused(): boolean {
     // React renders what this opened after the current task.
     setTimeout(() => afterActivation(el));
   }
-  return true;
 }
 
 function afterActivation(opener: HTMLElement): void {

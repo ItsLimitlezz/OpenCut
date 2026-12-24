@@ -108,9 +108,17 @@ export function moveFocusIn(root: HTMLElement, dir: Dir): boolean {
   return from ? false : focusFirst(root);
 }
 
+/** `el` or the nearest container around it with more to show. */
+function scrollableAt(el: Element | null): Element | null {
+  let target = el && !scrolls(el) ? scrollerOf(el, new Map()) : el;
+  while (target && target.scrollHeight <= target.clientHeight) target = scrollerOf(target, new Map());
+  return target;
+}
+
 export function scrollIn(root: HTMLElement, amount: number): void {
-  const known = new Map<Element, Element | null>();
-  let target: Element | null = focusedIn(root) ?? root;
-  while (target && target.scrollHeight <= target.clientHeight) target = scrollerOf(target, known);
+  const { left, right, top, bottom } = root.getBoundingClientRect();
+  // From a header or a tab, the stick scrolls what is in the middle of the panel.
+  const target = scrollableAt(focusedIn(root))
+    ?? scrollableAt(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
   target?.scrollBy({ top: amount });
 }

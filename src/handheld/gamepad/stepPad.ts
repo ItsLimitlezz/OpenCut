@@ -37,17 +37,19 @@ export const REPEAT_DELAY_MS = 350;
 export const REPEAT_MS = 60;
 
 const UP = -1;
-// Held while input was paused (first contact, blur, reconnect): stays silent
-// until released, so a button held through a pause never acts on its own.
+// Not seen released since input was paused (first contact, blur, reconnect): stays
+// silent until it is, so a button held through a pause never acts on its own.
 const BLOCKED = -2;
 const AXES: readonly PadAxis[] = ['jog', 'zoom', 'tracks', 'shuttle'];
 const NO_EVENTS: PadEvent[] = [];
 
 export const INITIAL_PAD_STATE: PadState = {
   connected: false,
-  buttons: BUTTONS.map(() => UP),
-  axes: AXES.map(() => 0),
+  buttons: BUTTONS.map(() => BLOCKED),
+  axes: AXES.map(() => Number.NaN),
 };
+/** Still connected, so losing the pad during the pause is reported afterwards. */
+const PAUSED_PAD_STATE: PadState = { ...INITIAL_PAD_STATE, connected: true };
 
 /** Radial, so a diagonal push is not eaten twice; rescaled to start at 0. */
 function stick(pad: PadSnapshot, index: number, component: 0 | 1): number {
@@ -97,7 +99,7 @@ export function releasePad(s: PadState): { state: PadState; events: PadEvent[] }
   s.axes.forEach((value, i) => {
     if (value) events.push({ kind: 'axis', axis: AXES[i]!, value: 0 });
   });
-  return { state: INITIAL_PAD_STATE, events };
+  return { state: PAUSED_PAD_STATE, events };
 }
 
 export function stepPad(
@@ -107,10 +109,9 @@ export function stepPad(
   swapSticks = false,
 ): { state: PadState; events: PadEvent[] } {
   if (!pad) {
-    const released = releasePad(s);
     return s.connected
-      ? { state: released.state, events: [...released.events, { kind: 'disconnect' }] }
-      : released;
+      ? { state: INITIAL_PAD_STATE, events: [...releasePad(s).events, { kind: 'disconnect' }] }
+      : { state: s, events: NO_EVENTS };
   }
   // An idle pad keeps the same state and the shared empty list: nothing is copied.
   let events = NO_EVENTS;
@@ -138,8 +139,8 @@ export function stepPad(
       if (due >= 0) emit({ kind: 'release', button });
       if (due !== UP) setButton(i, UP);
     } else if (due === UP) {
-      if (s.connected) emit({ kind: 'press', button });
-      setButton(i, s.connected ? now + REPEAT_DELAY_MS : BLOCKED);
+      emit({ kind: 'press', button });
+      setButton(i, now + REPEAT_DELAY_MS);
     } else if (due >= 0 && now >= due) {
       emit({ kind: 'repeat', button });
       // A late frame gives one repeat, never a burst to catch up.
@@ -149,9 +150,8 @@ export function stepPad(
   for (let i = 0; i < AXES.length; i += 1) {
     const value = axisValue(pad, AXES[i]!, swapSticks);
     const last = s.axes[i]!;
-    if (!s.connected || Number.isNaN(last)) {
-      const next = value ? Number.NaN : 0;
-      if (!Object.is(next, last)) setAxis(i, next);
+    if (Number.isNaN(last)) {
+      if (!value) setAxis(i, 0);
       continue;
     }
     if (value || last) emit({ kind: 'axis', axis: AXES[i]!, value });

@@ -200,6 +200,18 @@ function run(typing = false) {
   win.frame();
   assert.deepEqual(seen(), [], 'a button held through it does not act on return');
 
+  win.focused = false;
+  win.dispatchEvent(new Event('blur'));
+  win.dispatchEvent(new Event('gamepadconnected'));
+  assert.equal(win.frames.size, 0, 'a pad connecting behind another window does not start input');
+  win.pads = [];
+  win.dispatchEvent(new Event('gamepaddisconnected'));
+  win.focused = true;
+  win.dispatchEvent(new Event('focus'));
+  win.frame();
+  assert.deepEqual(seen(), ['disconnect'], 'a pad lost while the window was away is reported on return');
+  connect();
+
   win.pads = [pad()];
   win.frame();
   win.pads = [pad({ axes: [1, 0, 0, 0] })];
@@ -207,6 +219,10 @@ function run(typing = false) {
   assert.deepEqual(seen(), ['jog=1']);
   win.frame(5000);
   assert.deepEqual(seen(), ['jog=0'], 'waking from sleep does not resume a held stick');
+  win.pads = [];
+  win.frame(5000);
+  assert.deepEqual(seen(), ['disconnect'], 'and waking without the pad is a disconnect');
+  connect();
 
   stop();
   assert.equal(win.frames.size, 0);

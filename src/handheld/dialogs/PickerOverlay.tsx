@@ -19,7 +19,7 @@ export function PickerOverlay({ title, options, value, onClose }: {
     <div className="hh-dialog-backdrop" onClick={() => onClose(null)}>
       <div ref={root} className="hh-dialog" role="dialog" aria-modal="true" aria-labelledby={title ? titleId : undefined}
         onClick={(event) => event.stopPropagation()}>
-        {title && <p id={titleId} className="hh-dialog-text">{title}</p>}
+        {title && <p id={titleId} className="hh-picker-title">{title}</p>}
         <div className="hh-picker-list" role="listbox">
           {options.map((option, index) => [
             option.group && option.group !== options[index - 1]?.group

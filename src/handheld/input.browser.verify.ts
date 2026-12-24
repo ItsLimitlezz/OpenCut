@@ -101,6 +101,8 @@ try {
   await press('a');
   assert.equal(await focus(), 'card-ok', 'a sheet takes focus; a card in it with a dialog role is not an overlay');
   assert.deepEqual(await undersized(), []);
+  await evaluate('axes(0, 0, 0, 1); for (let i = 0; i < 5; i += 1) await polled(); letGo(); await frames();');
+  assert.ok(await evaluate<number>(`return document.getElementById('sheet-body').scrollTop`) > 40, 'the stick scrolls the panel from its header too');
   await press('left', 'up', 'up', 'up', 'left');
   assert.equal(await evaluate(`return !!document.activeElement.closest('.hh-remap,[role="alertdialog"]')`), true, 'focus does not leak out of the sheet');
   await log();
@@ -118,7 +120,14 @@ try {
     assert.equal(await exists(`#${inside}`), false, `${name}: B closes it`);
     assert.deepEqual((await log()).filter((line) => line.startsWith('shell')), [], `${name}: and nothing else`);
     assert.equal(await focus(), name, `${name}: focus returns to its button`);
+    assert.equal(await evaluate(`return document.activeElement.hasAttribute('data-hh-focus')`), true, `${name}: and still shows`);
   }
+  await focusOn('late');
+  await press('a');
+  await evaluate('await new Promise((r) => setTimeout(r, 200))');
+  await press('a');
+  assert.equal(await focus(), 'escape-ok', 'A goes to a dialog that opened by itself, not to what is under it');
+  await press('b');
   await focusOn('guarded');
   await press('a', 'b');
   assert.equal(await exists('#warned'), true, 'a dialog that answers Escape with a warning is not forced shut');
@@ -146,6 +155,17 @@ try {
   await press('down', 'a');
   assert.deepEqual(await log(), ['select:d'], 'a disabled option is skipped, and React hears the change once');
   assert.deepEqual([await value('#select'), await focus()], ['d', 'select']);
+
+  await focusOn('blur');
+  await press('a', 'a');
+  assert.equal(await evaluate('return document.activeElement.textContent'), 'Folder 30');
+  assert.equal(await evaluate(`const r = document.activeElement.getBoundingClientRect(); return document.activeElement.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))`),
+    true, 'a list longer than the screen scrolls to it');
+  await press('down', 'a');
+  assert.deepEqual((await log()).filter((line) => line.startsWith('folder')), ['folder:31'], 'a menu that closes on blur or scroll survives its own picker');
+  assert.equal(await focus(), 'folder');
+  await press('b');
+  assert.equal(await exists('#folder'), false);
 
   // Sliders
   await focusOn('range');
@@ -206,10 +226,14 @@ try {
 
   // Analog input costs no render
   const renders = await evaluate<number>('return harness.renders');
+  await evaluate(`window.searches = 0; const all = document.querySelectorAll;
+    document.querySelectorAll = (selector) => { window.searches += 1; return all.call(document, selector); };`);
   await evaluate('axes(1, 0, 0, 0); for (let i = 0; i < 10; i += 1) await frames(); letGo(); await frames();');
   const jogs = (await log()).filter((line) => line === 'shell:jog').length;
   assert.ok(jogs > 10, `the stick reports on every poll (${jogs})`);
   assert.equal(await evaluate('return harness.renders'), renders);
+  const searches = await evaluate<number>('delete document.querySelectorAll; return window.searches');
+  assert.ok(searches < jogs / 2, `nor a search of the page per report (${searches} for ${jogs})`);
 
   // One press reported twice, by a real key and by the pad
   await focusOn('second');
@@ -249,6 +273,21 @@ try {
   assert.equal(await exists('.hh-picker-list'), true, 'a tapped drop-down opens the large list');
   await tap('.hh-picker-option');
   assert.equal(await value('#select'), 'a');
+
+  await tap('#blur');
+  await tap('#folder');
+  await tap('.hh-picker-option:nth-of-type(30)');
+  assert.deepEqual((await log()).filter((line) => line.startsWith('folder')), ['folder:29'], 'nor does a tap in the picker count as outside the menu');
+
+  // From touch back to the pad
+  await tap('#second');
+  await tap('#note');
+  await tap(oskKey('关闭键盘'));
+  await log();
+  await evaluate('await connectPad()');
+  await focusOn('second');
+  await press('a');
+  assert.deepEqual(await log(), ['second'], 'A works after the on-screen keyboard was used by touch');
 
   // Losing the pad
   await evaluate('await connectPad(); window.pads = []; await frames();');

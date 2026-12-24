@@ -1,7 +1,7 @@
 // A small page wired the way the handheld shell wires the input system, with
 // one of each control and overlay pattern the editor uses. Bundled and driven
 // by input.browser.verify.ts.
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ScalarControl } from '../components/inspector/ScalarControl';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -64,16 +64,38 @@ function OutsideMenu({ onClose }: { onClose: () => void }) {
   </div>;
 }
 
-type Overlay = 'guarded' | 'away' | 'escape' | 'outside';
+/** Like the media menus: closes on a press, a scroll or focus outside, and holds a drop-down. */
+function BlurMenu({ choice, onChoice, onClose }: { choice: string; onChoice: (value: string) => void; onClose: () => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDown = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) onClose(); };
+    document.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('scroll', onClose, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('scroll', onClose, true);
+    };
+  }, [onClose]);
+  return <div ref={root} role="menu" className="cc-media-popover" style={{ position: 'fixed', left: 20, top: 200, zIndex: 60 }}
+    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) onClose(); }}>
+    <select id="folder" aria-label="Move to" value={choice} style={{ width: 90, height: 44 }}
+      onChange={(event) => { log.push(`folder:${event.target.value}`); onChoice(event.target.value); }}>
+      {Array.from({ length: 40 }, (_, i) => <option key={i} value={String(i)}>{`Folder ${i}`}</option>)}
+    </select>
+  </div>;
+}
+
+type Overlay = 'guarded' | 'away' | 'escape' | 'outside' | 'blur';
 
 function Main({ root, openSheet }: { root: RefObject<HTMLDivElement | null>; openSheet: () => void }) {
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [choice, setChoice] = useState('b');
+  const [folder, setFolder] = useState('30');
   const [level, setLevel] = useState(50);
   const [scalar, setScalar] = useState(5);
   const [color, setColor] = useState('#112233');
   const [note, setNote] = useState('');
-  const close = () => setOverlay(null);
+  const close = useCallback(() => setOverlay(null), []);
   const button = (name: string, onClick: () => void) =>
     <button key={name} id={name} style={{ width: 90, height: 44 }} onClick={() => { log.push(name); onClick(); }}>{name}</button>;
   return (
@@ -83,7 +105,8 @@ function Main({ root, openSheet }: { root: RefObject<HTMLDivElement | null>; ope
         {button('first', () => {})}
         {button('second', () => {})}
         {button('sheet', openSheet)}
-        {(['guarded', 'away', 'escape', 'outside'] as const).map((name) => button(name, () => setOverlay(name)))}
+        {(['guarded', 'away', 'escape', 'outside', 'blur'] as const).map((name) => button(name, () => setOverlay(name)))}
+        {button('late', () => { setTimeout(() => setOverlay('escape'), 100); })}
       </div>
       <div id="row2" style={{ display: 'flex', gap: 10, marginTop: 20 }}>
         {button('confirm', () => { void confirmDialog('delete?').then((ok) => log.push(`confirm:${ok}`)); })}
@@ -115,6 +138,7 @@ function Main({ root, openSheet }: { root: RefObject<HTMLDivElement | null>; ope
       {overlay === 'away' && <ClickAwayDialog onClose={close} />}
       {overlay === 'escape' && <EscapeDialog onClose={close} />}
       {overlay === 'outside' && <OutsideMenu onClose={close} />}
+      {overlay === 'blur' && <BlurMenu choice={folder} onChoice={setFolder} onClose={close} />}
     </div>
   );
 }
@@ -140,9 +164,9 @@ function Shell() {
   }, []);
   return <>
     <Main root={main} openSheet={() => setSheet(true)} />
-    {sheet && <div ref={panel} role="dialog" style={{ ...fixed, inset: '60px 0 0', overflowY: 'auto', background: '#222' }}>
+    {sheet && <div ref={panel} role="dialog" style={{ ...fixed, inset: '60px 0 0', gridTemplateRows: 'auto minmax(0, 1fr)', background: '#222' }}>
       <div role="alertdialog"><button id="card-ok">card</button></div>
-      <PadRemapPanel />
+      <div id="sheet-body" style={{ height: '100%', overflowY: 'auto' }}><PadRemapPanel /></div>
     </div>}
     <AppToastHost />
     <HandheldInputHost />

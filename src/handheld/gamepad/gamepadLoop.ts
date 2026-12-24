@@ -59,7 +59,8 @@ export function startGamepadLoop(options: GamepadLoopOptions, win: Window = wind
     deliver(next.events, now);
   };
   const start = (): void => {
-    if (frame === null && !win.document.hidden) frame = win.requestAnimationFrame(poll);
+    // A pad (re)connecting must not drive the editor from behind another window, such as a game.
+    if (frame === null && !win.document.hidden && win.document.hasFocus()) frame = win.requestAnimationFrame(poll);
   };
   const pause = (): void => {
     if (frame !== null) win.cancelAnimationFrame(frame);

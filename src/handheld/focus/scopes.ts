@@ -4,6 +4,7 @@
 import { t } from '../../i18n/locale';
 import { focusElement, focusFirst, focusablesIn, focusedIn, isVisible, moveFocusIn } from './focusables';
 import type { Dir } from './nextFocus';
+import { closeOsk, isOskOpen } from '../osk/oskStore';
 
 export interface FocusScope {
   readonly root: HTMLElement;
@@ -15,7 +16,11 @@ const scopes: FocusScope[] = [];
 
 export function pushScope(scope: FocusScope): () => void {
   scopes.push(scope);
-  return () => { scopes.splice(scopes.indexOf(scope), 1); };
+  forgetLayer();
+  return () => {
+    scopes.splice(scopes.indexOf(scope), 1);
+    forgetLayer();
+  };
 }
 
 const OVERLAYS = [
@@ -46,7 +51,9 @@ function foreignOverlay(): HTMLElement | null {
   return open.at(-1) ?? null;
 }
 
-function topLayer(): { root: HTMLElement; overlay: boolean } {
+interface Layer { readonly root: HTMLElement; readonly overlay: boolean }
+
+function topLayer(): Layer {
   const top = scopes.at(-1);
   if (top?.dismiss) return { root: top.root, overlay: true };
   const foreign = foreignOverlay();
@@ -57,6 +64,22 @@ function topLayer(): { root: HTMLElement; overlay: boolean } {
 /** Is a dialog, menu or picker open above the current view? */
 export const hasOverlay = (): boolean => topLayer().overlay;
 export const focusRoot = (): HTMLElement => topLayer().root;
+
+/** Finding overlays reads the whole page: milliseconds in a large project, too much for every report of a held stick. */
+const HELD_LAYER_MS = 100;
+let held: { layer: Layer; until: number } | null = null;
+
+/** The top layer as it was at most a moment ago, for input that repeats on every poll. */
+export function heldLayer(): Layer {
+  const now = performance.now();
+  if (!held || now >= held.until) held = { layer: topLayer(), until: now + HELD_LAYER_MS };
+  return held.layer;
+}
+
+/** A button may open or close something; look again after it. */
+export function forgetLayer(): void {
+  held = null;
+}
 
 // What to focus again when an overlay goes away.
 const openers = new WeakMap<HTMLElement, HTMLElement>();
@@ -119,8 +142,12 @@ function escape(overlay: HTMLElement): void {
   });
 }
 
-/** Close a handheld dialog or picker if one is on top; the desktop's own listen for Escape themselves. */
+/** Close the keyboard, handheld dialog or picker on top, if any; the desktop's own listen for Escape themselves. */
 export function dismissOwnOverlay(): boolean {
+  if (isOskOpen()) {
+    closeOsk();
+    return true;
+  }
   const dismiss = scopes.at(-1)?.dismiss;
   dismiss?.();
   return !!dismiss;

@@ -1,10 +1,10 @@
 import type { PadContext } from '../gamepad/padActions';
 import type { PadEvent } from '../gamepad/stepPad';
-import { closeOsk, isOskOpen } from '../osk/oskStore';
+import { isOskOpen } from '../osk/oskStore';
 import { runOskAction } from '../osk/oskActions';
 import { activateFocused, adjustFocused, endAdjustment, openContextMenu } from './activate';
 import { scrollIn, setPadInUse } from './focusables';
-import { dismissTopOverlay, focusRoot, hasOverlay, moveFocus } from './scopes';
+import { dismissTopOverlay, forgetLayer, hasOverlay, heldLayer, moveFocus } from './scopes';
 
 /** Pixels per poll at full deflection. */
 const SCROLL_SPEED = 24;
@@ -12,7 +12,7 @@ const SCROLL_SPEED = 24;
 /** The context to resolve events in: the keyboard, then open dialogs, then what the shell is showing. */
 export function padContext(base: PadContext): PadContext {
   if (isOskOpen()) return 'osk';
-  return hasOverlay() ? 'sheet' : base;
+  return heldLayer().overlay ? 'sheet' : base;
 }
 
 /**
@@ -22,6 +22,7 @@ export function padContext(base: PadContext): PadContext {
  */
 export function runPadAction(action: string, e: PadEvent): boolean {
   setPadInUse(true);
+  if (e.kind !== 'axis') forgetLayer();
   const adjusts = action === 'focus-left' || action === 'focus-right';
   if (!adjusts && e.kind !== 'axis') endAdjustment();
   if (action.startsWith('osk-')) return runOskAction(action);
@@ -36,13 +37,11 @@ export function runPadAction(action: string, e: PadEvent): boolean {
       moveFocus(dir);
       return true;
     }
-    case 'accept': return activateFocused();
+    case 'accept': activateFocused(); return true;
     case 'context-menu': return openContextMenu();
-    case 'back':
-      closeOsk();
-      return dismissTopOverlay();
+    case 'back': return dismissTopOverlay();
     case 'scroll':
-      if (e.kind === 'axis') scrollIn(focusRoot(), e.value * SCROLL_SPEED);
+      if (e.kind === 'axis') scrollIn(heldLayer().root, e.value * SCROLL_SPEED);
       return true;
     // Changing sheets under an open dialog would strand it.
     case 'sheet-prev':
