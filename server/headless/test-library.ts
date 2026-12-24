@@ -17,12 +17,14 @@ export const MEDIA_ROOT = join(TEST_ROOT, 'media-root');
 export const OPERATOR_TOKEN = 'verify-operator-token';
 
 for (const name of [
-  'OPENCHATCUT_DEV_PROFILE_ID', 'OPENCHATCUT_MCP_TOKEN_FILE', 'OPENCHATCUT_SETTINGS_FILE',
+  'OPENCHATCUT_DEV_PROFILE_ID', 'OPENCHATCUT_MCP_TOKEN_FILE',
   'OPENCHATCUT_PROJECT_STORE_AUTH_DIR', 'OPENCHATCUT_GENERATION_JOB_STORE', 'MEDIA_DIR',
   'OCC_URL', 'OCC_TOKEN_FILE',
 ]) delete process.env[name];
 isolateVerifyHome(TEST_ROOT);
 process.env.OPENCHATCUT_DATA_DIR = join(TEST_ROOT, 'library');
+// As in the container. The default is .env.local of the checkout, with the developer's own keys.
+process.env.OPENCHATCUT_SETTINGS_FILE = join(TEST_ROOT, 'library', 'settings.env');
 process.env.OPENCHATCUT_MCP_TOKEN = OPERATOR_TOKEN;
 // For services that a verify starts. To import in its own process, it must also call seedKeystore().
 process.env.AGENT_IMPORT_ROOTS = MEDIA_ROOT;

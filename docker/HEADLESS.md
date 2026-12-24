@@ -65,7 +65,7 @@ For a regular CLI session, replace `occ mcp --no-launch` with a command such as 
 - `server-data` holds the project store, media, uploads, exports, keys, the log and the generated `mcp-token` under `/home/node/.openchatcut`. This token gives full access and is private to the operator.
 - `server-import` holds source files under `/import`. Keep originals available. To use existing server storage, replace that mount with a read-only bind such as `/srv/footage:/import:ro` and skip the copy step. Grant the container's `node` user read access. The image sets `AGENT_IMPORT_ROOTS=/import`. For a native `occ serve` process the default is the library's `import` directory.
 - `server-socket` holds the Unix socket. To let SSH clients reach it, set `OCC_SOCKET_DIR` to a host folder instead: see [Connect](REMOTE.md#3-connect).
-- `server-backup` holds backups under `/backup`. A backup on the same disk is lost with it, so set `OCC_BACKUP_DIR` in `.env` to a folder on another disk that uid 1000 can write.
+- `server-backup` is the place for backups, under `/backup`. A backup on the same disk is lost with it, so set `OCC_BACKUP_DIR` to a folder on another one: see [Backup and restore](#backup-and-restore).
 - The log of the container is kept in five files of 10 MB. `occ_compose logs server` shows it.
 - For a managed secret, mount a file from **outside the checkout** read-only at `/run/secrets/occ-token` and set `OPENCHATCUT_MCP_TOKEN_FILE=/run/secrets/occ-token` in the service environment. Use a single random token readable by the container's `node` user. Leave `OPENCHATCUT_MCP_TOKEN` unset. An unreadable or invalid file stops startup. Recreate the service and reconnect clients after changing the credential.
 
@@ -79,7 +79,7 @@ Update the checkout to the release you want, then run:
 ./docker/upgrade-headless.sh
 ```
 
-The script builds the new image and makes a backup while the service goes on. Then it stops the service, adds what is new to the backup, and starts the new version. It says which version runs in the end, and exits nonzero unless that is the new one.
+The script builds the new image and makes a [backup](#backup-and-restore) while the service goes on. Then it stops the service, adds what is new to the backup, and starts the new version. It says which version runs in the end, and exits nonzero unless that is the new one.
 
 - **If the build or the backup fails,** the installed version stays as it was.
 - **If the new version does not become ready,** the script shows its log and starts the previous image again. If the new version had changed the format of the library, it also restores the backup. If the previous version is not ready either, for example because the disk is full, the script says so and leaves it installed.
@@ -93,7 +93,7 @@ To go back later, for example because the new version has a bug, run this from t
 
 This returns to the version before the last upgrade, once. Edits since the upgrade stay if both versions write the library in the same format. Otherwise the backup from before the upgrade comes back, without those edits. They stay in a folder `replaced-…` in the library, and only the newer version can read them. The script says which of the two happens.
 
-The previous image keeps the tag `openchatcut-headless:previous`, so `docker image prune` spares it. After the next upgrade, that command frees the space of the one before. The script keeps its notes in `docker/.upgrade-state`. Do not delete this file between an upgrade and its rollback. To give images a tag of your own, set `OCC_IMAGE_TAG` in `.env`, and keep it the same across upgrades.
+The previous image keeps the tag `openchatcut-headless:previous`, so `docker image prune` spares it. After the next upgrade, that command frees the space of the one before. Each upgrade adds two backups. `occ_server backup prune --from /backup --keep 14` removes old ones. The script keeps its notes in `docker/.upgrade-state`. Do not delete this file between an upgrade and its rollback. To give images a tag of your own, set `OCC_IMAGE_TAG` in `.env`, and keep it the same across upgrades.
 
 ### The format of the library
 
@@ -142,6 +142,98 @@ A service is ready if it has started, can read the project database, can write t
 `occ logs` prints the newest entries of the log. It reads the files, so it also works after a crash: use `occ_compose run --rm --no-deps server logs` if the container is down. The log is in the library under `headless/logs`, in at most five files of 5 MB. It has the messages of the service and of the jobs. If a service stops during its start, the log says why. A client that gets an `errorId` finds the details there. What goes wrong before the service has its library is only in `occ_compose logs`.
 
 Credentials are replaced by `[redacted]` before anything is written or printed: machine keys, the operator token, the API keys and proxy passwords in the settings and the environment, `Authorization` headers and the queries of URLs. The files do contain names of folders and media, so treat them as private.
+
+## Backup and restore
+
+`occ backup` copies the whole library to another folder while the service goes on working. It has the projects with their versions, the media in the library, exports, uploads, unfinished jobs, machine keys, skills and plugins. Each backup has everything that a restore needs. A file that several backups share is stored once.
+
+Not in a backup:
+
+- **Originals under `/import`**, which the service never copies. The backup knows their size and checksum, so they can be found again. Keep a copy of them, or store them too with `--with-originals`.
+- **Secrets**: the keys of providers, the operator's `mcp-token` and the sign-in of xAI. Set them up again after a restore.
+- **Unfinished turns of the web editor's own agent.** The editor shows them as interrupted.
+
+A backup shows everything that is in the projects, so protect its folder like the library. Only its owner can read it. Do not use one folder for the backups of two libraries.
+
+### Make backups every day
+
+A volume on the same disk does not survive that disk. Choose a folder on another one, let the container's user write to it, and run the installer again to mount it:
+
+```sh
+sudo install -d -o 1000 -g 1000 -m 700 /mnt/second-disk/occ-backup
+echo 'OCC_BACKUP_DIR=/mnt/second-disk/occ-backup' >> .env
+./docker/install-headless.sh
+```
+
+Then add this line to the crontab of a user who may use Docker. It makes a backup every night and keeps the newest 14:
+
+```
+15 3 * * * cd /srv/OpenCut && docker compose -f docker-compose.headless.yml exec -T server sh -c 'occ backup create --to /backup && occ backup prune --from /backup --keep 14' >> $HOME/occ-backup.log 2>&1
+```
+
+The first backup reads all media. Later ones only read what is new or has changed. To protect against the loss of the whole server, copy the folder elsewhere with a tool such as `rsync` or `restic`, but not while a backup is being made.
+
+Every backup is checked when it is restored. To find a damaged disk earlier, read all of them once a month:
+
+```sh
+occ_server backup list --from /backup
+occ_server backup verify --from /backup
+```
+
+`verify` exits nonzero and names the damaged files.
+
+### Restore
+
+Stop the service, restore, and start it again. Without an ID this takes the newest backup.
+
+```sh
+occ_compose stop server
+occ_compose run --rm --no-deps server backup restore --from /backup --replace
+occ_compose run --rm --no-deps server media relink /import --apply   # Only if originals have moved.
+./docker/install-headless.sh --reuse-image
+```
+
+- **Nothing is deleted.** `--replace` moves the current library to a folder `replaced-<time>` inside `server-data`. The command prints where. Delete that folder when you no longer need it. Media that only the current library has stays in place.
+- **A damaged backup or a full disk changes nothing.** All files are prepared and checked first, so `server-data` needs room for a second copy of the database, the exports and the changed media. If the restore is interrupted after that, the service refuses to start until you run `occ_compose run --rm --no-deps server backup restore`, which finishes it.
+- **Machine keys are revoked**, because a backup may still have a key that you revoked later. Create new ones, or add `--keep-keys` if you know that all keys of the backup may be used. A key that the current library knows as revoked stays revoked.
+- **Relink before you start the service.** An unfinished export whose original is missing fails. `relink` searches a folder for files with the size and checksum of the missing originals, whatever they are called now. Without `--apply` it only reports. Originals that were imported by an older version have no checksum. They are listed as `unsure`, and `--accept-unverified` takes them where only one file fits.
+
+### Unfinished jobs after a restore
+
+The original server may have gone on after the backup, or may still be running. The restored one therefore treats jobs that were waiting or running like this:
+
+| Job | What happens at the next start |
+| --- | --- |
+| Costs nothing, such as an export | Starts again from its frozen copy of the project, under the same job ID. |
+| Was about to be cancelled | Is cancelled. |
+| Would send a paid request | Fails with `restored_before_payment`. Nothing is sent, because the original job may have sent it. |
+| Was sending a paid request | Fails with `submission_unknown`. Nothing is sent again. |
+| Has a paid request that the provider accepted | Only waits for its result. |
+| Changes a project | Does so if the project is still at the revision that the job worked on. Otherwise it fails with `stale_revision`. |
+
+Where nothing was sent, look at the account of the provider before you start the job again. To publish something again that was published after the backup, first check whether it is already online: the backup cannot know.
+
+### Move to a new server
+
+1. On the old server, stop the service, so that nothing changes any more. Then make the last backup:
+
+   ```sh
+   occ_compose stop server
+   occ_compose run --rm --no-deps server backup create --to /backup
+   ```
+
+2. Copy the backup folder and the originals to the new server. There, set `OCC_BACKUP_DIR`, mount the originals under `/import` and run the installer.
+3. Restore. The keys go on working, because no other server uses them any more. `--replace` moves the empty library of the new server aside.
+
+   ```sh
+   occ_compose stop server
+   occ_compose run --rm --no-deps server backup restore --from /backup --replace --keep-keys
+   occ_compose run --rm --no-deps server media relink /import --apply
+   ./docker/install-headless.sh --reuse-image
+   ```
+
+4. Set up the secrets again that the restore listed. Clients keep their key files and need only the new address.
+5. Do not start the old service again. Two servers with the same jobs would do the work twice.
 
 ## Transcription
 

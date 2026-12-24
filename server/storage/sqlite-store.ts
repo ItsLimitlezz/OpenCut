@@ -13,6 +13,7 @@ import {
   ensureJsonImported,
   readAuthoritativeImportReceipt,
 } from './sqlite-migration.ts';
+import { assertNoUnfinishedRestore } from './unfinished-restore.ts';
 
 export interface StoredEntryValue {
   found: boolean;
@@ -32,6 +33,7 @@ export function storePath(): string {
 
 function openDatabase(): DatabaseSync {
   if (database) return database;
+  assertNoUnfinishedRestore(runtimeProfile().rootDir);
   const path = storePath();
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);

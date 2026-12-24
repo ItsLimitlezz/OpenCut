@@ -5,9 +5,10 @@ import { constants, createReadStream, existsSync } from 'node:fs';
 import { copyFile, link, lstat, mkdir, readFile, readdir, realpath, rename, stat, statfs, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { backup, DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { readDataDirPointerRecord, writeDataDirPointer, StorageError, storageErrorCode } from './data-dir.ts';
 import { mergeEnvText } from './env-text.ts';
+import { copyDatabase } from './storage/sqlite-copy.ts';
 
 const DATABASE = 'project-store-v1.sqlite3';
 const ENTRIES = [DATABASE, `${DATABASE}.receipt.json`, 'project-store-v1', 'project-store-v1.json',
@@ -197,30 +198,6 @@ async function digest(path: string): Promise<string> {
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest('hex');
 }
-async function databaseCopy(source: string, destination: string): Promise<void> {
-  const db = new DatabaseSync(source, { readOnly: true });
-  try { db.exec('PRAGMA busy_timeout = 5000'); await backup(db, destination); }
-  catch (error) { try { db.close(); } catch { /* preserve the backup error */ } throw error; }
-  db.close();
-  const copy = new DatabaseSync(destination, { allowExtension: true });
-  try {
-    const tables = copy.prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'table' AND sql IS NOT NULL").all() as Array<{ name: string; sql: string }>;
-    const vectors = tables.filter(table => /\busing\s+vec0\s*\(/i.test(table.sql));
-    if (vectors.length) {
-      const { getLoadablePath } = await import('sqlite-vec');
-      copy.loadExtension(getLoadablePath().replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'));
-    }
-    const rows = copy.prepare('PRAGMA integrity_check').all();
-    if (rows.length !== 1 || Object.values(rows[0]!)[0] !== 'ok') throw new Error('迁移后的 SQLite 完整性检查失败。');
-    for (const table of vectors) copy.prepare(`SELECT count(*) FROM "${table.name.replaceAll('"', '""')}"`).get();
-    // FTS5 integrity-check is a special INSERT command on the disposable copy.
-    for (const table of tables.filter(table => /\busing\s+fts5\s*\(/i.test(table.sql))) {
-      const name = `"${table.name.replaceAll('"', '""')}"`;
-      copy.exec(`INSERT INTO ${name}(${name}, rank) VALUES ('integrity-check', 1)`);
-    }
-  } catch (error) { try { copy.close(); } catch { /* preserve the verification error */ } throw error; }
-  copy.close();
-}
 /** With the mode of the original, so that the keys do not become open to others, but always writable for this copy. */
 async function makeFolderLike(original: string, folder: string): Promise<void> {
   if (await entryStat(folder)) return;
@@ -300,7 +277,7 @@ export async function runPendingStorageRelocation(configPath: string, home = hom
       if (previous && (!previous.isFile() || previous.isSymbolicLink())) throw new StorageError('STORAGE_RELOCATION_CONFLICT', `迁移暂存位置被占用：${temporary}`);
       if (previous) await unlink(temporary);
       await makeFolderLike(dirname(entry.source), dirname(temporary));
-      if (entry.database) await databaseCopy(entry.source, temporary);
+      if (entry.database) await copyDatabase(entry.source, temporary);
       else {
         await copyFile(entry.source, temporary, constants.COPYFILE_EXCL);
         if (await digest(entry.source) !== await digest(temporary)) throw new Error(`文件校验失败：${entry.source}`);

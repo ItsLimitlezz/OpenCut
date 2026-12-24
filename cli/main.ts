@@ -18,12 +18,18 @@ Usage
   occ key create <name> --scopes read,edit|all [--project <project>] [--expires-in 30d] [--json]
   occ key list [--json]
   occ key revoke <id> [--json]
+  occ backup create --to <folder> [--with-originals] [--json]
+  occ backup list --from <folder> [--json]
+  occ backup verify [<id>] --from <folder> [--json]
+  occ backup restore [<id>] --from <folder> [--replace] [--keep-keys] [--json]
+  occ backup prune --from <folder> --keep <number> [--json]
   occ project list [--all] [--json]
   occ project show [<project>] [--doc] [--json]
   occ project new <name> [--size 1920x1080] [--fps 30] [--json]
   occ timeline show [<project>] [--json]
   occ timeline items [<project>] [--track <track id>] [--timeline <id>] [--json]
   occ media ls [<project>] [--json]
+  occ media relink <folder> [--apply] [--accept-unverified] [--json]
   occ render [<project>] --out <file> [--resolution 1080p] [--fps 30] [--codec h264] [--from <frame|4s>] [--to <frame|4s>] [--dry-run] [--quiet]
   occ export jianying [<project>] [--draft-name <name>] [--out-dir <dir>] [--json]
   occ item move <clip> [--track <track>] [--start <frame|4s>] [--apply]
@@ -115,7 +121,7 @@ async function isInLibrary(path: string): Promise<boolean> {
 async function asCliError(error: unknown): Promise<CliError> {
   if (error instanceof Error) {
     if (error.name === 'CliError' || error.name === 'UsageError') return error as CliError;
-    if (error.name === 'ExternalEditorCallError' || error.name === 'LibraryFormatError') return new CliError(error.message);
+    if (['ExternalEditorCallError', 'LibraryFormatError', 'UnfinishedRestoreError'].includes(error.name)) return new CliError(error.message);
     const { code, syscall, path, message } = error as NodeJS.ErrnoException;
     if (code === 'ERR_SQLITE_ERROR' || (syscall !== undefined && path !== undefined && await isInLibrary(path))) {
       return new CliError(

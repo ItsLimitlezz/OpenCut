@@ -32,6 +32,24 @@ occ key revoke <id>
   `--project <project>` 把密钥限制在一个工程内。
 - `occ key revoke` 立即生效，无需重启服务。
 
+## 备份与恢复：`occ backup`、`occ media relink`
+
+```sh
+occ backup create --to /backup
+occ backup list --from /backup
+occ backup verify --from /backup
+occ backup restore --from /backup --replace
+occ media relink /footage --apply
+occ backup prune --from /backup --keep 14
+```
+
+- `create` 可在服务运行时执行；`restore` 前必须停止服务。原有内容移到 `replaced-<时间>` 目录，不会删除。
+- 恢复中断后工程库无法打开，再次运行 `occ backup restore` 即可完成。
+- 原位导入的素材默认不在备份中（`--with-originals` 可一并保存）。素材换了位置或文件名时，用
+  `occ media relink` 按大小和校验和找回；不加 `--apply` 只显示结果。
+- 恢复后密钥默认全部吊销（`--keep-keys` 保留），未完成的任务不会再次发送付费请求。
+  详见 [docker/HEADLESS.md](../docker/HEADLESS.md#backup-and-restore)。
+
 ## 远程操作：`occ remote`
 
 ```sh

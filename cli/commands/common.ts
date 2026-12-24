@@ -1,6 +1,7 @@
 // Shared plumbing for the command modules: project selection and flag checking.
 import { flagText, GLOBAL_FLAGS, type CommandLine } from '../args.ts';
-import { UsageError } from '../errors.ts';
+import { ApiError } from '../../server/headless/contract.ts';
+import { EXIT_FAILURE, EXIT_USAGE, failure, UsageError } from '../errors.ts';
 
 export { GLOBAL_FLAGS };
 
@@ -20,6 +21,11 @@ export function requirePositional(commandLine: CommandLine, index: number, label
     throw new UsageError(`missing ${label}`);
   }
   return value;
+}
+
+/** Ignoring the rest would, for example, revoke only the first of two keys. */
+export function rejectExtraArguments(line: CommandLine, expected: number, hint: string): void {
+  if (line.positionals.length > expected) throw new UsageError(`too many arguments: ${hint}`);
 }
 
 /** `1920x1080` / `1080p` / `2160p` → [width, height]. */
@@ -51,4 +57,14 @@ export function parseFrames(input: string, fps: number, flag: string): number {
   const frames = /^([0-9]+)f?$/.exec(text);
   if (frames) return Number(frames[1]);
   throw new UsageError(`--${flag} expects frames (240) or seconds (4s), got "${input}"`);
+}
+
+/** What the service would tell a client, as an error of this command. */
+export async function withApiErrors<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    throw failure(error.code === 'invalid_request' ? EXIT_USAGE : EXIT_FAILURE, error.code, error.message);
+  }
 }

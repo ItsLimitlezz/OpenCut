@@ -20,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["config/vite.config.ts", "desktop/**/*.ts", "desktop/**/*.mts", "cli/**/*.ts", "server/headless/**/*.ts", "server/speech/**/*.ts", "src/globals.d.ts"]
+  "include": ["config/vite.config.ts", "desktop/**/*.ts", "desktop/**/*.mts", "cli/**/*.ts", "server/headless/**/*.ts", "server/backup/**/*.ts", "server/speech/**/*.ts", "src/globals.d.ts"]
 }

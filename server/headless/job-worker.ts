@@ -56,7 +56,7 @@ async function work() {
     async beforePaidRequest(provider) {
       if (current) throw new Error('This job has already sent its paid request.');
       if (!await storePaid({ provider, state: 'submitting' })) {
-        throw new Error('The paid request was not sent, because the service could not record it first.');
+        throw Object.assign(new Error('The paid request was not sent, because the service could not record it first.'), { code: 'paid_request_refused' });
       }
     },
     async paidRequestAccepted(taskId) {
