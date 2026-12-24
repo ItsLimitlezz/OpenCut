@@ -16,6 +16,7 @@ import { seedKeystore } from '../keystore.ts';
 import { initializeSqliteProjectStore } from '../storage/sqlite-store.ts';
 import type { RoutePolicy } from './contract.ts';
 import { createGate } from './gate.ts';
+import { principalFor } from './principal.ts';
 import { createWebServer } from './server.ts';
 import { DIST, ORIGIN, sessionToken, TestAccounts, webClient, type Call } from './test-web.ts';
 
@@ -107,7 +108,7 @@ for (const path of ['/', '/index.html', '/%69ndex.html', '/?from=mail']) {
 }
 const script = await call('/assets/index-abcd1234.js', { token: member });
 assert.deepEqual([script.text, script.headers['content-type'], script.headers['cache-control']], ['export {};', 'text/javascript', 'private, max-age=31536000, immutable']);
-for (const path of ['/../outside.txt', '/..%2foutside.txt', '/%2e%2e/outside.txt', '/assets/..%5c..%5coutside.txt', '/media/uploads/old.png', '/assets', '/%zz', '/nothing']) {
+for (const path of ['/../outside.txt', '/..%2foutside.txt', '/%2e%2e/outside.txt', '/assets/..%5c..%5coutside.txt', '/media/uploads/old.png', '/%6dedia/uploads/old.png', '/%2fmedia/uploads/old.png', '/%2e%2fmedia/uploads/old.png', '/assets', '/%zz', '/nothing']) {
   assert.equal(await status(path, { token: member }), 403, path);
 }
 
@@ -158,6 +159,7 @@ for (const [project, expected] of [[own.id, 404], [foreign.id, 403]] as const) {
 const created = (await operation('create_project', { name: 'New' }, viewer)).json.result.projectId;
 assert.equal(accounts.roles.get(`id-viewer ${created}`), 'owner');
 assert.equal((await operation('save_version', { projectId: created, name: 'x' }, viewer)).status, 200);
+assert.deepEqual(principalFor(accounts.sessionFor(viewer)!, accounts).scopes, ['create'], 'no project, no other right');
 // An approval can spend money, so not even who owns the project gives it.
 assert.equal((await operation('approve_action', { projectId: created, approvalId: '00000000-0000-4000-8000-000000000001' }, viewer)).status, 403);
 
@@ -171,11 +173,10 @@ for (const path of [`${API_PREFIX}/read_timeline`, '/api/project-store/entry']) 
 }
 
 // Open answers end soon after the session or the role, and only those.
-async function held(token: string, path: string, body?: object): Promise<{ open: boolean; closed: Promise<number> }> {
+async function held(token: string, path: string, body?: object): Promise<{ open: boolean }> {
   const begun = Promise.withResolvers<void>();
-  const state = { open: true, closed: Promise.resolve(0) };
-  const ended = call(path, { token, body, onAnswer: () => begun.resolve() }).catch(() => undefined);
-  state.closed = ended.then(() => { state.open = false; return Date.now(); });
+  const state = { open: true };
+  void call(path, { token, body, onAnswer: () => begun.resolve() }).catch(() => undefined).then(() => { state.open = false; });
   await (body ? sleep(300) : begun.promise); // An operation that waits has not begun to answer.
   return state;
 }
@@ -192,11 +193,11 @@ const [kept, ...cut] = await Promise.all([
 ]);
 await sleep(2500);
 assert([kept, ...cut].every(({ open }) => open), 'nobody lost anything yet');
-const revoked = Date.now();
 accounts.sessions.delete(leaver);
 accounts.roles.set(`id-demoted ${own.id}`, 'viewer');
 accounts.add('former', false);
-for (const { closed } of cut) assert(await closed - revoked < 3000, `took ${await closed - revoked} ms`);
+await sleep(3000);
+assert.deepEqual(cut.map(({ open }) => open), cut.map(() => false), 'open 3 seconds after the revocation');
 assert(kept.open);
 
 // An agent run of this server calls its model through the listener it came from. No other program can.
