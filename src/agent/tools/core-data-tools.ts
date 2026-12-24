@@ -6,7 +6,10 @@ import {
   trackAlias,
   trackKind,
   type AspectFit,
+  type TimelineItem,
 } from '../../editor/types';
+import { addedClip, lockedTrackError, notRemovedError, placeOf, placeReached } from './clip-placement';
+import { unknownPropsError } from './edit-item-fields';
 import { projectTimelineItem } from './timeline-item-projection';
 
 type Args = Record<string, unknown>;
@@ -60,15 +63,24 @@ function readTimeline(ctx: AgentContext): unknown {
   };
 }
 
-function setItemTiming(args: Args, ctx: AgentContext): unknown {
-  const item = findItem(ctx, args.itemId);
-  if (!item) return { error: `no item ${args.itemId}` };
+/** A frame number as the editor stores it. */
+function frame(value: unknown, least: number): number | undefined {
+  return value === undefined ? undefined : Math.max(least, Math.round(value as number));
+}
+
+function setItemTiming(item: TimelineItem, args: Args, ctx: AgentContext): unknown {
+  let place: ReturnType<typeof placeReached> = placeOf(item);
   if (args.startFrame !== undefined || args.durationInFrames !== undefined) {
     ctx.commands.setItemTiming(item.id, {
       startFrame: args.startFrame as number,
       durationInFrames: args.durationInFrames as number,
       ripple: args.ripple === true,
     });
+    place = placeReached(ctx.getState(), item, {
+      startFrame: frame(args.startFrame, 0),
+      durationInFrames: frame(args.durationInFrames, 1),
+    });
+    if (place.error !== undefined) return place;
   }
   const fps = ctx.getState().fps;
   const toFrames = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
@@ -79,37 +91,57 @@ function setItemTiming(args: Args, ctx: AgentContext): unknown {
   if (fadeInFrames !== undefined || fadeOutFrames !== undefined) {
     ctx.commands.setItemFade(item.id, { fadeInFrames, fadeOutFrames });
   }
+  const stored = findItem(ctx, item.id)!; // No fade is longer than its clip.
   return {
     ok: true,
     itemId: item.id,
+    ...place,
     ripple: args.ripple === true,
-    ...(fadeInFrames !== undefined ? { fadeInFrames } : {}),
-    ...(fadeOutFrames !== undefined ? { fadeOutFrames } : {}),
+    ...(fadeInFrames !== undefined ? { fadeInFrames: stored.fadeInFrames ?? 0 } : {}),
+    ...(fadeOutFrames !== undefined ? { fadeOutFrames: stored.fadeOutFrames ?? 0 } : {}),
   };
 }
 
 function mutateItem(name: string, args: Args, ctx: AgentContext): unknown {
-  if (name === 'set_item_timing') return setItemTiming(args, ctx);
   const item = findItem(ctx, args.itemId);
   if (!item) return { error: `no item ${args.itemId}` };
+  const locked = lockedTrackError(ctx.getState(), item.track);
+  if (locked) return { error: locked };
+  if (name === 'set_item_timing') return setItemTiming(item, args, ctx);
   if (name === 'update_item_props') {
-    ctx.commands.updateItemProps(item.id, (args.props ?? {}) as Args);
-    return { ok: true, itemId: item.id, updated: Object.keys((args.props ?? {}) as Args) };
+    const props = (args.props ?? {}) as Args;
+    const unknown = unknownPropsError(item, props);
+    if (unknown) return { error: unknown };
+    ctx.commands.updateItemProps(item.id, props);
+    return { ok: true, itemId: item.id, updated: Object.keys(props) };
   }
   if (name === 'move_item') {
     const kind = item.kind === 'audio' ? 'audio' : 'video';
     const track = args.track === undefined ? undefined : resolveTrackId(ctx.getState(), args.track, kind);
     if (args.track !== undefined && !track) return { error: `no compatible track ${args.track}` };
     ctx.commands.moveItem(item.id, { track: track ?? undefined, startFrame: args.startFrame as number });
-    return { ok: true, itemId: item.id };
+    const place = placeReached(ctx.getState(), item, { track: track ?? undefined, startFrame: frame(args.startFrame, 0) });
+    return place.error === undefined ? { ok: true, itemId: item.id, ...place } : place;
   }
-  if (name === 'duplicate_item') ctx.commands.duplicateItem(item.id);
-  else if (name === 'remove_item' && args.ripple === true) ctx.commands.rippleDeleteItem(item.id);
-  else if (name === 'remove_item') ctx.commands.removeItem(item.id);
-  else if (name === 'split_item') ctx.commands.splitItem(item.id, Number(args.atFrame));
-  if (name === 'duplicate_item') return { ok: true, duplicated: item.name };
-  if (name === 'remove_item') return { ok: true, removed: item.name, ripple: args.ripple === true };
-  return { ok: true, itemId: item.id };
+  if (name === 'remove_item') {
+    if (args.ripple === true) ctx.commands.rippleDeleteItem(item.id);
+    else ctx.commands.removeItem(item.id);
+    const error = notRemovedError(ctx.getState(), item.id);
+    return error ? { error } : { ok: true, removed: item.name, ripple: args.ripple === true };
+  }
+  if (name === 'duplicate_item') {
+    const copy = addedClip(ctx.getState, () => ctx.commands.duplicateItem(item.id));
+    return copy
+      ? { ok: true, duplicated: item.name, itemId: copy.id, ...placeOf(copy) }
+      : { error: `Clip ${item.id} could not be duplicated.` };
+  }
+  const second = addedClip(ctx.getState, () => ctx.commands.splitItem(item.id, Number(args.atFrame)));
+  if (!second) {
+    const last = item.startFrame + item.durationInFrames - 1;
+    return { error: `Clip ${item.id} covers the frames ${item.startFrame} to ${last}. Split it at a later one of them, not at ${String(args.atFrame)}.` };
+  }
+  const first = findItem(ctx, item.id)!;
+  return { ok: true, itemId: first.id, ...placeOf(first), newItem: { itemId: second.id, ...placeOf(second) } };
 }
 
 function mutateProject(name: string, args: Args, ctx: AgentContext): unknown {

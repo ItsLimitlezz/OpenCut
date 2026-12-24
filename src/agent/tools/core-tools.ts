@@ -1,12 +1,13 @@
 import { suggestTools } from '../../decision/routing';
 import type { AgentContext } from '../context';
 import type { AgentToolSchema } from '../tool-schema';
-import { defaultTrackId, resolveTrackId, trackAlias } from '../../editor/types';
+import { trackAlias } from '../../editor/types';
 import type { MediaAsset } from '../../editor/types';
 import { prepareTemplate } from '../../template-host';
 import { generateAgentText } from '../client';
 import { designStyleHint } from '../systemPrompt';
 import { execCoreDataTool } from './core-data-tools';
+import { addedClip, notAddedError, placeOf, startForAdd, startNote, trackForAdd } from './clip-placement';
 import { execJianyingExport } from './jianying-export-tool';
 
 type Args = Record<string, unknown>;
@@ -54,7 +55,7 @@ function execTemplateCatalog(name: string, args: Args, ctx: AgentContext): unkno
     if (category) return ctx.templates.filter((template) => template.category.toLowerCase() === category).map((template) => template.name);
     const categories: Record<string, number> = {};
     for (const template of ctx.templates) categories[template.category] = (categories[template.category] ?? 0) + 1;
-    return { categories, total: ctx.templates.length, hint: '传 category 或用 search_templates 精确找' };
+    return { categories, total: ctx.templates.length, hint: 'Pass category, or search with search_templates' };
   }
   if (name === 'search_templates') {
     const query = String(args.query ?? '').toLowerCase();
@@ -67,12 +68,20 @@ function execTemplateCatalog(name: string, args: Args, ctx: AgentContext): unkno
   const matches = ctx.templates.filter((template) => template.name.toLowerCase().includes(query));
   if (!matches.length) return { error: `no template matching "${args.templateName}"`, available: ctx.templates.map((template) => template.name) };
   const template = matches[0];
-  const state = ctx.getState();
-  const track = resolveTrackId(state, args.track ?? 'V1', 'video') ?? defaultTrackId(state, 'video');
-  if (!track) return { error: 'no video track; create one with edit_track first' };
-  const startFrame = typeof args.startFrame === 'number' ? args.startFrame : undefined;
-  ctx.commands.addMotionGraphic(template, { track, startFrame, ripple: args.ripple === true });
-  return { ok: true, added: template.name, trackId: track, track: trackAlias(ctx.getState(), track) };
+  const { track, error } = trackForAdd(ctx.getState(), args.track, 'video');
+  if (error !== undefined) return { error };
+  const startFrame = startForAdd(args.startFrame);
+  const clip = addedClip(ctx.getState, () => ctx.commands.addMotionGraphic(template, { track, startFrame, ripple: args.ripple === true }));
+  if (!clip) return { error: notAddedError(ctx.getState(), track) };
+  return {
+    ok: true,
+    added: template.name,
+    itemId: clip.id,
+    ...placeOf(clip),
+    trackId: track,
+    track: trackAlias(ctx.getState(), track),
+    ...startNote(startFrame, clip),
+  };
 }
 
 async function generateMgCode(description: string, brandHint = ''): Promise<string> {

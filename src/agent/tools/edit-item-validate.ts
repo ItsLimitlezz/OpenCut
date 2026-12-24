@@ -1,11 +1,12 @@
 import type { AgentContext } from '../context';
-import type {
-  ClipEffect,
-  ClipEffectValue,
-  TimelineItem,
-  TransitionType,
+import {
+  isAudioTransition,
+  type ClipEffect,
+  type ClipEffectValue,
+  type TimelineItem,
+  type TransitionType,
+  type ZoomEffect,
 } from '../../editor/types';
-import { defaultTrackId, resolveTrackId } from '../../editor/types';
 import { ALL_FX } from '../../gl/fx/effects';
 import { SOUND_EFFECTS, soundEffectSrc } from '../../audio/soundLibrary';
 import { getCustomTransition, customTransitionUniforms } from '../../gl/customTransitions';
@@ -20,6 +21,7 @@ import {
   validateGenericUpdate,
   validateSlipUpdate,
 } from './edit-item-generic';
+import { startForAdd, trackForAdd } from './clip-placement';
 import { parseTransitionAssetId, parseZoomLibraryId } from './library-catalog';
 import {
   rejectSpecializedUnknownFields,
@@ -41,6 +43,9 @@ type Entry = Record<string, unknown>;
 type CustomTransition = { frag: string; uniforms: Record<string, number>; label: string };
 type ResolvedTransition = { type: TransitionType; custom?: CustomTransition };
 type TransitionError = { error: string; hint: string; examples?: string[] };
+
+/** What another zoom, such as one from a plugin, may have left behind. It would win over a shape. */
+const NO_CURVE = { envelope: undefined, label: undefined, easeInFrames: undefined, easeOutFrames: undefined } satisfies ZoomEffect;
 
 export function validateAdd(ctx: AgentContext, entry: Entry): OpResult {
   const type = String(entry.type ?? '');
@@ -120,6 +125,9 @@ export function validateDelete(ctx: AgentContext, entry: Entry): OpResult {
   const item = findEffectOwner(ctx, entry.targetItemId, effectId);
   if (!item) return { error: 'effect delete needs targetItemId or effect id' };
   const effects = filterDeletedEffects(item, effectId, assetId);
+  if ((effectId || assetId) && effects.length === (item.effects ?? []).length) {
+    return { error: `clip ${item.id} has no effect ${effectId || assetId}`, existingEffects: effects.map(({ id, assetId: asset }) => ({ id, assetId: asset })) };
+  }
   return {
     ok: true,
     kind: 'effect',
@@ -140,9 +148,13 @@ function validateEffectAdd(ctx: AgentContext, entry: Entry): OpResult {
     if (!target || target.kind === 'audio') {
       return { error: 'zoom needs a visual targetItemId', got: entry.targetItemId };
     }
+    const keyframes = target.zoom?.reframeCurve?.keyframes.length;
+    if (keyframes) {
+      return { error: `clip ${target.id} follows a reframe curve of ${keyframes} keyframe(s), which overrides any other zoom. To replace it, first remove it with deletes:[{type:"effect",assetId:"builtin:zoom",targetItemId:"${target.id}"}] in a call of its own` };
+    }
     if (customZoom) {
       const magnification = typeof overrides.magnification === 'number' ? overrides.magnification : undefined;
-      const zoom = { ...zoomFromCustomDef(customZoom, magnification), shape: undefined };
+      const zoom = { ...NO_CURVE, shape: undefined, ...zoomFromCustomDef(customZoom, magnification) };
       return { ok: true, kind: 'zoom', plan: 'setZoom', targetItemId: target.id, zoom };
     }
     return planBuiltInZoom(target, entry, zoomShape ?? 'hold', overrides);
@@ -151,7 +163,7 @@ function validateEffectAdd(ctx: AgentContext, entry: Entry): OpResult {
   if (!target || (target.kind !== 'video' && target.kind !== 'image')) {
     return { error: 'effect needs video/image targetItemId', got: entry.targetItemId };
   }
-  if (!(assetId in ALL_FX)) {
+  if (!Object.hasOwn(ALL_FX, assetId)) {
     return { error: `unknown effect assetId ${assetId}`, hint: 'browse_library category=fx|luts|zoom' };
   }
   const effect = { id: `fx_${crypto.randomUUID()}`, assetId, overrides } satisfies ClipEffect;
@@ -167,8 +179,13 @@ function planBuiltInZoom(
   const shape = shapeFrom(entry.propertyOverrides) ?? fallbackShape;
   const zoom = zoomFromOverrides(shape, overrides);
   const envelope = envelopeFrom(entry.propertyOverrides);
-  const plannedZoom = envelope ? { ...zoom, shape: undefined, envelope } : zoom;
-  return { ok: true, kind: 'zoom', plan: 'setZoom', targetItemId: target.id, zoom: plannedZoom };
+  return {
+    ok: true,
+    kind: 'zoom',
+    plan: 'setZoom',
+    targetItemId: target.id,
+    zoom: { ...NO_CURVE, ...zoom, ...(envelope ? { shape: undefined, envelope } : {}) },
+  };
 }
 
 function resolveTransition(assetId: string): ResolvedTransition | TransitionError {
@@ -193,7 +210,7 @@ function resolveTransition(assetId: string): ResolvedTransition | TransitionErro
     };
   }
   return assetId.startsWith('plugin:')
-    ? { error: `unknown plugin transition ${assetId}`, hint: '该插件未安装或该 id 不是转场条目;用 browse_library category=transitions 查可用清单' }
+    ? { error: `unknown plugin transition ${assetId}`, hint: 'This plugin is not installed, or the id is not a transition. List the available ones with browse_library category=transitions' }
     : { error: `unknown custom transition ${assetId}`, hint: 'submit_shader type=transition returns a fresh custom:tr-* id; generate it first, then add it this session' };
 }
 
@@ -246,7 +263,7 @@ function transitionPlan(
   const maxDuration = Math.max(2, Math.min(outgoing.durationInFrames, incoming.durationInFrames));
   const defaultDuration = resolved.type === 'audio-cross-fade' ? Math.min(15, maxDuration) : Math.min(30, maxDuration);
   const requested = typeof entry.durationInFrames === 'number' && Number.isFinite(entry.durationInFrames)
-    ? entry.durationInFrames
+    ? Math.round(entry.durationInFrames)
     : defaultDuration;
   return {
     ok: true,
@@ -268,22 +285,12 @@ function validateAudioAdd(ctx: AgentContext, entry: Entry): OpResult {
   const sound = SOUND_EFFECTS.find((entry) => entry.id === match[1]);
   if (!sound) return { error: `unknown sound ${match[1]}` };
   const state = ctx.getState();
-  const requestedTrack = entry.track ?? entry.trackId ?? 'A1';
-  const resolvedTrack = resolveTrackId(state, requestedTrack, 'audio');
-  if ((entry.track != null || entry.trackId != null) && !resolvedTrack) {
-    return {
-      error: `audio track "${String(requestedTrack)}" does not exist yet. Create it first with edit_track action=create json={"trackType":"audio","name":"${String(requestedTrack)}"} (or omit track to place on the default audio track).`,
-    };
-  }
-  const track = resolvedTrack ?? defaultTrackId(state, 'audio');
-  if (!track) return { error: 'no audio track exists; create one with edit_track action=create json={"trackType":"audio"}' };
-  const startFrame = typeof entry.fromFrame === 'number'
-    ? entry.fromFrame
-    : typeof entry.startFrame === 'number' ? entry.startFrame : undefined;
+  const { track, error } = trackForAdd(state, entry.track ?? entry.trackId, 'audio');
+  if (error !== undefined) return { error };
   return {
     ok: true, kind: 'audio', plan: 'addAudio', sfxId: sound.id, name: sound.name,
     src: soundEffectSrc(sound.id), durationInFrames: Math.max(1, Math.round(sound.seconds * state.fps)),
-    startFrame, track,
+    startFrame: startForAdd(entry.fromFrame ?? entry.startFrame), track,
   };
 }
 
@@ -296,43 +303,46 @@ function validateMgAdd(ctx: AgentContext, entry: Entry): OpResult {
     ?? ctx.templates.find((item) => item.name.toLowerCase() === id.toLowerCase());
   if (!template) return { error: `unknown motion-graphic ${id}`, hint: 'browse_library category=motion-graphics' };
   const state = ctx.getState();
-  const track = resolveTrackId(state, entry.track ?? entry.trackId ?? 'V1', 'video') ?? defaultTrackId(state, 'video');
-  if (!track) return { error: 'no video track; create one with edit_track first' };
-  const startFrame = typeof entry.fromFrame === 'number'
-    ? entry.fromFrame
-    : typeof entry.startFrame === 'number' ? entry.startFrame : undefined;
+  const { track, error } = trackForAdd(state, entry.track ?? entry.trackId, 'video');
+  if (error !== undefined) return { error };
   return {
     ok: true, kind: 'motion-graphic', plan: 'addMg', templateId: template.id,
-    name: template.name, track, startFrame,
+    name: template.name, track, startFrame: startForAdd(entry.fromFrame ?? entry.startFrame),
   };
 }
+
+/** Whether an asset id names an effect: one of this build, or one that the clip has although this build does not know it. */
+const isEffectId = (target: TimelineItem | null, assetId: unknown): boolean =>
+  Object.hasOwn(ALL_FX, String(assetId)) || Boolean(target?.effects?.some((effect) => effect.assetId === assetId));
 
 function planZoomUpdate(target: TimelineItem | null, entry: Entry): OpResult | null {
   const overrides = cleanOverrides(entry.propertyOverrides);
   const envelope = envelopeFrom(entry.propertyOverrides);
+  const preset = entry.assetId === 'builtin:zoom' ? null : parseZoomLibraryId(String(entry.assetId ?? ''));
+  const shapeOverride = shapeFrom(entry.propertyOverrides) ?? preset;
   const isZoom = entry.assetId === 'builtin:zoom'
-    || Boolean(parseZoomLibraryId(String(entry.assetId ?? '')))
-    || Boolean(target?.zoom && !String(entry.id ?? entry.effectId ?? '') && (Object.keys(overrides).length || envelope));
+    || Boolean(preset)
+    || Boolean(target?.zoom && !isEffectId(target, entry.assetId) && !String(entry.id ?? entry.effectId ?? '') && (Object.keys(overrides).length || envelope || shapeOverride));
   if (!isZoom) return null;
   if (!target) return { error: 'zoom update needs targetItemId' };
-  const shapeOverride = shapeFrom(entry.propertyOverrides);
   const shape = shapeOverride ?? target.zoom?.shape ?? 'hold';
   const zoom = zoomFromOverrides(shape, { ...(target.zoom as object), ...overrides } as Record<string, ClipEffectValue>);
   const merged = { ...target.zoom, ...zoom };
   if (envelope) {
     return { ok: true, kind: 'zoom', plan: 'setZoom', targetItemId: target.id, zoom: { ...merged, shape: undefined, envelope } };
   }
-  if (shapeOverride && merged.envelope) {
-    return { ok: true, kind: 'zoom', plan: 'setZoom', targetItemId: target.id, zoom: { ...merged, envelope: undefined, label: undefined } };
+  if (preset || (shapeOverride && merged.envelope)) {
+    return { ok: true, kind: 'zoom', plan: 'setZoom', targetItemId: target.id, zoom: { ...merged, ...NO_CURVE } };
   }
   return { ok: true, kind: 'zoom', plan: 'setZoom', targetItemId: target.id, zoom: merged };
 }
 
-function findEffect(ctx: AgentContext, target: TimelineItem | null, effectId: string) {
+function findEffect(ctx: AgentContext, target: TimelineItem | null, effectId: string, assetId: unknown) {
   if (target) {
-    const index = (target.effects ?? []).findIndex((effect) =>
-      !effectId || effect.id === effectId || effect.id.startsWith(effectId));
-    return { item: target, index };
+    const effects = target.effects ?? [];
+    if (!effectId && assetId && !isEffectId(target, assetId)) return { item: target, index: -1 };
+    const named = effectId ? -1 : effects.findIndex((effect) => effect.assetId === assetId);
+    return { item: target, index: named >= 0 ? named : effects.findIndex((effect) => effect.id.startsWith(effectId)) };
   }
   if (effectId) {
     for (const item of ctx.getState().items) {
@@ -348,10 +358,10 @@ function validateEffectUpdate(ctx: AgentContext, entry: Entry): OpResult {
   const zoomPlan = planZoomUpdate(target, entry);
   if (zoomPlan) return zoomPlan;
   const effectId = String(entry.id ?? entry.effectId ?? '');
-  const { item, index } = findEffect(ctx, target, effectId);
+  const { item, index } = findEffect(ctx, target, effectId, entry.assetId);
   if (!item || index < 0) return effectNotFound(item);
   const current = item.effects![index];
-  const nextAsset = typeof entry.assetId === 'string' && entry.assetId in ALL_FX
+  const nextAsset = typeof entry.assetId === 'string' && Object.hasOwn(ALL_FX, entry.assetId)
     ? String(entry.assetId)
     : current.assetId;
   const overrides = cleanOverrides(entry.propertyOverrides);
@@ -374,24 +384,23 @@ function validateTransitionUpdate(ctx: AgentContext, entry: Entry): OpResult {
   const transition = ctx.getState().transitions?.find((item) => item.id === id || item.id.startsWith(id));
   if (!transition) return { error: `transition not found: ${id}` };
   const patch: Record<string, unknown> = {};
-  if (typeof entry.durationInFrames === 'number') patch.durationInFrames = entry.durationInFrames;
-  if (typeof entry.assetId === 'string') {
-    const type = parseTransitionAssetId(entry.assetId);
-    if (!type) return { error: `unknown transition assetId ${entry.assetId}` };
+  if (typeof entry.durationInFrames === 'number') patch.durationInFrames = Math.round(entry.durationInFrames);
+  for (const key of ['assetId', 'transitionType']) {
+    const named = entry[key];
+    if (typeof named !== 'string' || !named || named.replace(/^builtin:tr-/, '') === transition.type) continue;
+    const type = parseTransitionAssetId(named);
+    if (!type) return { error: `unknown transition ${key} ${named}` };
+    if (isAudioTransition(transition.type)) return { error: `transition ${transition.id} is between audio clips, so it cannot become ${type}` };
     patch.type = type;
   }
-  if (typeof entry.transitionType === 'string') {
-    const type = parseTransitionAssetId(entry.transitionType) ?? entry.transitionType as TransitionType;
-    if (type) patch.type = type;
-  }
-  return { ok: true, kind: 'transition', plan: 'setTransition', id: transition.id, patch };
+  return { ok: true, kind: 'transition', plan: 'setTransition', id: transition.id, incomingItemId: transition.incomingItemId, patch };
 }
 
 function validateTransitionDelete(ctx: AgentContext, entry: Entry): OpResult {
   const id = String(entry.id ?? '');
   const transition = ctx.getState().transitions?.find((item) => item.id === id || item.id.startsWith(id));
   if (!transition) return { error: `transition not found: ${id}` };
-  return { ok: true, kind: 'transition', plan: 'removeTransition', id: transition.id };
+  return { ok: true, kind: 'transition', plan: 'removeTransition', id: transition.id, incomingItemId: transition.incomingItemId };
 }
 
 function findEffectOwner(ctx: AgentContext, targetId: unknown, effectId: string): TimelineItem | null {

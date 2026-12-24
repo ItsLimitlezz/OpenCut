@@ -262,11 +262,12 @@ export class ExternalSessionRunLedger {
         resultDigest: artifact?.bodySha256,
         artifactId: artifact?.artifactId,
       });
-    } catch {
+    } catch (cause) {
       await this.recordProjectionFailure(invocation);
       throw new ExternalEditSessionOutcomeError(
         'failed',
         'The tool result could not be archived safely, so no external result was returned.',
+        { cause },
       );
     }
     if (result === undefined) return undefined;

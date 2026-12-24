@@ -75,6 +75,27 @@ const captionText = (it: TimelineItem): string =>
   assert.ok(byId(cleaned, 'a').durationInFrames < 300, 'audio clean_script with a silence cap still shrinks (unchanged)');
 }
 
+{
+  // A clip that gets longer again pushes the clips in its way, and the ones in theirs. Gaps between them stay,
+  // up to one that is wide enough.
+  const audio = (id: string, startFrame: number, over: Partial<TimelineItem> = {}): TimelineItem => (
+    item({ id, track: 'A1', kind: 'audio', startFrame, durationInFrames: 20, ...over })
+  );
+  const s = stateOf([
+    audio('d', 400), audio('c', 289), audio('b', 264), audio('a', 0, { durationInFrames: 264, transcript: words(10), deletedWordIdx: [2] }),
+  ]);
+  const out = reduce(s, { type: 'toggleWord', id: 'a', idx: 2 });
+  assert.deepEqual([byId(out, 'a').deletedWordIdx, byId(out, 'a').durationInFrames], [[], 297]);
+  assert.deepEqual(['b', 'c', 'd'].map((id) => byId(out, id).startFrame), [297, 322, 400]);
+}
+{
+  // Linked with a video at another speed, audio may start between two frames of its source. Its length stays whole:
+  // a project with half a frame cannot be opened.
+  const s = stateOf([item({ id: 'a', track: 'A1', kind: 'audio', srcInFrame: 20 / 3, durationInFrames: 60, transcript: words(10) })]);
+  assert.equal(byId(reduce(s, { type: 'retime', id: 'a', durationInFrames: 500 }), 'a').durationInFrames, 290);
+  assert.equal(byId(reduce(s, { type: 'toggleWord', id: 'a', idx: 5 }), 'a').durationInFrames, 257);
+}
+
 // ── BUG 2: split of a clip with deleted words keeps both halves' captions ───
 // The cut is computed in whichever space the clip renders in. A video cut is an
 // absolute MEDIA frame; mapping it through the edited (deletion-compressed) stream

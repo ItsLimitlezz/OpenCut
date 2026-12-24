@@ -3,6 +3,7 @@ import type { HarnessToolExecutionContext } from '../harness-context';
 import type { AgentContext } from '../context';
 import type { ClipEffect, ClipEffectValue, TimelineItem } from '../../editor/types';
 import { ALL_FX, serializableDefsFor } from '../../gl/fx/effects';
+import { lockedTrackError } from './clip-placement';
 const FX_EFFECTS = ALL_FX;
 const FX_IDS = Object.keys(ALL_FX);
 
@@ -60,11 +61,13 @@ export async function execEffectTool(name: string, args: Args, ctx: AgentContext
   if (!it) {
     return { error: `no video/image clip ${args.targetItemId ?? '(missing targetItemId)'}`, available: visual.map((x) => ({ itemId: x.id, kind: x.kind, name: x.name })) };
   }
+  const locked = lockedTrackError(state, it.track);
+  if (locked) return { error: locked };
 
   switch (String(args.action)) {
     case 'add': {
       const assetId = String(args.assetId ?? '');
-      if (!(assetId in FX_EFFECTS)) return { error: `unknown effect ${assetId}`, available: FX_IDS };
+      if (!Object.hasOwn(FX_EFFECTS, assetId)) return { error: `unknown effect ${assetId}`, available: FX_IDS };
       const effect: ClipEffect = { id: `fx_${crypto.randomUUID()}`, assetId, overrides: cleanOverrides(args.propertyOverrides) };
       const nextEffects = [...(it.effects ?? []), effect];
       ctx.commands.setItemEffects(it.id, nextEffects, serializableDefsFor([effect]));
@@ -72,11 +75,15 @@ export async function execEffectTool(name: string, args: Args, ctx: AgentContext
     }
     case 'update': {
       const effectId = String(args.effectId ?? '');
-      const index = (it.effects ?? []).findIndex((e) => e.assetId in FX_EFFECTS && (!effectId || e.id === effectId || e.id.startsWith(effectId)));
+      if (!effectId && args.assetId && !Object.hasOwn(FX_EFFECTS, String(args.assetId))) {
+        return { error: `clip ${it.id} has no effect ${args.assetId}`, effects: describe(it).effects };
+      }
+      const named = effectId ? -1 : (it.effects ?? []).findIndex((e) => e.assetId in FX_EFFECTS && e.assetId === args.assetId);
+      const index = named >= 0 ? named : (it.effects ?? []).findIndex((e) => e.assetId in FX_EFFECTS && e.id.startsWith(effectId));
       const cur = it.effects?.[index];
       if (!cur) return { error: `clip ${it.id} has no effect to update — use action="add" first` };
       const patch = cleanOverrides(args.propertyOverrides);
-      const nextAsset = typeof args.assetId === 'string' && args.assetId in FX_EFFECTS ? args.assetId : cur.assetId;
+      const nextAsset = typeof args.assetId === 'string' && Object.hasOwn(FX_EFFECTS, args.assetId) ? args.assetId : cur.assetId;
       const next: ClipEffect = { ...cur, assetId: nextAsset, overrides: { ...cur.overrides, ...patch } };
       const nextEffects = (it.effects ?? []).map((fx, i) => i === index ? next : fx);
       ctx.commands.setItemEffects(it.id, nextEffects, serializableDefsFor([next]));
@@ -88,10 +95,13 @@ export async function execEffectTool(name: string, args: Args, ctx: AgentContext
       const next = effectId
         ? (it.effects ?? []).filter((fx) => fx.id !== effectId && !fx.id.startsWith(effectId))
         : assetId ? (it.effects ?? []).filter((fx) => fx.assetId !== assetId) : [];
+      if ((effectId || assetId) && next.length === (it.effects ?? []).length) {
+        return { error: `clip ${it.id} has no effect ${effectId || assetId}`, effects: describe(it).effects };
+      }
       ctx.commands.setItemEffects(it.id, next);
       return { ok: true, ...describe({ ...it, effects: next }) };
     }
     default:
-      return { error: `unknown action ${args.action}（可选 list/add/update/remove）` };
+      return { error: `unknown action ${args.action} (use list/add/update/remove)` };
   }
 }

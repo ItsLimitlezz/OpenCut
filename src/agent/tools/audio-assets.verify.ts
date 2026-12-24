@@ -61,7 +61,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   execAudioAssetTool('add_audio', { audioName: 'asset_voice', track: 'A9' }, ctx),
-  { error: 'audio track "A9" does not exist yet. Create it first with edit_track action=create json={"trackType":"audio","name":"A9"} (or omit track to place on the default audio track).' },
+  { error: 'There is no audio track "A9". Create one with edit_track action=create json={"trackType":"audio"} and name it by the id in the answer, or omit track to use the default audio track.' },
 );
 const added = execAudioAssetTool('add_audio', {
   audioName: 'asset_voice',

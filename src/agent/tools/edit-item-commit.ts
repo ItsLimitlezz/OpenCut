@@ -2,29 +2,102 @@ import type { AgentContext } from '../context';
 import type { ClipEffect, TimelineItem, TransitionType, ZoomEffect } from '../../editor/types';
 import { applyGeneric } from './edit-item-generic';
 import { transitionAssetId } from './library-catalog';
+import { addedClip, lockedTrackError, notAddedError, notRemovedError, placeOf, placeReached, startNote } from './clip-placement';
 import { describeClip, findItem, type OpResult } from './edit-item-shared';
 import { replaceTimelineItemAsset } from './edit-item-pool-replacement';
 
 export function commitPlan(ctx: AgentContext, plan: OpResult, ripple = false): OpResult {
   if (!plan.ok || plan.error) return plan;
   const name = String(plan.plan);
+  const target = findItem(ctx.getState().items, plan.itemId ?? plan.targetItemId ?? plan.incomingItemId);
+  const locked = lockedTrackError(ctx.getState(), target?.track ?? plan.track as string | undefined);
+  if (locked) return { error: locked };
   if (['setZoom', 'addEffect', 'updateEffect', 'setEffects', 'clearZoom'].includes(name)) {
     return commitVisualPlan(ctx, plan);
   }
   if (['addTransition', 'setTransition', 'removeTransition'].includes(name)) {
     return commitTransitionPlan(ctx, plan);
   }
-  if (name === 'addAudio') return commitAudioPlan(ctx, plan, ripple);
-  if (name === 'addMg') return commitMotionGraphicPlan(ctx, plan, ripple);
-  if (name === 'addMedia') return commitMediaPlan(ctx, plan);
+  const add = ADD_PLANS[name];
+  if (add) return commitAdd(ctx, plan, ripple, add);
   if (name === 'replacePoolAsset') return commitPoolAssetReplacement(ctx, plan);
-  if (name === 'addText') return commitTextPlan(ctx, plan, ripple);
-  if (name === 'addSolid') return commitSolidPlan(ctx, plan, ripple);
-  if (name === 'genericUpdate' || name === 'genericDelete' || name === 'slip'
-    || name === 'replaceMedia' || name === 'relinkMedia') {
-    return applyGeneric(plan, ctx.commands) ?? { error: `unknown plan ${name}` };
+  if (name === 'genericUpdate' && target) return commitUpdate(ctx, plan, target);
+  const result = applyGeneric(plan, ctx.commands) ?? { error: `unknown plan ${name}` };
+  const error = name === 'genericDelete' ? notRemovedError(ctx.getState(), String(plan.itemId)) : null;
+  return error ? { error } : result;
+}
+
+type CommitAdd = (ctx: AgentContext, plan: OpResult, ripple: boolean) => OpResult;
+
+const ADD_PLANS: Partial<Record<string, CommitAdd>> = {
+  addAudio: commitAudioPlan,
+  addMg: commitMotionGraphicPlan,
+  addMedia: commitMediaPlan,
+  addText: commitTextPlan,
+  addSolid: commitSolidPlan,
+};
+
+/** Reports the clip as the editor stored it: it may not be where the plan wanted it. */
+function commitAdd(ctx: AgentContext, plan: OpResult, ripple: boolean, commit: CommitAdd): OpResult {
+  let result: OpResult = {};
+  const clip = addedClip(ctx.getState, () => { result = commit(ctx, plan, ripple); });
+  if (result.error) return result;
+  if (!clip) return { error: notAddedError(ctx.getState()) };
+  const place = { name: clip.name, ...placeOf(clip) };
+  return {
+    ...result,
+    ...(result.placed ? {} : place),
+    placed: { ...result.placed as OpResult, itemId: clip.id, ...place },
+    ...startNote(plan.startFrame, clip),
+  };
+}
+
+/** The result of an add or update as it is after the last one of its call, which may have changed what it did. */
+export function resultNow(ctx: AgentContext, result: OpResult): OpResult {
+  if (result.kind === 'transition') return transitionNow(ctx, result);
+  const placed = result.placed as OpResult | undefined;
+  const clip = findItem(ctx.getState().items, placed?.itemId ?? result.itemId);
+  if (!clip) return result;
+  const place = placeOf(clip);
+  return {
+    ...result,
+    ...(result.effects ? describeClip(clip) : {}),
+    ...(result.applied ? { applied: clip.zoom } : {}),
+    ...(result.startFrame === undefined ? {} : place),
+    ...(placed ? { placed: { ...placed, ...place } } : {}),
+  };
+}
+
+function transitionNow(ctx: AgentContext, result: OpResult): OpResult {
+  const key = result.transition ? 'transition' : 'patch';
+  const told = result[key] as OpResult;
+  const stored = ctx.getState().transitions?.find(({ id }) => id === (told.id ?? result.id));
+  return stored
+    ? { ...result, [key]: { ...told, type: stored.type, durationInFrames: stored.durationInFrames } }
+    : { ...result, note: 'A later entry of this call removed this transition: its two clips no longer meet, another one took its place, or it was deleted.' };
+}
+
+function commitUpdate(ctx: AgentContext, plan: OpResult, before: TimelineItem): OpResult {
+  const result = applyGeneric(plan, ctx.commands)!;
+  const { track, startFrame, durationInFrames, srcInFrame } = plan as Partial<TimelineItem>;
+  const after = findItem(ctx.getState().items, before.id) ?? before;
+  const speed = after.playbackRate ?? 1;
+  if (plan.speed !== undefined && plan.speed !== speed) {
+    return { error: `Clip ${before.id} stays at speed ${speed}. At another one it would run into a later clip of its track, or it is audio that plays by its transcript.` };
   }
-  return { error: `unknown plan ${name}` };
+  const place = placeReached(ctx.getState(), before, {
+    track,
+    startFrame,
+    // A new speed changes the length again.
+    ...(plan.speed === undefined && durationInFrames !== undefined
+      ? { durationInFrames: Math.max(1, Math.round(durationInFrames)) }
+      : {}),
+  });
+  const sourceStart = before.srcInFrame ?? 0;
+  if (place.error === undefined && srcInFrame !== undefined && srcInFrame !== sourceStart && (after.srcInFrame ?? 0) === sourceStart) {
+    return { error: `Clip ${before.id} still starts at source frame ${sourceStart}. A clip that is linked with it is on a locked track or has no source to start from, other clips occupy the frames that it would need, or it has nothing to play from there.` };
+  }
+  return { ...result, ...place };
 }
 
 function commitPoolAssetReplacement(ctx: AgentContext, plan: OpResult): OpResult {
@@ -72,16 +145,9 @@ function commitVisualPlan(ctx: AgentContext, plan: OpResult): OpResult {
 }
 
 function commitZoom(ctx: AgentContext, plan: OpResult): OpResult {
-  const zoom = plan.zoom as ZoomEffect;
-  ctx.commands.setItemZoom(String(plan.targetItemId), zoom);
-  const current = findItem(ctx.getState().items, plan.targetItemId)
-    ?? { id: String(plan.targetItemId) } as TimelineItem;
-  return {
-    ok: true,
-    kind: 'zoom',
-    ...describeClip({ ...current, zoom }),
-    applied: zoom,
-  };
+  ctx.commands.setItemZoom(String(plan.targetItemId), plan.zoom as ZoomEffect);
+  const clip = findItem(ctx.getState().items, plan.targetItemId)!;
+  return { ok: true, kind: 'zoom', ...describeClip(clip), applied: clip.zoom };
 }
 
 function commitTransitionPlan(ctx: AgentContext, plan: OpResult): OpResult {
@@ -90,7 +156,9 @@ function commitTransitionPlan(ctx: AgentContext, plan: OpResult): OpResult {
       String(plan.id),
       plan.patch as Partial<{ type: TransitionType; durationInFrames: number }>,
     );
-    return { ok: true, kind: 'transition', id: plan.id, patch: plan.patch };
+    const stored = ctx.getState().transitions?.find(({ id }) => id === plan.id);
+    if (!stored) return { error: `Transition ${String(plan.id)} cannot stay: its two clips do not meet.` };
+    return { ok: true, kind: 'transition', id: plan.id, patch: { type: stored.type, durationInFrames: stored.durationInFrames } };
   }
   if (plan.plan === 'removeTransition') {
     ctx.commands.removeTransition(String(plan.id));
@@ -135,8 +203,6 @@ function commitAudioPlan(ctx: AgentContext, plan: OpResult, ripple: boolean): Op
     ok: true,
     kind: 'audio',
     soundId: plan.sfxId,
-    name: plan.name,
-    startFrame: plan.startFrame,
     ripple,
   };
 }
@@ -153,8 +219,6 @@ function commitMotionGraphicPlan(ctx: AgentContext, plan: OpResult, ripple: bool
     ok: true,
     kind: 'motion-graphic',
     templateId: template.id,
-    name: template.name,
-    track: plan.track,
     ripple,
   };
 }
@@ -165,7 +229,7 @@ function commitMediaPlan(ctx: AgentContext, plan: OpResult): OpResult {
   const placed = typeof plan.durationInFrames === 'number'
     ? { ...asset, durationInFrames: Number(plan.durationInFrames) }
     : asset;
-  const itemId = ctx.commands.addMediaItem(placed, {
+  ctx.commands.addMediaItem(placed, {
     track: plan.track as string,
     startFrame: plan.startFrame as number | undefined,
     srcInFrame: plan.srcInFrame as number | undefined,
@@ -175,19 +239,14 @@ function commitMediaPlan(ctx: AgentContext, plan: OpResult): OpResult {
     kind: plan.kind,
     placed: {
       assetId: asset.id,
-      itemId,
-      name: asset.name,
       kind: asset.kind,
-      track: plan.track,
-      startFrame: plan.startFrame ?? 'appended',
-      durationInFrames: placed.durationInFrames,
       srcInFrame: plan.srcInFrame,
     },
   };
 }
 
 function commitTextPlan(ctx: AgentContext, plan: OpResult, ripple: boolean): OpResult {
-  const itemId = ctx.commands.addTextClip({
+  ctx.commands.addTextClip({
     track: plan.track as string | undefined,
     startFrame: plan.startFrame as number | undefined,
     durationInFrames: plan.durationInFrames as number | undefined,
@@ -203,12 +262,7 @@ function commitTextPlan(ctx: AgentContext, plan: OpResult, ripple: boolean): OpR
     ok: true,
     kind: 'text',
     placed: {
-      itemId,
-      name: plan.name ?? '文字',
       text: plan.text,
-      track: plan.track,
-      startFrame: plan.startFrame ?? 'appended',
-      durationInFrames: plan.durationInFrames ?? 90,
       color: plan.color,
       fontSize: plan.fontSize,
     },
@@ -217,7 +271,7 @@ function commitTextPlan(ctx: AgentContext, plan: OpResult, ripple: boolean): OpR
 }
 
 function commitSolidPlan(ctx: AgentContext, plan: OpResult, ripple: boolean): OpResult {
-  const itemId = ctx.commands.addSolidItem({
+  ctx.commands.addSolidItem({
     track: plan.track as string | undefined,
     startFrame: plan.startFrame as number | undefined,
     durationInFrames: plan.durationInFrames as number | undefined,
@@ -229,12 +283,7 @@ function commitSolidPlan(ctx: AgentContext, plan: OpResult, ripple: boolean): Op
     ok: true,
     kind: 'solid',
     placed: {
-      itemId,
-      name: plan.name ?? '纯色',
       color: plan.color ?? '#1a1a1a',
-      track: plan.track,
-      startFrame: plan.startFrame ?? 'appended',
-      durationInFrames: plan.durationInFrames ?? 150,
     },
     ripple,
   };

@@ -1,6 +1,7 @@
 import type { AgentContext } from '../context';
 import { resolveTrackId, trackAlias, type TimelineItem, type TimelineState } from '../../editor/types';
-import { itemEditOpts, itemWindow, keptSegments, type EditOpts } from '../../transcript/edit';
+import { sourceFramesToTimelineFrames, sourceWindowForTimelineRange } from '../../editor/sourceLimit';
+import { itemEditOpts, itemWindow, keptSegments, wordTimelineFrame, type EditOpts } from '../../transcript/edit';
 import { hasOperationalTranscript, msToFrame, type TranscriptWord } from '../../transcript/types';
 
 // find_transcript — Parameter surface: query (required) + asset / track / fuzzy /
@@ -48,6 +49,17 @@ export function makeWordFrameMapper(item: TimelineItem, fps: number): (gi: numbe
   if (!hasOperationalTranscript(item)) return () => null;
   const words = item.transcript ?? [];
   const deleted = new Set(item.deletedWordIdx ?? []);
+  if (item.kind !== 'audio') {
+    // Everything but audio plays its source without a break, also through deleted words.
+    const window = sourceWindowForTimelineRange(item, 0, item.durationInFrames);
+    return (gi: number) => {
+      const w = words[gi];
+      const fromFrame = w && !deleted.has(gi) ? wordTimelineFrame(item, w, fps) : null;
+      if (fromFrame === null) return null;
+      const played = Math.min(msToFrame(w!.end, fps), window.endFrame) - window.startFrame;
+      return { fromFrame, toFrame: Math.max(fromFrame, item.startFrame + Math.round(sourceFramesToTimelineFrames(item, played))) };
+    };
+  }
   // The trimmed words no longer produce frame bits (consistent with the playback layer)
   const opts: EditOpts = { ...itemEditOpts(item), window: itemWindow(item) };
   const segs = keptSegments(words, deleted, fps, item.startFrame, opts);
@@ -57,7 +69,7 @@ export function makeWordFrameMapper(item: TimelineItem, fps: number): (gi: numbe
     const wS = msToFrame(w.start, fps);
     const wE = msToFrame(w.end, fps);
     const seg = segs.find((s) => wS >= s.srcStartFrame && wS < s.srcEndFrame)
-      ?? segs.find((s) => wS <= s.srcEndFrame && wE >= s.srcStartFrame);
+      ?? segs.find((s) => wS < s.srcEndFrame && wE > s.srcStartFrame);
     if (!seg) return null;
     const fromFrame = seg.fromFrame + (Math.max(wS, seg.srcStartFrame) - seg.srcStartFrame);
     const toFrame = seg.fromFrame + (Math.min(wE, seg.srcEndFrame) - seg.srcStartFrame);
@@ -70,10 +82,10 @@ export function makeWordFrameMapper(item: TimelineItem, fps: number): (gi: numbe
 interface SearchWord { gi: number; text: string; norm: string; start: number; end: number }
 interface MatchPos { from: number; to: number } // positions in the SearchWord view
 
-function searchView(words: TranscriptWord[], deleted?: Set<number>): SearchWord[] {
+function searchView(words: TranscriptWord[], isPlayed: (gi: number) => boolean = () => true): SearchWord[] {
   const out: SearchWord[] = [];
   words.forEach((w, gi) => {
-    if (deleted?.has(gi)) return;
+    if (!isPlayed(gi)) return;
     out.push({ gi, text: w.text, norm: normalize(w.text), start: w.start, end: w.end });
   });
   return out;
@@ -146,14 +158,11 @@ function parseFindOpts(args: Args): FindOpts | { error: string } {
   };
 }
 
-/** timeline mode one hit (frame coordinate + optional Words block). */
+/** timeline mode one hit (frame coordinate + optional Words block). Every word of the view has a place. */
 function timelineMatchRow(state: TimelineState, it: TimelineItem, view: SearchWord[], m: MatchPos, opts: FindOpts, mapper: ReturnType<typeof makeWordFrameMapper>) {
   const span = view.slice(m.from, m.to + 1);
   const first = span[0]!;
   const last = span[span.length - 1]!;
-  const f0 = mapper(first.gi);
-  const f1 = mapper(last.gi);
-  if (!f0 || !f1) return null;
   const fps = state.fps;
   return {
     itemId: it.id,
@@ -161,14 +170,12 @@ function timelineMatchRow(state: TimelineState, it: TimelineItem, view: SearchWo
     text: span.map((w) => w.text).join(' '),
     wordStart: first.gi,
     wordCount: last.gi - first.gi + 1,
-    fromFrame: f0.fromFrame,
-    toFrame: f1.toFrame,
+    fromFrame: mapper(first.gi)!.fromFrame,
+    toFrame: mapper(last.gi)!.toFrame,
     ...(opts.includeWords ? {
       words: span.map((w) => {
-        const f = mapper(w.gi);
-        return f
-          ? { text: w.text, fromFrame: f.fromFrame, toFrame: f.toFrame, startSeconds: round2(f.fromFrame / fps), endSeconds: round2(f.toFrame / fps) }
-          : { text: w.text, fromFrame: null, toFrame: null, startSeconds: null, endSeconds: null };
+        const { fromFrame, toFrame } = mapper(w.gi)!;
+        return { text: w.text, fromFrame, toFrame, startSeconds: round2(fromFrame / fps), endSeconds: round2(toFrame / fps) };
       }),
     } : {}),
   };
@@ -232,17 +239,13 @@ export function execFindTranscript(args: Args, ctx: AgentContext): unknown {
     return { error: trackQ ? `no transcript on ${trackQ}; call transcribe_track first` : 'no transcribed clip on the timeline; call transcribe_track first' };
   }
 
-  const matches: NonNullable<ReturnType<typeof timelineMatchRow>>[] = [];
+  const matches: ReturnType<typeof timelineMatchRow>[] = [];
   for (const it of items) {
     if (matches.length >= opts.limit) break;
-    const view = searchView(it.transcript!, new Set(it.deletedWordIdx ?? [])); // timeline mode respects clipping
-    const found = (opts.fuzzy ? fuzzyMatches : contiguousMatches)(view, opts.query, opts.limit - matches.length);
     const mapper = makeWordFrameMapper(it, state.fps);
-    for (const m of found) {
-      if (matches.length >= opts.limit) break;
-      const row = timelineMatchRow(state, it, view, m, opts, mapper);
-      if (row) matches.push(row);
-    }
+    const view = searchView(it.transcript!, (gi) => mapper(gi) !== null); // without words that are deleted or trimmed off
+    const found = (opts.fuzzy ? fuzzyMatches : contiguousMatches)(view, opts.query, opts.limit - matches.length);
+    matches.push(...found.map((m) => timelineMatchRow(state, it, view, m, opts, mapper)));
   }
   if (!matches.length) return { found: false, query: opts.query, ...(opts.fuzzy ? { fuzzy: true } : {}) };
 

@@ -182,6 +182,10 @@ const existing: Marker[] = [{ id: 'mk_a', scope: 'project', fromFrame: 30, durat
     assert.ok((execMarkersTool('manage_markers', { action: 'create', transcriptSegments: '9', transcriptTrack: 'A1' }, c) as { error?: string }).error, 'unknown segment errors');
     assert.ok((execMarkersTool('manage_markers', { action: 'create', transcriptSegments: 'x-y' }, c) as { error?: string }).error, 'malformed spec errors');
     assert.ok((execMarkersTool('manage_markers', { action: 'create', transcriptSegments: '1', transcriptTrack: 'A9' }, c) as { error?: string }).error, 'unknown track errors');
+    const started = performance.now();
+    const endless = execMarkersTool('manage_markers', { action: 'create', transcriptSegments: '1-9007199254740993', transcriptTrack: 'A1' }, c) as { error?: string };
+    assert.match(endless.error ?? '', /"1-9007199254740993" is not valid\. Use the \[sN\] numbers/);
+    assert.ok(performance.now() - started < 1000, 'a range that is far too long is refused at once');
     assert.equal(markersOf(d).length, 0, 'no marker placed on any error path');
   }
 }

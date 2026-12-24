@@ -1,6 +1,7 @@
 import type { AgentContext } from '../context';
 import type { AudioAsset } from '../../audio/library';
-import { defaultTrackId, resolveTrackId, trackAlias } from '../../editor/types';
+import { trackAlias } from '../../editor/types';
+import { addedClip, notAddedError, placeOf, startForAdd, startNote, trackForAdd } from './clip-placement';
 
 export { AUDIO_ASSET_TOOL_NAMES } from './schemas/audio-asset-tools';
 
@@ -44,29 +45,23 @@ export function execAudioAssetTool(name: string, args: Args, ctx: AgentContext):
     ?? choices.find((candidate) => candidate.id.toLowerCase().startsWith(q))
     ?? choices.find((candidate) => candidate.name.toLowerCase().includes(q));
   if (!asset) return { error: `no audio matching "${args.audioName}"`, available: choices.map((a) => a.name) };
-  const state = ctx.getState();
-  const requestedTrack = args.track ?? 'A1';
-  const resolvedTrack = resolveTrackId(state, requestedTrack, 'audio');
-  if (args.track != null && !resolvedTrack) {
-    return {
-      error: `audio track "${String(args.track)}" does not exist yet. Create it first with edit_track action=create json={"trackType":"audio","name":"${String(args.track)}"} (or omit track to place on the default audio track).`,
-    };
-  }
-  const track = resolvedTrack ?? defaultTrackId(state, 'audio');
-  if (!track) return { error: 'no audio track exists; create one with edit_track action=create json={"trackType":"audio"}' };
-  const placed = ctx.commands.addAudio(commandAudio(asset), {
-    track,
-    startFrame: typeof args.startFrame === 'number' ? args.startFrame : undefined,
-    ripple: args.ripple === true,
+  const { track, error } = trackForAdd(ctx.getState(), args.track, 'audio');
+  if (error !== undefined) return { error };
+  const startFrame = startForAdd(args.startFrame);
+  const clip = addedClip(ctx.getState, () => {
+    ctx.commands.addAudio(commandAudio(asset), { track, startFrame, ripple: args.ripple === true });
   });
+  if (!clip) return { error: notAddedError(ctx.getState(), track) };
   return {
     ok: true,
     added: asset.name,
     assetId: asset.id,
-    itemId: placed.itemId,
-    sourceAssetId: placed.sourceAssetId,
+    itemId: clip.id,
+    sourceAssetId: clip.sourceAssetId,
     source: asset.source,
+    ...placeOf(clip),
     trackId: track,
     track: trackAlias(ctx.getState(), track),
+    ...startNote(startFrame, clip),
   };
 }

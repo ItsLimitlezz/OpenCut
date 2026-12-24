@@ -10,7 +10,7 @@ function mediaLink(item: TimelineItem, assets: readonly MediaAsset[]) {
     ? 'linked'
     : sourceCandidates.length > 1
       ? 'ambiguous'
-      : item.src || item.sourceAssetId || item.templateId
+      : item.src || item.sourceAssetId
         ? 'missing'
         : 'not_applicable';
   return {

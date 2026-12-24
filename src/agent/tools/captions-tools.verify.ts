@@ -274,6 +274,22 @@ assert.equal(draft2.getState().captions?.sourceMode, 'timeline');
 const empty = await execCaptionsTool('edit_captions', { action: 'source_set', json: {} }, ctx2) as { error?: string };
 assert.ok(empty.error, 'empty source_set errors');
 
+// Remote clients read the notes and errors, so they are English.
+const readable = (text: unknown, expected: RegExp): void => {
+  assert.match(String(text), expected);
+  assert.doesNotMatch(String(text), /\p{Script=Han}/u);
+};
+const addVariant = async (fields: Record<string, unknown>) =>
+  (await execCaptionsTool('edit_captions', { action: 'source_add', json: { source: { itemId: 'a', ...fields } } }, ctx2) as { error?: string }).error;
+readable(await addVariant({ variantKind: 'summary' }), /variantKind "summary" is not supported/);
+readable(await addVariant({ variantKind: 'translation' }), /variant needs languageCode/);
+readable(await addVariant({ languageCode: 'en' }), /item a has no "en" translation variant; run manage_transcript translation_ensure first/);
+readable((ok1 as { note?: string }).note, /first source in the list is on top/);
+const listed = await execCaptionsTool('edit_captions', { action: 'source_list' }, ctx2) as { note?: string };
+readable(listed.note, /from top to bottom.*positions \/ source_update/);
+const cleared = await execCaptionsTool('edit_captions', { action: 'source_set', json: { sourceScope: null } }, ctx2) as { note?: string };
+readable(cleared.note, /back to the single source/);
+
 console.log('captions-tools.check: source_* ok');
 
 // ── 5) 新增 action:enable/disable · template · style(→styleOverride) · layout · unsupported ──
@@ -307,6 +323,8 @@ assert.ok(st.ignored?.some((k) => k.startsWith('maxLines')), 'unmapped style fie
 const ly = await execCaptionsTool('edit_captions', { action: 'layout', json: { preset: 'top-center', offsetYRatio: 0.05 } }, ctx3) as { ok: boolean; layout: { anchor: string; offsetYRatio: number } };
 assert.equal(ly.layout.anchor, 'top-center');
 assert.equal(draft3.getState().captions?.layout?.anchor, 'top-center');
+const noLayout = await execCaptionsTool('edit_captions', { action: 'layout', json: {} }, ctx3) as { error?: string };
+readable(noLayout.error, /layout moves the whole caption block.*use action=positions, not layout/);
 
 // language_mode original(无需 LLM)清翻译态;translation 无变体 → 报错
 await execCaptionsTool('edit_captions', { action: 'language_mode', json: { mode: 'original' } }, ctx3);

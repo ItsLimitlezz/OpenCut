@@ -19,6 +19,11 @@ const itemB: TimelineItem = {
 } as TimelineItem;
 const S: TimelineState = { fps: 1000, width: 1920, height: 1080, selectedId: null, items: [itemA, itemB] } as TimelineState;
 
+/** Remote clients read these texts, so they are English. */
+const readable = (text: unknown, expected: RegExp): void => {
+  assert.match(String(text), expected);
+  assert.doesNotMatch(String(text), /\p{Script=Han}/u);
+};
 const entries2: CaptionSourceEntry[] = [{ id: 's1', itemId: 'a' }, { id: 's2', itemId: 'b' }];
 const cap = (over: Partial<CaptionsData>): CaptionsData =>
   ({ enabled: true, template: 'plain', pacing: 'word', sourceEntries: entries2, ...over }) as CaptionsData;
@@ -96,7 +101,11 @@ const cap = (over: Partial<CaptionsData>): CaptionsData =>
   assert.deepEqual(matchEntries(entries2, { trackId: 'A2' }, S), [1]);
   assert.deepEqual(matchEntries(entries2, { itemId: 'a' }, S), [0]);
   const err = matchEntries(entries2, { speakerId: 'sp1' }, S);
-  assert.ok('error' in (err as object), 'speakerId → 显式不支持');
+  readable((err as { error: string }).error, /speakerId selector is not supported/);
+  readable((matchEntries(entries2, { sourceId: 'gone' }, S) as { error: string }).error, /no source with id "gone" \(source_list/);
+  const noSelector = (matchEntries(entries2, {}, S) as { error: string }).error;
+  readable(noSelector, /missing selector.*\{"itemId":"…"\}/);
+  assert.doesNotMatch(noSelector, /index/, 'an index changes with the sources, so it is not advised');
   const miss = matchEntries(entries2, { label: 'nope' }, S);
   assert.ok('error' in (miss as object));
 }
@@ -116,7 +125,12 @@ const ctx = { commands: { updateCaptions: (p: Partial<CaptionsData>) => { lastPa
   assert.equal(lastPatch!.sourceEntries![0].anchor, 'bottom-center');
   assert.equal(lastPatch!.sourceEntries![1].anchor, 'top-center');
   const bad = execPositions({ positions: [{ sourceId: 's1', anchor: 'nowhere' }] }, cap({}), ctx, S);
-  assert.ok(bad.error, 'anchor 非法要报错');
+  readable(bad.error, /invalid anchor "nowhere".*top-center/);
+  readable(r.note, /same anchor stack/);
+  const example = String(execPositions({}, cap({}), ctx, S).error);
+  readable(example, /\{"positions":\[\{"itemId":"…"/);
+  assert.doesNotMatch(example, /"index"/);
+  readable(execPositions({ positions: [{ anchor: 'top' }] }, cap({ sourceEntries: [] }), ctx, S).error, /no caption source yet.*action=enable.*source_set/);
 }
 // layout_policy:三模式 + perSource + 清除 + 校验
 {
@@ -127,17 +141,21 @@ const ctx = { commands: { updateCaptions: (p: Partial<CaptionsData>) => { lastPa
   const slots = execLayoutPolicy({ mode: 'manual-slots', slots: [{ id: 'top', anchor: 'top-center' }] }, cap({}), ctx);
   assert.equal(slots.ok, true);
   const noSlots = execLayoutPolicy({ mode: 'manual-slots' }, cap({}), ctx);
-  assert.ok(noSlots.error);
+  readable(noSlots.error, /manual-slots needs a list of slots.*\{"update":\{"sourceId":"…","slotId":"top"\}\}/);
+  readable(execLayoutPolicy({ mode: 'manual-slots', slots: [{ id: 'top' }] }, cap({}), ctx).error, /invalid slot: \{"id":"top"\}/);
+  readable(execLayoutPolicy({}, cap({}), ctx).error, /layout_policy needs one of/);
   const badMode = execLayoutPolicy({ mode: 'diagonal' }, cap({}), ctx);
   assert.ok(badMode.error);
   lastPatch = null;
   const per = execLayoutPolicy({ perSource: { s2: { maxLines: 2 } } }, cap({}), ctx);
   assert.equal(per.ok, true);
   assert.deepEqual(lastPatch!.perSource, { s2: { maxLines: 2 } });
+  readable(per.note, /perSource\.maxLines is approximate/);
   lastPatch = null;
   const clear = execLayoutPolicy({ layoutPolicy: null }, cap({}), ctx);
   assert.equal(clear.ok, true);
   assert.equal(lastPatch!.layoutPolicy, null);
+  readable(clear.note, /default auto-stack/);
 }
 // source_update:visible/anchor/style(sizePx→fontSize 比例)/variant 校验
 {
@@ -152,8 +170,22 @@ const ctx = { commands: { updateCaptions: (p: Partial<CaptionsData>) => { lastPa
   assert.ok(Math.abs((es[1].style!.fontSize ?? 0) - 54 / 1080) < 1e-9, 'sizePx → fontSize 比例(canvasHeight)');
   assert.equal(es[1].style!.color, '#fff');
   assert.equal(es[0].visible, false);
-  const noVar = execSourceUpdate({ updates: [{ sourceId: 's1', languageCode: 'en' }] }, cap({}), ctx, S);
-  assert.ok(noVar.error, '无翻译变体时 variant 切换要报错(先 translation_ensure)');
+  const update = (fields: Record<string, unknown>, over: Partial<CaptionsData> = {}) =>
+    execSourceUpdate({ updates: [{ sourceId: 's1', ...fields }] }, cap(over), ctx, S);
+  readable(update({ languageCode: 'en' }).error, /item a has no "en" translation variant; run manage_transcript translation_ensure first/);
+  readable(update({ variantKind: 'summary' }).error, /variantKind "summary" is not supported/);
+  readable(update({ variantKind: 'translation' }).error, /needs the target language/);
+  readable(update({ anchor: 'nowhere' }).error, /invalid anchor "nowhere"/);
+  readable(update({}, { sourceEntries: [] }).error, /no caption source yet/);
+  readable(update({ style: { bogus: 1 } }).notes, /style fields ignored: bogus/);
+  const example = String(execSourceUpdate({}, cap({}), ctx, S).error);
+  readable(example, /\{"updates":\[\{"itemId":"…"/);
+  assert.doesNotMatch(example, /"index"/);
+  readable(example, /To set slotId, label or variant, select by sourceId/);
+  const pinned = execSourceUpdate({ update: { sourceId: 's1', slotId: 'top' } }, cap({}), ctx, S);
+  assert.equal(pinned.ok, true, 'the advised call pins the lane');
+  assert.equal(lastPatch!.sourceEntries![0].slotId, 'top');
+  assert.ok(execSourceUpdate({ update: { itemId: 'a', slotId: 'top' } }, cap({}), ctx, S).error, 'slotId wins over itemId as selector');
 }
 
 console.log('captions-lanes.check: ok (引擎 6 组语义 / 提升 / 选择器 / 三 action 写入+校验)');
