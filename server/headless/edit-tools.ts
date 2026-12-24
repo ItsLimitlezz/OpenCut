@@ -1,15 +1,21 @@
 // The editor tools a remote client may run. Each one only changes the draft document:
 // nothing here may read files, reach the network or start long-running work.
+import type { AgentContext } from '../../src/agent/context.ts';
+import { validateAgentToolInvocation } from '../../src/agent/execution-policy.ts';
 import type { AgentToolSchema } from '../../src/agent/tool-schema.ts';
 import { editCaptions } from '../../src/agent/tools/captions-actions.ts';
 import { execLibraryTool } from '../../src/agent/tools/library-tools.ts';
 import { CAPTION_STYLES } from '../../src/captions/styles.ts';
+import { captionLines, isTranslationStale } from '../../src/captions/translate.ts';
 import { makeDraft } from '../../src/editor/store.ts';
-import type { ProjectDoc } from '../../src/editor/types.ts';
+import { captionsOnTrack, defaultTrackId, resolveTrackId, type ProjectDoc, type TimelineState } from '../../src/editor/types.ts';
 import { ExternalEditorCallError } from '../external-agent/broker.ts';
 import { executeOfflineTool } from '../external-agent/offline-executor.ts';
 import { validateOfflineInvocation } from '../external-agent/offline-runtime-support.ts';
 import { offlineExternalToolSchemas } from '../external-agent/offline-tools.ts';
+import { attachTranscripts, TRANSCRIBE_TRACK } from './attach-transcript.ts';
+import { findCaptionPreset } from './caption-presets.ts';
+import { CLEAN_SCRIPT, cleanScript } from './clean-script.ts';
 import { ApiError, type JsonObject } from './contract.ts';
 import { effectSettingsProblem } from './effect-settings.ts';
 import type { EditStep } from './transaction.ts';
@@ -26,6 +32,8 @@ export const EDIT_TOOLS = [
   'edit_track',
   'manage_timelines',
   'set_aspect_ratio',
+  'transcribe_track',
+  'clean_script',
   'apply_script',
   'edit_captions',
   'manage_effects',
@@ -74,12 +82,21 @@ export const EDIT_STEPS: JsonObject = {
   },
 };
 
-/** Actions of allowed tools that use browser storage, a language model or video processing. */
-const REFUSED_ACTIONS: Record<string, readonly string[]> = {
-  manage_effects: ['isolate_person'],
-  edit_captions: [
-    'bilingual', 'preset_apply', 'preset_delete', 'preset_list', 'preset_rename', 'preset_save',
-  ],
+/**
+ * Tools that work differently here than in the editor, where they start speech recognition or
+ * leave videos uncut. Their errors are for the caller.
+ */
+const OWN_TOOLS: Record<string, { readonly schema: AgentToolSchema; readonly run: (args: JsonObject, context: AgentContext) => JsonObject }> = {
+  transcribe_track: { schema: TRANSCRIBE_TRACK, run: attachTranscripts },
+  clean_script: { schema: CLEAN_SCRIPT, run: cleanScript },
+};
+
+/** Actions of allowed tools that do not work here, and what does. */
+const REFUSED_ACTIONS: Record<string, Readonly<Record<string, string>>> = {
+  manage_effects: { isolate_person: 'It needs the project open in the editor.' },
+  edit_captions: Object.fromEntries(['list', 'save', 'rename', 'delete'].map((action) => (
+    [`preset_${action}`, `Use the operation ${action}_caption_preset${action === 'list' ? 's' : ''}.`]
+  ))),
 };
 
 /** The part of the library that needs video processing too. */
@@ -94,11 +111,12 @@ function parseJson(text: unknown): unknown {
   }
 }
 
-/** The caption tool reads this mode from its JSON text, where the shared policy does not look. */
-function translatesCaptions({ tool, args }: EditStep): boolean {
-  if (tool !== 'edit_captions' || args.action !== 'language_mode') return false;
-  const { mode } = (parseJson(args.json) ?? {}) as { mode?: unknown };
-  return typeof mode === 'string' && mode.trim() === 'bilingual';
+/** A second language without its lines. The editor would ask a language model for them. */
+function lacksLines({ tool, args }: EditStep): boolean {
+  if (tool !== 'edit_captions') return false;
+  const { mode, lines } = ((typeof args.json === 'string' ? parseJson(args.json) : args.json) ?? {}) as { mode?: unknown; lines?: unknown };
+  return lines === undefined && (args.action === 'bilingual'
+    || (args.action === 'language_mode' && typeof mode === 'string' && mode.trim() === 'bilingual'));
 }
 
 /** Everything in the arguments of a tool. Not recursive: they may be nested very deeply. */
@@ -119,6 +137,11 @@ function countListEntries(steps: readonly EditStep[]): number {
 
 /** What is wrong with the arguments of a tool, if anything. */
 export function argumentProblem(tool: string, args: JsonObject): string | null {
+  const own = OWN_TOOLS[tool];
+  if (own) {
+    const checked = validateAgentToolInvocation(own.schema, args, [own.schema]);
+    return checked.ok ? null : checked.error;
+  }
   try {
     validateOfflineInvocation(tool, args);
     return null;
@@ -136,12 +159,12 @@ export function assertAllowedSteps(steps: readonly EditStep[]): void {
   for (const [step, edit] of steps.entries()) {
     const { tool, args } = edit;
     const action = String(args.action);
-    const refused = REFUSED_ACTIONS[tool]?.includes(action)
-      ? `action "${action}"`
-      : translatesCaptions(edit) ? 'bilingual captions' : null;
-    const problem = refused
-      ? `${tool} cannot do ${refused} here. It needs the project open in the editor.`
-      : argumentProblem(tool, args);
+    const instead = REFUSED_ACTIONS[tool]?.[action];
+    const problem = instead
+      ? `${tool} cannot do action "${action}" here. ${instead}`
+      : lacksLines(edit)
+        ? 'This API does not translate. Send the second language yourself: action=bilingual with json {"languageCode","lines":[…]}, one text for each entry of secondLanguage.lines in read_captions.'
+        : argumentProblem(tool, args);
     if (problem) throw new ApiError('invalid_request', `edits[${step}]: ${problem}`, { step, tool });
   }
 }
@@ -158,10 +181,11 @@ function withClipDefaults(args: JsonObject): JsonObject {
   return { ...args, adds };
 }
 
-/** Advice for the editor that this API has no tool for, and what to say instead. */
+/** Advice of the editor's tools that is different here. */
 const EDITOR_ADVICE: ReadonlyArray<readonly [RegExp, string]> = [
-  [/; (?:run|call) transcribe_track (?:first|again)|; transcribe it again|\. Transcribe it again before you apply script edits/g, '. This API cannot transcribe.'],
+  [/; (?:run|call) transcribe_track (?:first|again)|; transcribe it again|\. Transcribe it again before you apply script edits/g, '. Recognize its speech with start_transcription and then use transcribe_track.'],
   [/; run manage_transcript translation_ensure first/g, '. This API cannot translate.'],
+  [/see preset_list/g, 'see list_caption_presets'],
   [/see manage_media_pool action=list/g, 'see list_media'],
 ];
 
@@ -193,8 +217,17 @@ async function videoWordsProblem(args: JsonObject, context: Parameters<RunTool>[
       || Object.entries(gapCapsMs).some(([index, ms]) => ms < (before.get(id)?.gapCapsMs?.[index] ?? Infinity)))
   ));
   return cut
-    ? `"${cut.name}" is a ${cut.kind} clip and plays on through struck words and shortened pauses. Cut it with split_item and remove_item at the frames that find_transcript gives.`
+    ? `"${cut.name}" is a ${cut.kind} clip and plays on through struck words and shortened pauses. Cut it with clean_script, which takes words in removeWords.`
     : null;
+}
+
+function runOwnTool(name: string, args: JsonObject, context: AgentContext): JsonObject {
+  try {
+    return OWN_TOOLS[name]!.run(args, context);
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    return { error: error.message.slice(0, 1000) + otherTimelineHint(args, context.getDoc()) };
+  }
 }
 
 /**
@@ -202,13 +235,14 @@ async function videoWordsProblem(args: JsonObject, context: Parameters<RunTool>[
  * `ok: false`, after changing part of what was asked; that has to discard the edit too.
  */
 export const executeEditTool: RunTool = async (name, args, context) => {
+  if (OWN_TOOLS[name]) return runOwnTool(name, args, context);
   const problem = name === 'apply_script'
     ? await videoWordsProblem(args, context)
     : await effectSettingsProblem(name, args, context.getState().items);
   if (problem) return { error: problem };
   // Not through the executor: it would go on to look for faces in every video under the captions.
   const result = name === 'edit_captions'
-    ? await editCaptions(args, context)
+    ? await editCaptions(args, context, (preset) => findCaptionPreset(context.getProjectId!(), preset))
     : await executeOfflineTool(name, name === 'edit_item' ? withClipDefaults(args) : args, context);
   if (result === null || typeof result !== 'object') return result;
   const { ok, error } = result as { ok?: unknown; error?: unknown };
@@ -226,12 +260,31 @@ function withoutEditorAdvice(result: object): object {
 
 /** Runs a tool that only reads. */
 export const executeInspectTool: RunTool = async (name, args, context) => {
+  if (OWN_TOOLS[name]) return runOwnTool(name, args, context);
   const result = name === 'browse_library'
     ? await execLibraryTool(name, args, context, undefined, [REFUSED_CATEGORY])
     : await executeOfflineTool(name, args, context);
   if (result === null || typeof result !== 'object') return result;
-  return 'error' in result ? { error: toolError(result.error) } : withoutEditorAdvice(result);
+  if ('error' in result) return { error: toolError(result.error) };
+  return { ...withoutEditorAdvice(result), ...(name === 'read_captions' ? secondLanguage(args, context.getState()) : {}) };
 };
+
+/** What the lines of a second language have to translate, and whether those there are still fit. */
+function secondLanguage(args: JsonObject, state: TimelineState): JsonObject {
+  const requested = String(args.captionTrackId ?? args.captionsItemId ?? '').trim();
+  const track = requested ? resolveTrackId(state, requested, 'caption') : defaultTrackId(state, 'caption');
+  const captions = track ? captionsOnTrack(state, track) : state.captions;
+  if (args.list === true || !captions?.enabled || captions.sourceEntries?.length) return {};
+  const { bilingual, translation, translationLang } = captions;
+  return {
+    secondLanguage: {
+      languageCode: bilingual && translation ? translationLang ?? null : null,
+      stale: isTranslationStale(captions, state.items, state.fps),
+      lines: captionLines(captions, state.items, state.fps),
+      ...(bilingual && translation ? { translated: translation.map(({ text }) => text) } : {}),
+    },
+  };
+}
 
 /** What to say instead where the editor's own text describes things this API does not do. */
 const TOOL_TEXT: Record<string, { readonly description: string; readonly omit?: readonly string[] }> = {
@@ -257,7 +310,7 @@ const TOOL_TEXT: Record<string, { readonly description: string; readonly omit?: 
   apply_script: {
     description: 'Commit an edited timeline.md from read_script back to the timeline. Any invalid row rejects the whole script. '
       + 'In an audio clip, strike words inside a [sN] row with ~~word~~ to cut them, and write deleted words back to restore them. '
-      + 'A video clip plays on through its words and pauses: cut it with split_item and remove_item at the frames that find_transcript gives. '
+      + 'A video clip plays on through its words and pauses: cut it with clean_script, which takes words in removeWords. '
       + 'Do not change spoken words. Strike or delete all rows of a clip to remove it, and reorder rows to reorder clips. '
       + 'Never write frame numbers: they follow from the order of the rows. Deleting a [gap Nf] row closes the gap. '
       + 'preview=true checks and reports without changing anything.',
@@ -273,6 +326,9 @@ const TOOL_TEXT: Record<string, { readonly description: string; readonly omit?: 
       + 'source_update {"updates":[{"itemId","visible","anchor","style","trackOrder"}]} and positions {"positions":[{"itemId","anchor","offsetYRatio"}]} place and style one source; source_list shows them. '
       + 'layout_policy {"mode":"auto-stack"|"single-lane"} stacks the sources or shows one at a time. '
       + 'language_mode takes {"mode":"original"} or {"mode":"translation","languageCode"} for a translation the clip already has. '
+      + 'bilingual {"languageCode","lines":[…]} shows a second language that you wrote, one text for each entry of secondLanguage.lines in read_captions. '
+      + 'Its lines keep their times, so edit the clips first. '
+      + 'preset_apply takes presetId or presetName of a look from list_caption_presets, in full. '
       + 'Captions are not moved away from faces here. '
       + `Templates: ${CAPTION_STYLES.map(({ id }) => id).join(', ')}.`,
   },
@@ -308,7 +364,7 @@ function describe({ name, description = '', input_schema: schema }: AgentToolSch
   );
   const refused = REFUSED_ACTIONS[name];
   if (refused) {
-    const actions = (properties.action!.enum as string[]).filter((action) => !refused.includes(action));
+    const actions = (properties.action!.enum as string[]).filter((action) => !(action in refused));
     properties.action = { ...properties.action, enum: actions };
   }
   if (name === 'browse_library') {
@@ -329,6 +385,7 @@ function describe({ name, description = '', input_schema: schema }: AgentToolSch
 
 /** Every tool a client may name, edit tools first, as this API accepts it. */
 export function toolDescriptions(): ToolDescription[] {
-  const schemas = new Map(offlineExternalToolSchemas().map((schema) => [schema.name, schema]));
+  const own = Object.values(OWN_TOOLS).map(({ schema }) => schema);
+  const schemas = new Map([...offlineExternalToolSchemas(), ...own].map((schema) => [schema.name, schema]));
   return [...EDIT_TOOLS, ...INSPECT_TOOLS].map((name) => describe(schemas.get(name)!));
 }

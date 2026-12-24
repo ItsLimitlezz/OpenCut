@@ -44,6 +44,8 @@ export interface EditInput {
   /** Replaces the tool executor, for imports that need their own path rules. An
    *  ApiError it throws reaches the client unchanged. */
   readonly executeTool?: typeof executeOfflineTool;
+  /** True once assertAllowedSteps has passed: some of its tools exist only in this service. */
+  readonly toolsChecked?: boolean;
   /** True for imports only: their new media comes from a file that was already approved. */
   readonly importsMedia?: boolean;
 }
@@ -217,6 +219,7 @@ async function runEdit(input: EditInput, commit: boolean): Promise<DraftResult> 
   const catalogs = await offlineEditorCatalogs();
   const runtime = await OfflineExternalEditRuntime.create(projectId, 'the editor', {
     persistence,
+    toolsChecked: input.toolsChecked,
     executeTool: (...call) => runTool(...call).catch((error: unknown) => {
       if (error instanceof ApiError) keep(error);
       throw error;

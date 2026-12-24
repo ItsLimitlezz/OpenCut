@@ -133,7 +133,17 @@ occ remote read_timeline --project "$project"
 
 The steps change the active timeline, and the answer names it for each of them. To edit another timeline, make `manage_timelines` with `"action": "switch"` the first step.
 
-The API does not transcribe or translate speech, isolate people or voices, or generate media. If a clip already has a transcript, `inspect` with the tool `read_script` returns its words, and the step `apply_script` cuts them. That works for audio clips. A video plays on through deleted words, so cut it with `split_item` and `remove_item`.
+Clips can be cut by their words once the words are there; `inspect` with the tool `read_transcript` returns them with their numbers. The step `transcribe_track` gives a clip the transcript that is stored with its media. `clean_script` then removes filler words, long pauses and the words you name in `removeWords`. It really cuts videos, moves later clips on the track up, and lists every word and pause it changed. Look before you cut, which also works with a key that can only read or propose:
+
+```sh
+occ remote inspect --project "$project" --args '{"tool":"clean_script","args":{"track":"V1","only":"fillers,silence","silence":"compress:400","dryRun":true}}'
+```
+
+`retakes` in the answer lists sentences that are started again. They stay until you pass their `removeWords` on. A video that plays beside its own separate sound is refused, because cutting one alone would put them out of step.
+
+Clean first and then do the captions: `edit_captions` with `"action": "bilingual"` shows a second language, one line that you wrote for each entry of `secondLanguage.lines` in `read_captions`, and those lines keep their times. `save_caption_preset` keeps the look of the captions for later use in the same project, and `"action": "preset_apply"` brings it back.
+
+The API does not translate, isolate people or voices, or generate media.
 
 ## 5. When the project has changed
 
@@ -288,7 +298,7 @@ With `--json`, errors are JSON too, one object per line on stderr, with the erro
 | `create` | Create projects |
 | `import` | List the approved media roots and import files from them |
 | `upload` | Upload files and import them |
-| `edit` | Change projects, cancel jobs that change them, save and restore versions, delete the versions that this key saved |
+| `edit` | Change projects, cancel jobs that change them, save, rename and delete caption looks, save and restore versions, delete the versions that this key saved |
 | `propose` | Propose edits |
 | `review` | Approve and reject proposals |
 | `export` | Start and cancel exports, delete exported files |

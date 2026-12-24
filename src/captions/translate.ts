@@ -1,6 +1,7 @@
 import type { TimelineItem } from '../editor/types';
 import type { CaptionsData, TranslatedCue } from './types';
-import { CAPTION_MAX_CHARS_PER_LINE, CAPTION_MAX_VISUAL_LINES, paginate } from './types';
+import { CAPTION_MAX_CHARS_PER_LINE, CAPTION_MAX_VISUAL_LINES, joinCaptionWords, paginate } from './types';
+import { buildCaptionPages } from './captionPages';
 import { resolveCaptionWords } from './resolve';
 import { captionStyleFor } from './styles';
 
@@ -72,6 +73,24 @@ export async function buildTranslation(
     sources: phrases,
     cues: paired.map(({ page: p }, i) => ({ start: p.start, end: p.end, text: translated[i] ?? '' })),
     fingerprint,
+  };
+}
+
+/** What the captions show at a time: the lines that translationFromLines wants a translation of. */
+export function captionLines(captions: CaptionsData, items: TimelineItem[], fps: number): string[] {
+  return buildCaptionPages(captions, items, fps).map(({ page }) => joinCaptionWords(page.words));
+}
+
+/** A translation somebody else made, one line for each of captionLines. */
+export function translationFromLines(
+  captions: CaptionsData,
+  items: TimelineItem[],
+  fps: number,
+  lines: readonly string[],
+): BuiltTranslation {
+  return {
+    cues: buildCaptionPages(captions, items, fps).map(({ page }, i) => ({ start: page.start, end: page.end, text: lines[i]!.trim() })),
+    fingerprint: captionTimingFingerprint(captions, items, fps),
   };
 }
 

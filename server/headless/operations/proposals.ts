@@ -184,7 +184,7 @@ export const proposalOperations: readonly Operation[] = [
     async run({ projectId, expectedRevision, edits, summary }, { principal }) {
       assertAllowedSteps(edits);
       const draft = await draftEdit({
-        projectId, expectedRevision, steps: edits, principal, executeTool: executeEditTool,
+        projectId, expectedRevision, steps: edits, principal, toolsChecked: true, executeTool: executeEditTool,
       });
       if (!draft.changed) throw new ApiError('invalid_request', 'These edits change nothing, so there is nothing to review.');
       const record: StoredRecord = { id: randomUUID(), projectId, createdAt: Date.now() };

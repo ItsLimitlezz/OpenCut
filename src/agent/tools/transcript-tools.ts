@@ -7,8 +7,7 @@ import { fillerIndices } from '../../transcript/edit';
 import { reviewVariant } from '../../decision/editor';
 import { translateLines } from '../../captions/translate';
 import { createVariant, findVariantByLang, upsertVariant } from '../../transcript/variants';
-import { buildSilenceGapCaps, parseCleanOnly, parseSilenceRule, type SilenceRule } from '../../transcript/clean';
-import type { Action } from '../../editor/reduce';
+import { cleanActions, cleanSettings, type CleanSettings } from './clean-script';
 import { execFindTranscript, findPhrase, normalize } from './transcript-find';
 import { execReadTranscript } from './transcript-read';
 import type { HarnessToolExecutionContext } from '../harness-context';
@@ -332,63 +331,24 @@ export async function execTranscriptTool(name: string, args: Args, ctx: AgentCon
         ? state.items.filter((x) => (x.id === targetId || x.id.startsWith(targetId)) && hasOperationalTranscript(x))
         : state.items.filter((x) => x.track === track && hasOperationalTranscript(x));
       if (!clips.length) return { error: targetId ? `no transcribed item ${targetId}` : `no transcript on ${alias}; call transcribe_track first` };
-      const fps = state.fps;
-      const usesTypedArgs = args.only != null || args.silence != null || args.longSilence != null;
-      let selection: { fillers: boolean; silence: boolean };
-      let silenceRule: SilenceRule | undefined;
+      let settings: CleanSettings;
       try {
-        selection = usesTypedArgs ? parseCleanOnly(args.only) : { fillers: args.removeFillers !== false, silence: typeof args.maxPauseSeconds === 'number' };
-        silenceRule = parseSilenceRule(args.silence);
-        if (selection.silence && !silenceRule && usesTypedArgs) {
-          const thresholdMs = typeof args.longSilence === 'number' && Number.isFinite(args.longSilence)
-            ? Math.max(0, Math.round(args.longSilence))
-            : 3000;
-          silenceRule = { mode: 'long', thresholdMs, targetMs: 200 };
-        }
+        settings = cleanSettings(args, state.fps);
       } catch (error) {
         return { error: error instanceof Error ? error.message : String(error) };
       }
-      const silenceFrames = typeof args.maxPauseSeconds === 'number'
-        ? Math.max(1, Math.round(args.maxPauseSeconds * fps))
-        : undefined;
-      const cutPadFrames = typeof args.cutPadMs === 'number'
-        ? Math.max(0, Math.round((Math.min(500, Math.max(0, args.cutPadMs)) / 1000) * fps))
-        : undefined;
-      const removeFillers = selection.fillers;
-      let fillersRemoved = 0;
-      const actions: Action[] = [];
-      for (const it of clips) {
-        const fillers = removeFillers ? fillerIndices(it.transcript!) : [];
-        fillersRemoved += fillers.filter((index) => !(it.deletedWordIdx ?? []).includes(index)).length;
-        if (selection.silence && silenceRule) {
-          actions.push({
-            type: 'cleanScript',
-            id: it.id,
-            removeFillers,
-            gapCapsMs: buildSilenceGapCaps(it.transcript!, silenceRule, {
-              silenceFrames: it.silenceFrames,
-              gapCapsMs: it.gapCapsMs,
-              fps,
-            }),
-            replaceGapCaps: true,
-            cutPadFrames,
-          });
-        } else if (!usesTypedArgs) {
-          actions.push({ type: 'cleanScript', id: it.id, silenceFrames, removeFillers, cutPadFrames });
-        } else if (cutPadFrames !== undefined) {
-          // When only changing the breathing port, keep the existing compression settings of the clip as they are, so they won't be cleared by cleanScript.
-          actions.push({ type: 'cleanScript', id: it.id, removeFillers, cutPadFrames, silenceFrames: it.silenceFrames });
-        } else if (fillers.length) {
-          actions.push({ type: 'deleteWords', id: it.id, idxs: fillers });
-        }
-      }
+      const { typed, selection, silenceRule } = settings;
+      const actions = clips.flatMap((it) => cleanActions(it, settings, state.fps));
+      const fillersRemoved = clips.reduce((count, it) => count + (selection.fillers
+        ? fillerIndices(it.transcript!).filter((index) => !(it.deletedWordIdx ?? []).includes(index)).length
+        : 0), 0);
       ctx.commands.batch(actions, 'Clean script');
       return {
         ok: true,
         track: alias,
         clips: clips.length,
         itemIds: clips.map((clip) => clip.id),
-        only: usesTypedArgs ? Object.entries(selection).filter(([, enabled]) => enabled).map(([key]) => key).join(',') : null,
+        only: typed ? Object.entries(selection).filter(([, enabled]) => enabled).map(([key]) => key).join(',') : null,
         silenceRule: silenceRule ?? null,
         maxPauseSeconds: (args.maxPauseSeconds as number) ?? null,
         fillersRemoved,

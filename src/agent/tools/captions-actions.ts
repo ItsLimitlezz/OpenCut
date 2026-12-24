@@ -88,12 +88,13 @@ function displayText(json: Record<string, unknown>, c: CaptionsData, ctx: AgentC
 }
 
 /** preset_apply/rename/delete resolve a saved preset by presetId (or presetName). */
-async function findPreset(args: Args, json: Record<string, unknown>): Promise<CaptionPreset | undefined> {
+async function findPreset(args: Args, json: Record<string, unknown>, resolve = resolveCaptionPreset): Promise<CaptionPreset | undefined> {
   const q = str(args.presetId) || str(json.presetId) || str(json.id) || str(args.presetName) || str(json.presetName) || str(json.name);
-  return q ? resolveCaptionPreset(q) : undefined;
+  return q ? resolve(q) : undefined;
 }
 
-export async function editCaptions(args: Args, ctx: AgentContext): Promise<Result> {
+/** `resolvePreset` finds the preset of preset_apply where presets are not kept in the browser. */
+export async function editCaptions(args: Args, ctx: AgentContext, resolvePreset?: typeof resolveCaptionPreset): Promise<Result> {
   const action = str(args.action);
   if (!action) return { error: 'edit_captions needs an action' };
   const s = ctx.getState();
@@ -252,7 +253,7 @@ export async function editCaptions(args: Args, ctx: AgentContext): Promise<Resul
     return { ok: true, presets: presets.map((p) => ({ id: p.id, name: p.name, template: p.template })) };
   }
   if (action === 'preset_apply') {
-    const preset = await findPreset(args, json);
+    const preset = await findPreset(args, json, resolvePreset);
     if (!preset) return { error: 'preset_apply needs presetId or presetName of a saved preset (see preset_list)' };
     ctx.commands.updateCaptions({
       template: preset.template ?? c.template,

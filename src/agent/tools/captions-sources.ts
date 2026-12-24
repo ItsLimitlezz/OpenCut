@@ -3,7 +3,7 @@ import type { CaptionsData, CaptionSourceEntry } from '../../captions/types';
 import { resolveCaptionWords } from '../../captions/resolve';
 import { ensureEntries, matchEntries } from './captions-lanes';
 import { reviewTranslations } from '../../decision/editor';
-import { buildTranslation } from '../../captions/translate';
+import { buildTranslation, captionLines, translationFromLines } from '../../captions/translate';
 import { findVariantByLang } from '../../transcript/variants';
 import { resolveTrackId, trackAlias, type TimelineItem, type TimelineState } from '../../editor/types';
 import { moveCaptionSourceEntry, normalizeCaptionSourceEntries, orderedCaptionSourceEntries } from '../../captions/sourceOrder';
@@ -234,6 +234,7 @@ export async function languageMode(json: Record<string, unknown>, c: CaptionsDat
 export async function bilingual(json: Record<string, unknown>, c: CaptionsData, ctx: AgentContext, s: TimelineState, langArg?: string): Promise<Result> {
   const lang = langArg ?? (str(json.languageCode) || str(json.lang));
   if (!lang) return { error: 'bilingual needs languageCode (the language to translate INTO)' };
+  if (json.lines !== undefined) return bilingualFromLines(json.lines, lang, c, ctx, s);
   try {
     const { cues, fingerprint, sources } = await buildTranslation(c, s.items, s.fps, lang);
     ctx.commands.updateCaptions({
@@ -250,4 +251,18 @@ export async function bilingual(json: Record<string, unknown>, c: CaptionsData, 
   } catch (e) {
     return { error: `translation failed: ${e instanceof Error ? e.message : String(e)}` };
   }
+}
+
+/** bilingual with lines the caller translated: no model runs, and they must match what is shown. */
+function bilingualFromLines(lines: unknown, lang: string, c: CaptionsData, ctx: AgentContext, s: TimelineState): Result {
+  if (!Array.isArray(lines) || lines.some((line) => typeof line !== 'string')) return { error: 'lines must be a list of texts' };
+  if (c.sourceEntries?.length) return { error: 'captions with a lane for each source show no second language; choose their source with action=source_set json={"mode":"timeline"} first' };
+  const shown = captionLines(c, s.items, s.fps);
+  if (!shown.length) return { error: 'there are no captions to translate' };
+  if (shown.length !== lines.length) {
+    return { error: `lines has ${lines.length} entries, but the captions show ${shown.length} lines, one at a time: ${JSON.stringify(shown)}` };
+  }
+  const { cues, fingerprint } = translationFromLines(c, s.items, s.fps, lines as string[]);
+  ctx.commands.updateCaptions({ translation: cues, translationLang: lang, bilingual: true, translationFingerprint: fingerprint });
+  return { ok: true, mode: 'bilingual', languageCode: lang, lines: cues.length };
 }

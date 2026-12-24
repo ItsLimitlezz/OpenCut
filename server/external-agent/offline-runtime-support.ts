@@ -46,6 +46,8 @@ export interface OfflineRuntimeDependencies {
   persistence?: OfflineEditPersistence;
   isBrowserConnected?: (projectId: string) => boolean;
   executeTool?: typeof executeOfflineTool;
+  /** The host has its own list of tools and has checked every call against it. */
+  toolsChecked?: boolean;
 }
 
 export interface VersionedOfflineSession {
