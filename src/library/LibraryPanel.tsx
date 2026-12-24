@@ -33,6 +33,7 @@ import { customTransitionUniforms, getCustomTransition } from '../gl/customTrans
 import type { ZoomEffect } from '../editor/types';
 import { Icon } from '../components/icons';
 import { parseSrt } from '../captions/srt';
+import { mayUseProviders } from '../hosted/availability';
 
 // Two built-in LUTs implemented with published camera-log transfer functions.
 // They apply through the same pipeline as other effects.
@@ -193,7 +194,7 @@ export function LibraryPanel({ reviewProject, semanticScopeId, templates, onAddT
   return (
     <section className="cc-library-panel">
       <div className="cc-main-tabs">
-        {MAIN_TABS.map((tab) => (
+        {MAIN_TABS.filter((tab) => tab !== '技能' || mayUseProviders()).map((tab) => (
           <button key={tab} onClick={() => { setExtensionOpen(false); setMainTab(tab); }}
             className={`cc-main-tab${mainTab === tab ? ' selected' : ''}`}>{t(tab)}</button>
         ))}
@@ -250,7 +251,7 @@ export function LibraryPanel({ reviewProject, semanticScopeId, templates, onAddT
               style={{ background: 'none', border: 'none', cursor: 'pointer', color: subTab === tab ? theme.text : theme.textDim, borderBottom: `2px solid ${subTab === tab ? theme.accent : 'transparent'}`, padding: '0 0 4px' }}>{t(tab)}</button>
           ))}
         </div>
-        <button
+        {mayUseProviders() && <button
           type="button"
           onClick={() => setExtensionOpen(true)}
           style={{
@@ -269,12 +270,12 @@ export function LibraryPanel({ reviewProject, semanticScopeId, templates, onAddT
         >
           <Icon name="grid" size={12} />
           {t('扩展中心')}
-        </button>
+        </button>}
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '10px 10px 14px', minHeight: 0 }}>
         {mainTab === '资源库' && subTab === 'MG 动画' ? (
-          <TemplateBrowser templates={templates} onAdd={onAddTemplate} onUseAI={onUseTemplateAI} />
+          <TemplateBrowser templates={templates} onAdd={onAddTemplate} onUseAI={mayUseProviders() ? onUseTemplateAI : undefined} />
         ) : showSfx ? (
           <SoundBrowser fps={fps} onAdd={onAddAudio} />
         ) : subTab === '转场' ? (

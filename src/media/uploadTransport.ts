@@ -1,3 +1,5 @@
+import { onOwnMachine } from '../hosted/availability';
+import { uploadHostedFile } from '../hosted/hostedUpload';
 import { t } from '../i18n/locale';
 import {
   uploadedMediaLocation,
@@ -300,6 +302,7 @@ export async function uploadFile(
   file: File,
   onProgress?: UploadProgress,
 ): Promise<UploadedMediaLocation> {
+  if (!onOwnMachine()) return uploadHostedFile(file, onProgress);
   if (file.size < MULTIPART_THRESHOLD) return uploadFileSimple(file, onProgress);
   try {
     return await retryExpiredMultipartSession(

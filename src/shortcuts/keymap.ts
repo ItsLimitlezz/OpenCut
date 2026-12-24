@@ -3,6 +3,7 @@
 // against effectiveCatalog(); the settings dialog rebinds via setBinding/resetBinding. Kept
 // pure of React so both can share it (a tiny listener store drives re-renders).
 import { SHORTCUT_CATALOG, type ShortcutAction } from './catalog';
+import { mayUseProviders } from '../hosted/availability';
 import { parseBindingAlts, normalizeKey, type ParsedChord } from './match';
 
 const LS_KEY = 'cc.keymap.v1';
@@ -48,7 +49,8 @@ export function subscribeKeymap(fn: () => void): () => void {
 /** The catalog with user overrides applied (memoized until a binding changes). */
 export function effectiveCatalog(): ShortcutAction[] {
   if (!cache) {
-    cache = SHORTCUT_CATALOG.map((a) => (a.id in userKeymap ? { ...a, keys: userKeymap[a.id]! } : a));
+    const available = mayUseProviders() ? SHORTCUT_CATALOG : SHORTCUT_CATALOG.filter(({ id }) => id !== 'ask-ai');
+    cache = available.map((a) => (a.id in userKeymap ? { ...a, keys: userKeymap[a.id]! } : a));
   }
   return cache;
 }

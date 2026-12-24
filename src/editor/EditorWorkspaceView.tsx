@@ -9,6 +9,7 @@ import { Timeline } from '../components/timeline/Timeline';
 import { TimelineTabs } from '../components/timeline/TimelineTabs';
 import { Divider } from '../components/Divider';
 import { AppToastHost } from '../ui/AppToastHost';
+import { mayUseProviders } from '../hosted/availability';
 // Opened on demand, so they load on demand — see workspaceDialogs.tsx.
 import {
   DesignStylePanel, ExportDialog, SettingsDialog, ShortcutsDialog, VersionHistory,
@@ -89,7 +90,7 @@ export function EditorWorkspaceView(props: EditorWorkspaceViewProps) {
         {props.versionHistory && <VersionHistory {...props.versionHistory} />}
         {props.shortcutsDialog && <ShortcutsDialog {...props.shortcutsDialog} />}
       </Suspense>
-      <ChatPanel {...props.chatPanel} />
+      {mayUseProviders() && <ChatPanel {...props.chatPanel} />}
       <div style={{ gridColumn: 2, gridRow: '2 / 5' }}>
         {!props.chatCollapsed && <Divider onResize={props.onResizeChat} />}
       </div>

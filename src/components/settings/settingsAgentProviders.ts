@@ -3,6 +3,7 @@ import {
   isLocalLlmProvider,
   llmProviderConfigNames,
 } from '../../../shared/llm-providers';
+import { onOwnMachine } from '../../hosted/availability';
 import type { VendorId } from './vendorIcons';
 import { secret, text, type SettingsVendorPage } from './settingsFields';
 
@@ -16,7 +17,7 @@ const llmPage = (preset: (typeof LLM_PROVIDER_PRESETS)[number]): SettingsVendorP
       ? '内置 Agent 可使用 Anthropic API Key，也可以在下方「Anthropic · Claude Code」页用 Claude 订阅登录（无需 API Key）。'
         + '独立运行的 Claude Code 会话也可以通过「外部 Agent 接入 (MCP)」驱动 OpenChatCut。'
       : '每个厂商独立保存地址、密钥与模型。保存后自动更新模型目录。',
-    ...(preset.id === 'anthropic'
+    ...(preset.id === 'anthropic' && onOwnMachine()
       ? { noteAction: { label: '外部 Agent 接入 (MCP)', action: 'open-mcp-guide' } }
       : {}),
     fields: [

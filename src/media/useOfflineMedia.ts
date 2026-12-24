@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectDoc } from '../editor/types';
+import { onOwnMachine } from '../hosted/availability';
 import { ensureMediaSrcs, isMediaSrcReachable } from '../persist/mediaBlobStore';
 
 export function useOfflineMedia(doc: Pick<ProjectDoc, 'assets' | 'timelines'>) {
@@ -17,7 +18,8 @@ export function useOfflineMedia(doc: Pick<ProjectDoc, 'assets' | 'timelines'>) {
     let alive = true;
     const sources = JSON.parse(sourcesKey) as string[];
     void (async () => {
-      await ensureMediaSrcs(sources).catch(() => undefined);
+      // A server keeps its own files. Only on the person's machine does the browser hold a second copy.
+      if (onOwnMachine()) await ensureMediaSrcs(sources).catch(() => undefined);
       const results = await Promise.all(sources.map(async (src) => [src, await isMediaSrcReachable(src)] as const));
       if (alive) setOfflineSrcs(new Set(results.filter(([, ok]) => !ok).map(([src]) => src)));
     })();

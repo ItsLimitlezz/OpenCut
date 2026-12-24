@@ -7,10 +7,8 @@ import { FAL_MODELS } from '../../../shared/fal-models';
 // Security invariant: the secret field only has a Boolean status, and the value will never be backfilled; the model/routing field is a non-secret configuration,
 // The current value is echoed through the models channel of GET /api/keys (server-side NON_SECRET_NAMES whitelist).
 import { t } from '../../i18n/locale';
-import {
-  isLocalLlmProvider,
-  llmProviderConfigNames,
-} from '../../../shared/llm-providers';
+import { onOwnMachine } from '../../hosted/availability';
+import { isLocalLlmProvider, llmProviderConfigNames } from '../../../shared/llm-providers';
 import type { CodexAgentStatus } from '../../../shared/codex-agent';
 import type { CopilotAgentStatus } from '../../../shared/copilot-agent';
 import type { ClaudeCodeAgentStatus } from '../../../shared/claude-code-agent';
@@ -107,7 +105,8 @@ export const WEB_SEARCH_PROVIDER_FIELD: SettingsField = {
   ],
 };
 
-export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
+/** Where a server keeps its files is decided where it is started, and the scale only changes the window of the desktop app. */
+export const SETTINGS_CATEGORIES = ([
   {
     key: 'agent', title: 'Agent 模型', icon: 'sparkles',
     groups: [
@@ -367,7 +366,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
         ] },
     ],
   },
-];
+] as readonly SettingsCategory[]).filter(({ key }) => onOwnMachine() || (key !== 'cloud' && key !== 'interface'));
 
 /** Temporary changes: field name in map = temporary storage; '' = clear explicitly (model fields will return to default).*/
 export type StagedValues = Record<string, string>;

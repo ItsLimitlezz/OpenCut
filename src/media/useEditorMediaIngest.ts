@@ -21,6 +21,7 @@ import { createMediaAssetsChatSeed, importMedia, readyMediaAssetsForPaste, type 
 import { enqueueTranscription, getTranscribeJob, shouldTranscribe, untranscribedTimelineItemIdsForRevision, type TranscribeJob } from '../transcript/transcribe-jobs';
 import { shouldAutoTranscribeIngest } from '../transcript/provider';
 import { showAppToast } from '../ui/appToast';
+import { mayUseProviders } from '../hosted/availability';
 
 type Translate = typeof translate;
 type ChatSeed = { text: string; nonce: number; references?: AgentReference[] } | null;
@@ -293,6 +294,7 @@ function useAssetTranscription(options: EditorMediaIngestOptions): StartAssetTra
     });
   }, [commands, docRef, projectId, stateRef]);
   useEffect(() => {
+    if (!mayUseProviders()) return;
     for (const asset of assets) {
       if ((asset.kind === 'audio' || asset.kind === 'video')
         && asset.src && asset.transcribeStatus === 'running') {

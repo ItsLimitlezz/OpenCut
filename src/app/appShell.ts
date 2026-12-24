@@ -19,6 +19,7 @@ import { kvRemoteMode } from '../persist/sharedKv';
 import { projectStoreWriteCredential } from '../persist/projectStoreTransport';
 import { hostedPage } from '../hosted/hostedMode';
 import { useHostedProjects } from '../hosted/useHostedProjects';
+import { mayUseProviders, onOwnMachine } from '../hosted/availability';
 
 export type AppRoute = { name: 'dashboard' } | { name: 'editor'; id: string };
 
@@ -108,6 +109,7 @@ async function syncClaudeCodeBackend(isActive: () => boolean, savedModel?: strin
 }
 
 export async function syncAgentBackends(isActive: () => boolean): Promise<void> {
+  if (!mayUseProviders()) return;
   const [keyResult, codexResult, localAsrResult] = await Promise.allSettled([
     fetch('/api/keys').then(async (response): Promise<LiveAgentStatus> => {
       if (!response.ok) throw new Error('Agent key status is unavailable.');
@@ -136,7 +138,8 @@ export async function syncAgentBackends(isActive: () => boolean): Promise<void> 
         void syncCopilotBackend(isActive, models.COPILOT_MODEL, models.COPILOT_REASONING_EFFORT);
       }
     }
-    startUiLocaleSync(models?.UI_LOCALE);
+    // The stored language belongs to one person. On a server everybody has their own, kept in the browser.
+    if (onOwnMachine()) startUiLocaleSync(models?.UI_LOCALE);
   }
   // Detached like the Copilot probe: `claude --version` plus `claude auth
   // status` can take seconds, and configured API/Codex models must stay usable

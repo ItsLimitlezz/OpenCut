@@ -17,11 +17,12 @@ import review from './review';
 import script from './script';
 import settings from './settings';
 import timeline from './timeline';
+import hostedTransfer from './hostedTransfer';
 import topbar from './topbar';
 import transcript from './transcript';
 
 export const EN: Record<string, string> = Object.assign(
-  {}, hostedSession,
+  {}, hostedSession, hostedTransfer,
   audio, captions, chat, components, editor, exportPanel, fx, generate,
   library, media, products, progress, review, script, settings, timeline, topbar, transcript,
 );

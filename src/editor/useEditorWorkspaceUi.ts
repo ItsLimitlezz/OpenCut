@@ -18,6 +18,8 @@ import {
 } from '../export/backgroundExportStore';
 import { subscribeAgentExportJobs } from '../export/agentExportTracking';
 import { resumePersistedServerExports } from '../export/serverExportOperation';
+import { mayUseProviders, onOwnMachine } from '../hosted/availability';
+import { recoverHostedExports } from '../hosted/hostedExport';
 import { useEditorPanelLayout, type EditorPanelLayout } from '../hooks/useEditorPanelLayout';
 import { usePersistedState } from '../hooks/usePersistedState';
 import type { t as translate } from '../i18n/locale';
@@ -110,7 +112,8 @@ interface EditorWorkspacePanelsInput {
 export function useEditorWorkspacePanels({
   commands,
 }: EditorWorkspacePanelsInput): EditorWorkspacePanels {
-  const [chatCollapsed, setChatCollapsed] = usePersistedState('cc.chatCollapsed', false);
+  const [storedChatCollapsed, setChatCollapsed] = usePersistedState('cc.chatCollapsed', false);
+  const chatCollapsed = storedChatCollapsed || !mayUseProviders();
   const panelLayout = useEditorPanelLayout(chatCollapsed);
   const [inspectorCollapsed, setInspectorCollapsed] = usePersistedState('cc.inspectorCollapsed', false);
   const addTemplate = useCallback((template: Tpl) => commands.addMotionGraphic(template), [commands]);
@@ -161,9 +164,14 @@ function useExportJobs(
     exportJobs.getActiveCount,
   );
   useEffect(() => {
-    void resumePersistedServerExports({ exportJobs, projectId, t }).catch((error) => {
-      console.warn('[export] failed to restore interrupted server exports', error);
+    const leaving = new AbortController();
+    const restored = onOwnMachine()
+      ? resumePersistedServerExports({ exportJobs, projectId, t })
+      : recoverHostedExports(projectId, exportJobs, t, leaving.signal);
+    void restored.catch((error) => {
+      if (!leaving.signal.aborted) console.warn('[export] failed to restore interrupted server exports', error);
     });
+    return () => leaving.abort();
   }, [exportJobs, projectId, t]);
   useEffect(
     () => subscribeAgentExportJobs(projectId, exportJobs, t, {

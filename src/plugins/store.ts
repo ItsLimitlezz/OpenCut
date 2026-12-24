@@ -8,6 +8,7 @@ import { pluginAssetId, type PluginFxItem, type PluginLutItem, type PluginPack, 
 import type { SerializableFxDef } from '../gl/fx/uniforms';
 import type { CustomTransitionDef } from '../gl/customTransitions';
 import { registerCustomZoom, unregisterCustomZoom } from '../editor/customZooms';
+import { mayUseProviders } from '../hosted/availability';
 
 const DB_NAME = 'openchatcut';
 const STORE = 'kv';
@@ -73,7 +74,7 @@ async function idbDelete(key: string): Promise<void> {
   });
 }
 
-const canUseServer = () => typeof window !== 'undefined' && typeof fetch === 'function';
+const canUseServer = () => mayUseProviders() && typeof window !== 'undefined' && typeof fetch === 'function';
 
 /** Installation product: package + assets generated during installation (URL after uploading the LUT cube, recorded by entry id) */
 export interface InstalledPack extends PluginPack {

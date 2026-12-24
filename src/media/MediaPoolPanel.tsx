@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useMusicAnalysisCards } from '../audio/intelligence/useMusicAnalysisCards';
+import { HostedUploadStatus } from '../hosted/HostedUploadStatus';
+import { mayUseProviders } from '../hosted/availability';
 import { useT } from '../i18n/locale';
 import type { MediaAsset, MediaAssetRelinkPatch, MediaFolder } from '../editor/types';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -374,7 +376,8 @@ export function MediaPoolPanel({
       />
 
       <MissingMediaBanner count={missingList.length} onOpen={() => { rememberMediaDialogFocus(); setShowRelinkAll(true); }} onRemoveAll={onRemoveAsset || onRemoveAssets ? () => requestRemoveAssets(missingList) : undefined} />
-      <MusicModelsNotice cards={musicAnalysis} />
+      {mayUseProviders() && <MusicModelsNotice cards={musicAnalysis} />}
+      <HostedUploadStatus onChooseFile={() => inputRef.current?.click()} />
 
       {(currentFolder || favoritesOnly || childFolders.length > 0) && <div className="cc-media-breadcrumb">
         <button aria-label={t('返回上级文件夹')} disabled={!currentFolder && !favoritesOnly} onClick={() => {
@@ -416,10 +419,10 @@ export function MediaPoolPanel({
         onToggleSelected={toggleSelected}
         onSetSelected={(ids) => setSelected(new Set(ids))}
         onSetFavorite={onSetFavorite}
-        onTranscribe={(id) => {
+        onTranscribe={mayUseProviders() ? (id) => {
           const target = assets.find((asset) => asset.id === id);
           if (target) onTranscribe(target);
-        }}
+        } : undefined}
         onOpenTranscript={openTranscriptViewer}
       />
 

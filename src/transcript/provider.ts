@@ -15,6 +15,7 @@ import {
 import { localTranscribePathResumable } from './local-asr';
 import { genericCloudTranscribePath } from './generic-cloud-asr';
 import { getLocale } from '../i18n/locale';
+import { mayUseProviders } from '../hosted/availability';
 
 export const TRANSCRIPTION_PROVIDER_KEY = 'cc.transcriptionProvider';
 export const TRANSCRIPTION_LANGUAGE_KEY = 'cc.transcriptionLanguage';
@@ -40,6 +41,7 @@ export function autoTranscribeIngestSetting(): AutoTranscribeIngestSetting {
 export function shouldAutoTranscribeIngest(
   provider: TranscriptionProviderId = preferredTranscriptionProvider(),
 ): boolean {
+  if (!mayUseProviders()) return false;
   const setting = autoTranscribeIngestSetting();
   return setting === 'all' || (setting === 'local' && provider === 'local');
 }

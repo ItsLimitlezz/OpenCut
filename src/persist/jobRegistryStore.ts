@@ -24,6 +24,7 @@ import {
 import { putMediaBlob } from './mediaBlobStore';
 import { partitionRecords, withPreservedRecords } from './recordPartition';
 import { kvGet as idbGet, kvSet as idbSet, resetSharedKvMemory } from './sharedKv';
+import { mayUseProviders } from '../hosted/availability';
 
 const jobsKey = (projectId: string) => `jobs:${projectId}`;
 const MAX_HISTORY = 80;
@@ -366,6 +367,8 @@ export async function resumeOpenGenerationJobs(
     timeoutSeconds?: number;
   },
 ): Promise<{ open: number; completed: number; failed: number; notFound: number }> {
+  // Asking a provider takes a key. Somebody without that right leaves the job to those who have it.
+  if (!mayUseProviders()) return { open: 0, completed: 0, failed: 0, notFound: 0 };
   const open = (await listOpenJobs(projectId)).filter((job) => job.kind === 'generation');
   if (!open.length) return { open: 0, completed: 0, failed: 0, notFound: 0 };
 

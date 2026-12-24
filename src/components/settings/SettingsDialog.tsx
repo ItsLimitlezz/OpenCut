@@ -8,13 +8,13 @@ import { VendorIcon } from './vendorIcons';
 import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels } from '../../agent/capabilities';
 import { applyAgentModelStatus } from '../../agent/model-selection';
 import {
-  TRANSCRIPTION_DIARIZATION_KEY,
-  TRANSCRIPTION_LANGUAGE_KEY,
+  TRANSCRIPTION_DIARIZATION_KEY, TRANSCRIPTION_LANGUAGE_KEY,
+  setAutoTranscribeIngest,
   setPreferredTranscriptionProvider,
 } from '../../transcript/provider';
 import { isTranscriptionProviderId } from '../../transcript/types';
 import { isAsrModelTier } from '../../../shared/asr-models';
-import { setAutoTranscribeIngest } from '../../transcript/provider';
+import { onOwnMachine } from '../../hosted/availability';
 import { FieldRow, ON, VendorPane, WARN, type FieldCtx } from './settingsVendorPane';
 import { useCodexSettings } from './useCodexSettings';
 import { useClaudeCodeSettings } from './useClaudeCodeSettings';
@@ -338,12 +338,12 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
             <b style={{ fontSize: 14 }}>{t('设置 · API 密钥')}</b>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <SettingsVersionControl
+            {onOwnMachine() && <SettingsVersionControl
               versionLabel={t('当前版本号：{version}', { version: formatDisplayVersion(CURRENT_APP_VERSION) })}
               actionLabel={updateAction.label}
               disabled={updateAction.disabled}
               onAction={() => { runUpstreamUpdateCommand(updateAction.command); }}
-            />
+            />}
             <button type="button" onClick={requestClose} title={t('关闭')} style={iconBtn}><Icon name="x" size={15} /></button>
           </div>
         </header>
@@ -389,9 +389,9 @@ function CapabilityTree({
             onToggle={() => toggle(cat.key)} onSelect={onSelect} />
         ))}
       </div>
-      <p style={sidebarNote}>
+      {onOwnMachine() && <p style={sidebarNote}>
         {t('密钥仅存本机')} <code style={code}>.env.local</code>{t('（已 gitignore），经服务端注入，')}<b>{t('不进浏览器。')}</b>
-      </p>
+      </p>}
     </nav>
   );
 }

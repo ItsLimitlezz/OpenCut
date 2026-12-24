@@ -1,3 +1,4 @@
+import { HostedUploadError } from '../hosted/hostedUpload';
 import { t } from '../i18n/locale';
 
 /** Compare user-visible filenames, not paths, before a pool import. */
@@ -46,6 +47,7 @@ export function mediaCompatibilityErrorMessage(error: unknown, translate: typeof
 /** Convert internal/server import failures into localized, user-facing status text. */
 export function mediaImportErrorMessage(error: unknown): string {
   if (isMediaImportCancelled(error)) return t('已取消上传同名素材');
+  if (error instanceof HostedUploadError) return error.message;
   const message = error instanceof Error ? error.message : String(error ?? '');
   const compatibilityMessage = mediaCompatibilityErrorMessage(error);
   if (compatibilityMessage) return compatibilityMessage;

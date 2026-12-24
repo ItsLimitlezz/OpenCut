@@ -13,11 +13,12 @@ import media from './media';
 import review from './review';
 import settings from './settings';
 import timeline from './timeline';
+import hostedTransfer from './hostedTransfer';
 import topbar from './topbar';
 import transcript from './transcript';
 
 export const KO: Record<string, string> = Object.assign(
-  {}, hostedSession,
+  {}, hostedSession, hostedTransfer,
   audio, captions, chat, components, editor, exportPanel, fx,
   library, media, review, settings, timeline, topbar, transcript,
 );

@@ -1,0 +1,20 @@
+// EN dictionary: uploads, exports and the account of the hosted editor (key = Chinese original text).
+export default {
+  '登录已失效。请重新登录，再次选择同一文件即可从中断处继续。': 'You are logged out. Log in again, then choose the same file to go on where it stopped.',
+  '你没有向此项目上传素材的权限。': 'You are not allowed to upload media to this project.',
+  '服务器磁盘空间不足，无法存放此文件。': 'The server has too little disk space for this file.',
+  '服务器不支持此文件类型。请选择常见的视频、音频或图片文件。': 'The server does not take this type of file. Choose a common video, audio or image file.',
+  '已离开项目，上传已暂停。返回项目后再次选择同一文件即可继续。': 'You left the project, so the upload is paused. Go back to it and choose the same file again to go on.',
+  '连接已断开，恢复后自动继续 · {percent}': 'Connection lost, goes on by itself · {percent}',
+  '服务器正在处理…': 'The server is preparing the file…',
+  '上传中断于 {percent}。再次选择此文件即可继续。': 'Upload stopped at {percent}. Choose this file again to go on.',
+  '放弃': 'Discard',
+  '管理员': 'Administrator',
+  '退出登录': 'Log out',
+  '连接已断开。服务器仍在导出，恢复连接后会继续显示进度。': 'Connection lost. The server goes on with the export, and the progress returns with the connection.',
+  '最近的修改尚未保存到服务器，因此没有开始导出。请等待保存完成后重试。': 'Your latest changes are not on the server yet, so the export did not start. Wait until they are saved and try again.',
+  '下载已开始。文件保留在服务器上，可随时从“导出历史”再次下载。': 'The download has started. The file stays on the server: you can download it again from Export history.',
+  '文件已在服务器上，可从“导出历史”下载。': 'The file is on the server. Download it from Export history.',
+  '服务器渲染': 'Rendered on the server',
+  'ProRes 母带体积较大；适合调色或交给达芬奇继续剪。网发请用 H.264。': 'ProRes masters are large. Use them for grading or to go on in DaVinci Resolve; for the web, use H.264.',
+};

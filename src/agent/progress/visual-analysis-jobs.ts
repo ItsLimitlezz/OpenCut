@@ -10,6 +10,7 @@ import type { MediaAsset } from '../../editor/types';
 import { isMediaSrcReachable } from '../../persist/mediaBlobStore';
 import { sourceRevisionOf } from '../../editor/mediaSourceRevision';
 import { isTerminal, type JobReportBase } from './job-model';
+import { mayUseProviders } from '../../hosted/availability';
 
 export type VisualAnalysisStatus = 'running' | 'succeeded' | 'failed' | 'not_found';
 
@@ -37,7 +38,7 @@ export function enqueueVisualAnalysis(
   asset: Pick<MediaAsset, 'id' | 'src' | 'kind' | 'sourceRevision' | 'sourceSize' | 'sourceModifiedAt'>,
 ): void {
   const sourceRevision = sourceRevisionOf(asset);
-  if (!asset.src) return;
+  if (!asset.src || !mayUseProviders()) return;
   if (asset.kind === 'audio' || asset.kind === 'document' || asset.kind === 'file') {
     jobs.set(asset.id, {
       assetId: asset.id,

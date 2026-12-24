@@ -1,8 +1,12 @@
-// RU dictionary. key = Chinese original text, value = Russian. Missing keys fall back to the Chinese original.
+// RU dictionary (one shard and the hosted editor; split per domain when it grows). key = Chinese
+// original text, value = Russian. Missing keys fall back to the Chinese original in t().
+// Coverage grows incrementally.
 import hostedSession from './hostedSession';
+import hostedTransfer from './hostedTransfer';
 
 export const RU: Record<string, string> = {
   ...hostedSession,
+  ...hostedTransfer,
   '每个厂商独立保存地址、密钥与模型。保存后自动更新模型目录。': 'Адрес, ключ и модель сохраняются отдельно для каждого провайдера. Каталог обновляется после сохранения.',
   '可从目录选择，也可以手动填写模型 ID。': 'Выберите модель или введите её ID вручную.',
   '测试目录': 'Результаты проверки',

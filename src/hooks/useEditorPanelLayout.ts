@@ -1,7 +1,7 @@
+import { mayUseProviders } from '../hosted/availability';
 import { usePersistedState } from './usePersistedState';
 
 const HEADER_HEIGHT = 41;
-const COLLAPSED_CHAT_WIDTH = 46;
 const BASELINE_WIDTH = 1463;
 const BASELINE_CONTENT_HEIGHT = 761;
 
@@ -69,6 +69,8 @@ export interface EditorPanelLayout {
  * then react to both window resizing and browser zoom without a JS resize loop.
  */
 export function useEditorPanelLayout(chatCollapsed: boolean): EditorPanelLayout {
+  // Collapsed, the chat leaves a rail to open it again. Without a chat there is nothing to open.
+  const collapsedChatWidth = mayUseProviders() ? 46 : 0;
   const [storedChatRatio, setChatRatio] = usePersistedState(
     'openchatcut.chatRatio.ui-v2',
     DEFAULT_CHAT_RATIO,
@@ -88,7 +90,7 @@ export function useEditorPanelLayout(chatCollapsed: boolean): EditorPanelLayout 
     storedTimelineRatio,
   );
 
-  const chatTrack = chatCollapsed ? `${COLLAPSED_CHAT_WIDTH}px` : `${chatRatio * 100}vw`;
+  const chatTrack = chatCollapsed ? `${collapsedChatWidth}px` : `${chatRatio * 100}vw`;
   const gridTemplateColumns = `${chatTrack} 0 ${libraryRatio * 100}vw 0 minmax(0, 1fr)`;
   const gridTemplateRows = `${HEADER_HEIGHT}px minmax(0, ${1 - timelineRatio}fr) 0 minmax(0, ${timelineRatio}fr)`;
 
@@ -98,7 +100,7 @@ export function useEditorPanelLayout(chatCollapsed: boolean): EditorPanelLayout 
     1 - libraryRatio - MIN_PREVIEW_RATIO,
   )));
   const resizeLibrary = (delta: number) => setLibraryRatio((current) => {
-    const chatShare = chatCollapsed ? COLLAPSED_CHAT_WIDTH / viewportWidth() : chatRatio;
+    const chatShare = chatCollapsed ? collapsedChatWidth / viewportWidth() : chatRatio;
     return roundRatio(clamp(
       finiteRatio(current, DEFAULT_LIBRARY_RATIO) + delta / viewportWidth(),
       MIN_LIBRARY_RATIO,

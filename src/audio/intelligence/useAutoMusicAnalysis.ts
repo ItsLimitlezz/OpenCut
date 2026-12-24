@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { MediaAsset } from '../../editor/types';
 import { sourceRevisionOf } from '../../editor/mediaSourceRevision';
 import { enqueueMusicAnalysis } from './jobs';
+import { mayUseProviders } from '../../hosted/availability';
 
 function readyRevision(asset: MediaAsset): string | null {
   if (asset.kind !== 'audio' && asset.kind !== 'video') return null;
@@ -34,6 +35,7 @@ export function changedMusicAnalysisAssets(
 export function useAutoMusicAnalysis(assets: readonly MediaAsset[]): void {
   const previousRef = useRef<Map<string, string>>(revisionMap(assets));
   useEffect(() => {
+    if (!mayUseProviders()) return;
     const { changed, current } = changedMusicAnalysisAssets(previousRef.current, assets);
     for (const asset of changed) void enqueueMusicAnalysis(asset, { automatic: true });
     previousRef.current = current;

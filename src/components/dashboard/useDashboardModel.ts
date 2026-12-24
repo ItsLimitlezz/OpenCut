@@ -3,6 +3,8 @@ import { getAgentModelSnapshot, subscribeAgentModels, type AgentModelSnapshot } 
 import { useT } from '../../i18n/locale';
 import { loadProject, loadProjectThumb, saveProjectThumb } from '../../persist/projectStore';
 import type { ProjectMeta } from '../../persist/projectStoreCoordinators';
+import { onOwnMachine } from '../../hosted/availability';
+import { callOperation } from '../../hosted/headlessClient';
 
 export interface DashboardProps {
   projects: ProjectMeta[];
@@ -71,6 +73,12 @@ async function renderProjectPoster(project: ProjectMeta): Promise<string | null>
     .sort((left, right) => right.durationInFrames - left.durationInFrames)[0];
   if (!posterItem) return null;
   const posterFrame = posterItem.startFrame + Math.floor(posterItem.durationInFrames / 2);
+  if (!onOwnMachine()) {
+    const { images: [image] } = await callOperation<{ images: { data: string }[] }>(
+      'render_frames', { projectId: project.id, frames: [posterFrame], longEdge: 480 },
+    );
+    return image ? `data:image/jpeg;base64,${image.data}` : null;
+  }
   const response = await fetch('/render-still', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

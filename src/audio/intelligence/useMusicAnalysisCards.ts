@@ -5,6 +5,7 @@ import { areModelPacksInstalled } from '../../../shared/model-packs';
 import { musicAnalysisStatus, subscribeMusicAnalysis } from './jobs';
 import { loadMusicAnalysisForAsset } from './store';
 import type { MusicAnalysisStatus } from './types';
+import { mayUseProviders } from '../../hosted/availability';
 
 const MUSIC_PACK_IDS = ['rhythm-lite', 'music-semantics-lite'] as const;
 const MUSIC_PACK_REFRESH_EVENT = 'cc:music-analysis-pack-refresh';
@@ -34,9 +35,9 @@ function readJobStatuses(assets: readonly MediaAsset[]): Map<string, MusicAnalys
 }
 
 function useInstalledMusicPacks(enabled: boolean): boolean | null {
-  const [installed, setInstalled] = useState<boolean | null>(null);
+  const [installed, setInstalled] = useState<boolean | null>(mayUseProviders() ? null : false);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !mayUseProviders()) return;
     let live = true;
     const check = () => {
       void areModelPacksInstalled(MUSIC_PACK_IDS).then(
