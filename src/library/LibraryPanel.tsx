@@ -33,6 +33,7 @@ import { customTransitionUniforms, getCustomTransition } from '../gl/customTrans
 import type { ZoomEffect } from '../editor/types';
 import { Icon } from '../components/icons';
 import { parseSrt } from '../captions/srt';
+import { alertDialog } from '../handheld/dialogs/dialogs';
 
 // Two built-in LUTs implemented with published camera-log transfer functions.
 // They apply through the same pipeline as other effects.
@@ -186,7 +187,7 @@ export function LibraryPanel({ reviewProject, semanticScopeId, templates, onAddT
       setMainTab('字幕');
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      window.alert(`${t('SRT 导入失败')}：${t(detail)}`);
+      void alertDialog(`${t('SRT 导入失败')}：${t(detail)}`);
     }
   };
 

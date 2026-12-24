@@ -1,0 +1,2 @@
+/* The pad's focus ring. Wins over components that hide their own outline. */
+[data-hh-focus] { outline:2px solid var(--cc-accent) !important; outline-offset:2px !important; }

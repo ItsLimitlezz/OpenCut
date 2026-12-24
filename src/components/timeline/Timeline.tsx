@@ -28,6 +28,7 @@ import {
 } from '../../captions/captionSelectionInteraction';
 import type { TimelineProps } from './timelineTypes';
 import { useTimelineController } from './useTimelineController';
+import { confirmDialog, promptDialog } from '../../handheld/dialogs/dialogs';
 
 export function Timeline(props: TimelineProps) {
   const {
@@ -148,9 +149,9 @@ The playhead line/triangle is pointerEvents:none, click it to click the ruler - 
                 <TrackHead
                   trackId={trackId} kind={meta.kind} trackName={titleName} customName={customName} config={headConfig}
                   deleteBlockedReason={deletePlan.blockedReason}
-                  onDelete={() => {
+                  onDelete={async () => {
                     if (deletePlan.requiresConfirmation
-                      && !window.confirm(t('删除轨道会同时删除其中的片段、字幕和转场，确认继续吗？'))) return;
+                      && !await confirmDialog(t('删除轨道会同时删除其中的片段、字幕和转场，确认继续吗？'))) return;
                     if (deletePlan.actions.length) commands.batch(deletePlan.actions, t('删除轨道'));
                   }}
                   menuElevated={captionMenu?.id === trackId || duckMenu?.id === trackId}
@@ -392,9 +393,9 @@ The playhead line/triangle is pointerEvents:none, click it to click the ruler - 
                 commands.selectItems(items.map((item) => item.id));
               }
             }}
-            onClear={() => {
+            onClear={async () => {
               if (clearPlan.blockedReason || !clearPlan.hasContents) return;
-              if (!window.confirm(t('清空轨道会删除其中的片段、字幕和转场，确认继续吗？'))) return;
+              if (!await confirmDialog(t('清空轨道会删除其中的片段、字幕和转场，确认继续吗？'))) return;
               commands.batch(clearPlan.actions, t('清空轨道'));
               onMarqueeCaptionSelect([], { additive: false, preserveWithItems: false });
             }}
@@ -404,19 +405,18 @@ The playhead line/triangle is pointerEvents:none, click it to click the ruler - 
             }}
             onToggleMuted={() => commands.toggleTrackFlag(trackId, 'muted')}
             onToggleLocked={() => commands.toggleTrackFlag(trackId, 'locked')}
-            onRename={() => {
+            onRename={async () => {
               const current = state.tracks?.[trackId]?.name ?? '';
-              const next = window.prompt(t('轨道名称（留空恢复默认）'), current) ?? null;
-              if (next === null) return;
-              commands.updateTrack(trackId, { name: next.trim() ? next.trim() : undefined });
+              const next = await promptDialog(t('轨道名称（留空恢复默认）'), current);
+              if (next !== null) commands.updateTrack(trackId, { name: next.trim() ? next.trim() : undefined });
             }}
             onOpenDuck={(rect) => openDuckTrackMenu(trackId, rect, trackMenu, true)}
             onOpenCaptionStyle={(rect) => openCaptionTrackMenu(trackId, rect, false, trackMenu, true)}
             onOpenTranslate={(rect) => openCaptionTrackMenu(trackId, rect, true, trackMenu, true)}
-            onDelete={() => {
+            onDelete={async () => {
               if (deletePlan.blockedReason) return;
               if (deletePlan.requiresConfirmation
-                && !window.confirm(t('删除轨道会同时删除其中的片段、字幕和转场，确认继续吗？'))) return;
+                && !await confirmDialog(t('删除轨道会同时删除其中的片段、字幕和转场，确认继续吗？'))) return;
               commands.batch(deletePlan.actions, t('删除轨道'));
               onMarqueeCaptionSelect([], { additive: false, preserveWithItems: false });
             }}
