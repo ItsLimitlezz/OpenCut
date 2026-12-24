@@ -48,6 +48,15 @@ image_of() {
   docker inspect --format '{{.Image}}' "$1"
 }
 
+# A new Docker deletes an image at once when its last name goes to another one, also while its container
+# runs. So the installed image has a name of its own from before the build until it is called "previous".
+hold() {
+  docker tag "$previous" "$held"
+}
+let_go() {
+  docker rmi "$held" > /dev/null 2>&1 || :
+}
+
 go_back() {
   read -r phase previous backup format < "$state"
   docker image inspect "$previous" > /dev/null
@@ -72,6 +81,7 @@ go_back() {
   # Once it is installed, going back is done. If it had to be ready, it could stand in the way of every later upgrade.
   [ "$(image_of "$(installed_container)")" = "$previous" ] || exit 1
   rm "$state"
+  let_go
   trap - EXIT
   if [ "$ready" = no ]; then
     say 'The previous version is installed again, but it is not ready either. Its log is above.' \
@@ -85,6 +95,7 @@ go_back() {
 keep_installed() {
   docker tag "$previous" "$image"
   docker start "$container" > /dev/null
+  let_go
   trap - EXIT
   say "$1 The installed version stays as it was."
   exit 1
@@ -95,6 +106,7 @@ exec 9< docker-compose.headless.yml
 trap 'exit 1' HUP INT TERM # Otherwise the traps for EXIT would say nothing after Ctrl-C.
 flock -n 9 || { say 'Another upgrade is running.'; exit 1; }
 image=$(compose config --images server)
+held=${image%:*}:installed
 
 case "$#:${1-}" in
   0:) ;;
@@ -121,8 +133,10 @@ container=$(installed_container)
 [ -n "$container" ] || { say 'No version is installed. Run ./docker/install-headless.sh instead.'; exit 1; }
 previous=$(image_of "$container")
 
+hold
 compose build server || keep_installed 'The build failed.'
 if [ "$(docker image inspect --format '{{.Id}}' "$image")" = "$previous" ]; then
+  let_go
   say 'This version is installed already.'
   exec ./docker/install-headless.sh --reuse-image
 fi
@@ -136,8 +150,8 @@ format=$(library_format) || format=
 [ -n "$format" ] || keep_installed 'The library cannot be read.'
 
 remember switching
-# Only so that `docker image prune` spares it.
 docker tag "$previous" "${image%:*}:previous"
+let_go
 if ./docker/install-headless.sh --reuse-image; then
   remember settled
   trap - EXIT

@@ -47,6 +47,11 @@ const file = process.env.FAKE_DOCKER;
 const world = JSON.parse(readFileSync(file, 'utf8'));
 const args = process.argv.slice(2);
 const save = () => writeFileSync(file, JSON.stringify(world));
+/** Like the image store of a new Docker: what loses its last name is gone, even if a container uses it. */
+const name = (tag, id) => {
+  tags[tag] = id;
+  for (const image of Object.keys(images)) if (!Object.values(tags).includes(image)) delete images[image];
+};
 const fail = (message) => { save(); console.error('fake docker: ' + message); process.exit(1); };
 const { images, tags, container, library, backups } = world;
 const TAG = 'openchatcut-headless:0.2.18';
@@ -91,7 +96,8 @@ const step = (name) => {
 const line = args.join(' ').replace('compose -f docker-compose.headless.yml', 'compose');
 appendFileSync(file + '.log', line + '\\n');
 const [first, second] = args;
-if (first === 'tag') tags[args[2]] = imageOf(second);
+if (first === 'tag') name(args[2], imageOf(second));
+else if (first === 'rmi') delete tags[second];
 else if (first === 'start') container.running || start();
 else if (first === 'inspect') console.log(container.image);
 else if (line.startsWith('image inspect')) console.log(imageOf(args.at(-1)));
@@ -101,7 +107,7 @@ else if (line === 'compose build server') {
   step('build');
   if (world.failBuild) fail('npm ci failed');
   images[world.checkout.id] = world.checkout;
-  tags[TAG] = world.checkout.id;
+  name(TAG, world.checkout.id);
 } else if (line === 'compose stop server') {
   if (container) Object.assign(container, { running: false, health: '' });
   save();
