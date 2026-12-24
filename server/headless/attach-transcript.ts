@@ -28,6 +28,9 @@ export const TRANSCRIBE_TRACK: AgentToolSchema = {
   },
 };
 
+/** Whether media has words that still fit its file. There may be none of them, if nobody speaks. */
+export const isTranscribed = ({ transcript, transcriptStale }: MediaAsset) => Boolean(transcript) && !transcriptStale;
+
 const isMedia = ({ kind, src }: TimelineItem) => (kind === 'audio' || kind === 'video') && !!src;
 
 /** The audio and video clips that a step names, in timeline order, or an error for the caller. */
@@ -115,7 +118,7 @@ export function attachTranscripts(args: JsonObject, { getState, getDoc, commands
   const open = clips.filter((clip) => !hasOperationalTranscript(clip));
   const missing = new Set(open.filter((clip) => {
     const asset = assetOf(clip);
-    return !asset?.transcript || asset.transcriptStale;
+    return !asset || !isTranscribed(asset);
   }).map((clip) => {
     const asset = assetOf(clip);
     return asset ? `"${asset.name}" (asset ${asset.id})` : `the media of "${clip.name}" (${clip.id}), which is not in the media pool`;

@@ -56,7 +56,8 @@ const RECOGNITION_FLAGS = ['-ojf', '-pp', '-nfa', '-ng', '-mc', '0'];
 
 type Tools = { readonly signal: AbortSignal; readonly model: SpeechModel; readonly workDir: string; readonly scratch: string };
 
-async function requireAudio(file: string, signal: AbortSignal): Promise<void> {
+/** Rejects with a SpeechError unless the file has sound. */
+export async function requireAudio(file: string, signal: AbortSignal): Promise<void> {
   const args = ['-v', 'error', '-protocol_whitelist', 'file', '-select_streams', 'a:0',
     '-show_entries', 'stream=index', '-of', 'csv=p=0', `file:${file}`];
   const streams = await runSpeechTool(ffprobeBin(), args, { signal, failure: 'unreadable_media' });

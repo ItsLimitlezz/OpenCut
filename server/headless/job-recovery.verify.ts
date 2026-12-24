@@ -111,7 +111,7 @@ async function edits(id: string): Promise<{ readonly name: string; readonly vers
   const { id, revision: before } = await createTestProject('Edited');
   const { job, trace } = await leave({ revision: before, cancelRequested: true }, { projectId: id, rename: 'Edited' });
   await writeResult(attemptFolder(job), { result: { words: 3 } });
-  await JOB_KINDS.get('scripted')!.commit(job, { words: 3 }, attemptFolder(job));
+  await JOB_KINDS.get('scripted')!.commit(job, { words: 3 }, attemptFolder(job), new AbortController().signal);
   const { revision: edited } = await requireProject(id);
   await applyEdit({ projectId: id, expectedRevision: edited, steps: [{ tool: 'move_item', args: { itemId: 'item-1', startFrame: 300 } }], principal: caller });
   const { revision: latest } = await requireProject(id);

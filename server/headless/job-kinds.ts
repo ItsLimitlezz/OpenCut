@@ -1,9 +1,10 @@
-// The kinds of work that run as jobs. To add one, write a kind file and a task file like
-// kinds/export.ts and kinds/export-task.ts, and add the kind to the list below.
+// The kinds of work that run as jobs. To add one, write a kind file like kinds/transcribe.ts and add
+// the kind to the list below. A task that loads a lot gets a file of its own, like kinds/export-task.ts.
 import type { JsonObject, Scope } from './contract.ts';
 import type { JobLimits } from './job-limits.ts';
 import type { Job, JobError, JobProgress, Outcome, PaidRequest, TaskError } from './job-record.ts';
 import { exportKind } from './kinds/export.ts';
+import { transcribeKind } from './kinds/transcribe.ts';
 
 export interface AcceptedJob<Input> {
   /** Everything the work needs. Stored as JSON, and every attempt starts from it. */
@@ -11,7 +12,7 @@ export interface AcceptedJob<Input> {
   /** Of the project that the input was taken from. */
   readonly revision: string;
   /** Shown to clients from the start. */
-  readonly details: Partial<Pick<Job, 'timelineId' | 'format' | 'name' | 'totalFrames'>>;
+  readonly details: Partial<Pick<Job, 'timelineId' | 'format' | 'name' | 'totalFrames' | 'assetId'>>;
   /** Files outside the job's own folder that were made for it. They are removed when it has ended. */
   readonly leftovers: readonly string[];
 }
@@ -32,8 +33,11 @@ export interface JobKind<Args = JsonObject, Input = JsonObject, Result = JsonObj
   task(): Promise<JobTask<Input, Result>>;
   /** What an earlier commit of this job stored, if the service died before it could store the end of the job. */
   committed(job: Job): Promise<Outcome | undefined>;
-  /** Store the result. `folder` has the files that the task wrote, and is removed afterwards. */
-  commit(job: Job, result: Result, folder: string): Promise<Outcome>;
+  /**
+   * Store the result. `folder` has the files that the task wrote, and is removed afterwards. One that has
+   * to wait throws the reason of `signal` when that aborts. After a stop, the next service calls it again.
+   */
+  commit(job: Job, result: Result, folder: string, signal: AbortSignal): Promise<Outcome>;
   /** What clients hear about an error of the task. */
   failure(error: TaskError): JobError;
 }
@@ -44,6 +48,8 @@ export interface JobKind<Args = JsonObject, Input = JsonObject, Result = JsonObj
  */
 export type JobTask<Input = JsonObject, Result = JsonObject> = (input: Input, context: {
   readonly folder: string;
+  /** Stays from one attempt to the next, for what they need not do again. May hold half of a file. */
+  readonly shared: string;
   update(progress: JobProgress): void;
   /** Set when an earlier attempt already sent the paid request: follow its task instead of sending another. */
   readonly paid?: PaidRequest;
@@ -54,4 +60,5 @@ export type JobTask<Input = JsonObject, Result = JsonObject> = (input: Input, co
 
 export const JOB_KINDS: ReadonlyMap<string, JobKind> = new Map([
   exportKind,
+  transcribeKind,
 ].map((kind) => [kind.name, kind as unknown as JobKind]));

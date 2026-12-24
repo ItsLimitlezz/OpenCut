@@ -2,11 +2,11 @@
 // the frozen input from which every attempt starts, and a folder per attempt. Together they
 // tell the next service exactly how far a job got.
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { atomicWriteFile } from '../plugins/project-store-durable.ts';
 import { deleteStoredEntry, getStoredEntry } from '../plugins/project-store.ts';
 import type { Actor, JsonObject } from './contract.ts';
-import { recordStore, removeLeftover, type StoredRecord } from './records.ts';
+import { entriesOf, recordStore, removeLeftover, type StoredRecord } from './records.ts';
 
 export const JOB_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled'] as const;
 type JobStatus = (typeof JOB_STATUSES)[number];
@@ -55,6 +55,8 @@ export interface Job extends StoredRecord, JobProgress {
   readonly format?: 'video' | 'audio';
   readonly name?: string;
   readonly artifactId?: string;
+  /** Of a transcription. */
+  readonly assetId?: string;
   /** What another kind of job reports when it is completed. */
   readonly output?: JsonObject;
   readonly error?: JobError;
@@ -105,6 +107,14 @@ export const inputPath = ({ projectId, id }: JobId) => join(inputStore.directory
 export const jobFolder = ({ projectId, id }: JobId) => join(inputStore.directory(projectId), id);
 /** Each attempt has its own, because the worker of the one before may take a moment to die. */
 export const attemptFolder = (job: Job) => join(jobFolder(job), String(job.attempt));
+/** The folder beside that of an attempt which the next one finds again. */
+export const sharedFolder = (attempt: string) => join(dirname(attempt), 'shared');
+
+/** Remove what earlier attempts left, except what they share. */
+export async function removeAttempts(job: JobId): Promise<void> {
+  const old = (await entriesOf(jobFolder(job))).filter((name) => name !== 'shared');
+  await Promise.all(old.map((name) => removeLeftover(join(jobFolder(job), name))));
+}
 
 /** An error on its way out of the worker. */
 export interface TaskError {

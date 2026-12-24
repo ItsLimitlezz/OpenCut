@@ -1,6 +1,7 @@
 // Finding and creating projects, and reading what one holds.
 import type { MediaAsset } from '../../../src/editor/types.ts';
 import { createExternalProject, listExternalProjects } from '../../external-agent/projects.ts';
+import { isTranscribed } from '../attach-transcript.ts';
 import { defineOperation, type JsonObject, type Operation } from '../contract.ts';
 import { PAGE, page, type PageArguments, PROJECT_ID } from '../schema.ts';
 import { TIMELINE_PROPERTIES, timelineView, type TimelineArguments } from '../timeline-view.ts';
@@ -26,6 +27,7 @@ function assetView(asset: MediaAsset): JsonObject {
     height: asset.height,
     fps: rate && rate.numerator / rate.denominator,
     sizeBytes: asset.sourceSize,
+    ...(isTranscribed(asset) ? { transcribed: true } : {}),
   };
 }
 
@@ -94,7 +96,7 @@ export const projectOperations: readonly Operation[] = [
   }),
   defineOperation<{ readonly projectId: string } & PageArguments>({
     name: 'list_assets',
-    description: 'List the media a project can use, in the order it was added. durationInFrames counts project frames.',
+    description: 'List the media a project can use, in the order it was added. durationInFrames counts project frames. transcribed says that start_transcription has stored the words of an asset.',
     scope: 'read',
     access: 'project',
     mutates: false,

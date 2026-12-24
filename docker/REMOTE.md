@@ -133,16 +133,6 @@ occ remote read_timeline --project "$project"
 
 The steps change the active timeline, and the answer names it for each of them. To edit another timeline, make `manage_timelines` with `"action": "switch"` the first step.
 
-Clips can be cut by their words once the words are there; `inspect` with the tool `read_transcript` returns them with their numbers. The step `transcribe_track` gives a clip the transcript that is stored with its media. `clean_script` then removes filler words, long pauses and the words you name in `removeWords`. It really cuts videos, moves later clips on the track up, and lists every word and pause it changed. Look before you cut, which also works with a key that can only read or propose:
-
-```sh
-occ remote inspect --project "$project" --args '{"tool":"clean_script","args":{"track":"V1","only":"fillers,silence","silence":"compress:400","dryRun":true}}'
-```
-
-`retakes` in the answer lists sentences that are started again. They stay until you pass their `removeWords` on. A video that plays beside its own separate sound is refused, because cutting one alone would put them out of step.
-
-Clean first and then do the captions. `edit_captions` with `"action": "enable"` captions one clip, so after a cut follow it with `"action": "source_set"` and `"json": "{\"mode\":\"timeline\"}"`, which captions all of them. `"action": "bilingual"` shows a second language, one line that you wrote for each entry of `secondLanguage.lines` in `read_captions`, and those lines keep their times. `save_caption_preset` keeps the look of the captions for later use in the same project, and `"action": "preset_apply"` brings it back.
-
 The API does not translate, isolate people or voices, or generate media.
 
 ### Look at the result
@@ -164,6 +154,55 @@ The files are named after their frame, such as `frame-000018.jpg`. `--force` rep
 - **Time.** Usually some seconds. The service draws for one call at a time, in the order they came, and next to a running export. A call may draw for 5 minutes. A key can have 8 calls open. If you stop the command, the service stops drawing.
 
 A call fails with `export_rejected`, and says why, if there is nothing to see, for example on a timeline with only sound, if a media file is missing, if a motion graphic has an error, or if a font cannot be loaded. Most caption styles and fonts come from Google Fonts, which the container cannot reach, so exports fail there too. The default caption style `black-bar`, `bili`, `tiktok` and the font Noto Sans SC work without internet. A timeline with sound and captions does work. Where nothing covers the picture you see a dark checkerboard, which the export also has. Of an animated GIF on a timeline you see the first picture. The export plays it.
+
+### Cut a recording by its words
+
+This example turns a video of somebody talking into a cut without long pauses and with captions. It expects `talk.mp4` in the same folder as before. Import it into a project of its own and start the recognition, which runs on the server:
+
+```sh
+talk=$(occ remote create_project --args '{"name":"Talk","width":1280,"height":720,"fps":30}' | jq -er .projectId)
+talk_revision() { occ remote read_timeline --project "$talk" | jq -er .revision; }
+talk_edit() {
+  occ remote apply_edit --project "$talk" --args "$(
+    jq -n --arg revision "$(talk_revision)" --argjson edits "$1" '{expectedRevision: $revision, edits: $edits}'
+  )"
+}
+clip=$(occ remote import_assets --project "$talk" --args "$(
+  jq -n --arg revision "$(talk_revision)" --arg file "$folder/talk.mp4" '{expectedRevision: $revision, paths: [$file]}'
+)" | jq -er '(.imported + .duplicates)[0].id')
+job=$(occ remote start_transcription --project "$talk" --args "{\"assetId\":\"$clip\"}" | jq -er .job.id)
+talk_edit "[{\"tool\":\"edit_item\",\"args\":{\"adds\":[{\"type\":\"video\",\"assetId\":\"$clip\"}]}}]"
+occ remote wait "$job" --project "$talk"
+```
+
+Placing the clip did not disturb the recognition. The words are stored with the asset, and that gives the project a new revision. The step `transcribe_track` gives them to the clips on a track. Then look at what cleaning would do. This also works with a key that can only read:
+
+```sh
+talk_edit '[{"tool":"transcribe_track","args":{"track":"V1"}}]'
+occ remote inspect --project "$talk" --args '{"tool":"read_transcript"}'
+occ remote inspect --project "$talk" --args '{"tool":"clean_script","args":{"track":"V1","only":"fillers,silence","silence":"compress:400","dryRun":true}}'
+```
+
+`retakes` in the answer lists sentences that are started again. They stay until you pass their `removeWords` on. Clean first and then do the captions, look at one frame, and export:
+
+```sh
+talk_edit '[
+  {"tool":"clean_script","args":{"track":"V1","only":"fillers,silence","silence":"compress:400"}},
+  {"tool":"edit_captions","args":{"action":"enable","track":"V1","preset":"black-bar"}},
+  {"tool":"edit_captions","args":{"action":"source_set","json":"{\"mode\":\"timeline\"}"}}
+]'
+mkdir -p talk-frames
+occ remote render_frames --project "$talk" --out talk-frames --args '{"seconds":[1]}'
+job=$(occ remote start_export --project "$talk" --args '{"name":"talk"}' | jq -er .job.id)
+artifact=$(occ remote wait "$job" --project "$talk" | jq -er .artifactId)
+occ remote download "$artifact" --project "$talk" --out talk-cut.mp4
+```
+
+- **Recognition.** The language is detected. Name it with `"language":"pt"` if the recording is short. An asset is recognized once: `start_transcription` refuses one that has a transcript unless you add `"replace":true`, and `transcribed` in `list_assets` shows which have one. If the service restarts, the job goes on by itself.
+- **Words.** `read_transcript` returns them with their numbers. Whisper usually leaves out "um" and "uh" and sometimes repeats or drops a word, so listen to the result. A sound that it did not write down can only be cut by time, with `edit_item`.
+- **Cleaning.** `clean_script` removes filler words, long pauses and the words you name in `removeWords`. It really cuts videos, moves later clips on the track up, and lists every word and pause it changed. A video that plays beside its own separate sound is refused, because cutting one alone would put them out of step.
+- **Sounds.** An audio clip plays from its first word to its last. Place it before or while its speech is recognized and then use `transcribe_track`, which keeps every word where it is on the timeline.
+- **Captions.** `"action": "enable"` captions one clip, so after a cut `source_set` as above captions all of them. `"action": "bilingual"` shows a second language, one line that you wrote for each entry of `secondLanguage.lines` in `read_captions`, and those lines keep their times. `save_caption_preset` keeps the look of the captions for later use in the same project, and `"action": "preset_apply"` brings it back.
 
 ## 5. When the project has changed
 
@@ -303,14 +342,14 @@ A success is `{"ok":true,"result":{...}}`. A failure has an HTTP error status an
 | 2 | Wrong command or arguments |
 | 3 | The project has changed, is busy, or is not in a state that allows this |
 | 4 | The key is missing, not valid or not allowed to do this |
-| 5 | The export failed or was cancelled |
+| 5 | The job failed or was cancelled |
 | 6 | No valid answer from the service, or `--timeout` was reached |
 
 With `--json`, errors are JSON too, one object per line on stderr, with the error code of the API.
 
 ## Scopes
 
-`--scopes` takes a comma-separated list. `--project <id>` limits a key to one project. Such a key cannot have `create`. Almost every key needs `read`: without it, a client cannot read a timeline or follow an export.
+`--scopes` takes a comma-separated list. `--project <id>` limits a key to one project. Such a key cannot have `create`. Almost every key needs `read`: without it, a client cannot read a timeline or follow a job.
 
 | Scope | Allows |
 | --- | --- |
@@ -318,7 +357,7 @@ With `--json`, errors are JSON too, one object per line on stderr, with the erro
 | `create` | Create projects |
 | `import` | List the approved media roots and import files from them |
 | `upload` | Upload files and import them |
-| `edit` | Change projects, cancel jobs that change them, save, rename and delete caption looks, save and restore versions, delete the versions that this key saved |
+| `edit` | Change projects, start and cancel transcriptions, save, rename and delete caption looks, save and restore versions, delete the versions that this key saved |
 | `propose` | Propose edits |
 | `review` | Approve and reject proposals |
 | `export` | Start and cancel exports, delete exported files |
@@ -328,7 +367,7 @@ What a key does not protect against:
 - **SSH access.** Anyone who can open a shell on the server as the service's account, or use Docker there, has the whole library without a key. A key limits what goes through the API and nothing else. For anyone else, use a [separate account](#an-account-for-the-api-only).
 - **Files in the media roots.** `import` shows everything in the approved roots, also with a key for one project. Keep other files out of them.
 - **Bad edits.** `edit` can empty a timeline, and enough edits push out the automatic versions. A revision is a short checksum: it catches every normal change, but a client with `edit` could build a cut on purpose that has the same revision as an older one. Use `propose` for anyone you want to check, and `save_version` before large changes.
-- **Load.** `upload` and `export` can fill the disk and keep the processor busy. `read` can keep it busy too, with `render_frames`.
+- **Load.** `upload` and `export` can fill the disk and keep the processor busy. `edit` can keep it busy for hours, with `start_transcription`. `read` can keep it busy too, with `render_frames`.
 - **A copied token.** It works for whoever has it until it expires or is revoked.
 
 No key can delete a project, make other keys or reach files outside the media roots.
@@ -360,4 +399,4 @@ occ_server key list
 occ_server key revoke KEY_ID
 ```
 
-The next request with that key is refused with exit code 4. The service needs no restart. An export that the key already started continues.
+The next request with that key is refused with exit code 4. The service needs no restart. A job that the key already started continues.

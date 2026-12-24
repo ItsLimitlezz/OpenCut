@@ -89,6 +89,7 @@ export const ERROR_STATUS = {
   checksum_mismatch: 422,
   edit_rejected: 422,
   export_rejected: 422,
+  transcription_rejected: 422,
   import_failed: 422,
   internal: 500,
   unavailable: 503,

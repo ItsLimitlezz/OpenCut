@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { seedKeystore } from '../keystore.ts';
 import { JOB_KINDS } from './job-kinds.ts';
 import { killProcesses } from './job-processes.ts';
-import { type FrozenInput, type PaidRequest, type TaskError, writeResult } from './job-record.ts';
+import { type FrozenInput, type PaidRequest, sharedFolder, type TaskError, writeResult } from './job-record.ts';
 import { BUILD_ID, type StartMessage, type StoredMessage, type WorkerMessage } from './job-runner.ts';
 
 /** Without the callback, a service that has just died would end this process before it could end what it started. */
@@ -48,6 +48,7 @@ async function work() {
   if (!process.connected) process.exit(1); // The service died while this was loading, perhaps before anybody listened for that.
   return run(input, {
     folder,
+    shared: sharedFolder(folder),
     update: (progress) => tell({ progress }),
     paid,
     async beforePaidRequest(provider) {

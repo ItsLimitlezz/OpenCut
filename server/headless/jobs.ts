@@ -21,6 +21,7 @@ import {
   jobStore,
   type Outcome,
   readResult,
+  removeAttempts,
   removeWork,
 } from './job-record.ts';
 import { runAttempt } from './job-runner.ts';
@@ -33,6 +34,7 @@ const MAX_INTERRUPTIONS = 3;
 const SAVE_PROGRESS_MS = 5_000;
 const CANCEL_WAIT_MS = 15_000;
 const STOP_WAIT_MS = 5_000;
+const RESUME_WAIT_MS = 5_000;
 
 const analysisLimiter = new TaskLimiter(1);
 /** Renders wait in one queue with the exports of the operator's MCP tools. */
@@ -65,7 +67,7 @@ const STOPPED = new DOMException('The service is stopping', 'AbortError');
 
 const failed = (code: string, retryable: boolean, message: string): Outcome => ({ status: 'failed', error: { code, message, retryable } });
 const INPUT_LOST = failed('service_restarted', true, 'The service stopped before this job finished, and it cannot go on from there. Start it again.');
-const KEEPS_DYING = failed('interrupted_repeatedly', false, `This job was interrupted ${MAX_INTERRUPTIONS} times, perhaps because it needs more memory than the server has. Use a shorter range or a lower resolution.`);
+const KEEPS_DYING = failed('interrupted_repeatedly', false, `This job was interrupted ${MAX_INTERRUPTIONS} times, perhaps because it needs more memory than the server has. Give the server more, or make the job smaller: export a shorter range or a lower resolution, or transcribe with a smaller speech model.`);
 const SUBMISSION_UNKNOWN = failed('submission_unknown', false, 'This job sent a paid request and stopped before it knew the result. The request was not sent again. Look at the account of the provider before you repeat the job.');
 const OUTDATED = failed('service_outdated', true, 'OpenChatCut was updated while the service was running. Restart the service, then start the job again.');
 
@@ -167,7 +169,7 @@ async function attempt(entry: ActiveJob): Promise<Outcome | undefined> {
     };
     await save(entry);
     const folder = attemptFolder(job);
-    await removeLeftover(jobFolder(job));
+    await removeAttempts(job);
     await mkdir(folder, { recursive: true, mode: 0o700 });
     // Preparing cannot be stopped, but nobody has to wait for it.
     signal.throwIfAborted();
@@ -214,13 +216,13 @@ function unexpected(error: unknown, { id }: Job): Outcome {
 }
 
 /** How a job that has no worker ends, or undefined if it has to run (again). The order matters. */
-async function conclude(job: Job, kind: JobKind): Promise<Outcome | undefined> {
+async function conclude(job: Job, kind: JobKind, signal: AbortSignal): Promise<Outcome | undefined> {
   // Whatever happened after it, what is in the library is done.
   const committed = await kind.committed(job);
   if (committed) return committed;
   if (job.cancelRequested) return { status: 'cancelled' };
   const end = await readResult(job);
-  if (end && 'result' in end) return kind.commit(job, end.result, attemptFolder(job));
+  if (end && 'result' in end) return kind.commit(job, end.result, attemptFolder(job), signal);
   if (job.paid?.state === 'submitting') return SUBMISSION_UNKNOWN;
   if (end) {
     log(`job ${job.id} failed`)(end.error.stack ?? end.error.message);
@@ -247,12 +249,15 @@ async function finish(entry: ActiveJob, outcome: Outcome): Promise<void> {
 /** End the job, or let go of it if the service stops. False if it has to run (again). */
 async function settle(entry: ActiveJob, known?: Outcome): Promise<boolean> {
   const job = entry.job!;
-  const outcome = known && job.paid ? SUBMISSION_UNKNOWN : known ?? await conclude(job, entry.kind).catch((error: unknown) => unexpected(error, job));
+  const { kind, controller: { signal } } = entry;
+  const outcome = known && job.paid ? SUBMISSION_UNKNOWN : known ?? await conclude(job, kind, signal).catch((error: unknown) => (
+    signal.aborted && error === signal.reason ? undefined : unexpected(error, job)
+  ));
   if (outcome) {
     await finish(entry, outcome).catch(log(`could not tidy up after job ${job.id}`));
     return true;
   }
-  if (entry.controller.signal.reason !== STOPPED) return false;
+  if (signal.reason !== STOPPED) return false;
   // Not an interruption: the next service runs it as if it had waited all the time.
   entry.job = requeued(entry.job!);
   await save(entry);
@@ -391,7 +396,10 @@ export async function recoverJobs(): Promise<void> {
 export function resumeJobs(): void {
   const waiting = [...active.values()].sort((left, right) => left.job!.createdAt - right.job!.createdAt);
   void (async () => {
-    for (const entry of waiting) if (!await settle(entry)) void follow(entry);
+    for (const entry of waiting) {
+      const settled = settle(entry).then((isSettled) => { if (!isSettled) void follow(entry); });
+      await waitAtMost(settled, RESUME_WAIT_MS); // Its edit may have to wait for another editor.
+    }
   })();
 }
 

@@ -33,7 +33,7 @@ export type ExportResult = { readonly codec: Codec };
 export const outputFile = (folder: string, codec: Codec) => join(folder, `output.${EXPORT_MEDIA[codec].ext}`);
 
 /** One line without host paths. The scrubber alone misses folders with unusual names. */
-function publicMessage(error: { readonly message: string }): string {
+export function publicMessage(error: { readonly message: string }): string {
   let { message } = error;
   for (const directory of [uploadDir(), runtimeProfile().rootDir]) {
     message = message.replaceAll(directory, '…');

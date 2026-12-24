@@ -64,7 +64,7 @@ export function watchLimits(tempDir: string, limits: JobLimits, onBreach: (error
     if (await memoryOf(tempDir) > limits.memoryBytes) {
       return {
         code: 'job_memory_limit',
-        message: `The job was stopped because it needed more than ${(limits.memoryBytes / GIB).toFixed(1)} GiB of memory. Use a shorter range or a lower resolution, or give the server more memory.`,
+        message: `The job was stopped because it needed more than ${(limits.memoryBytes / GIB).toFixed(1)} GiB of memory. Give the server more, or make the job smaller: export a shorter range or a lower resolution, or transcribe with a smaller speech model.`,
         retryable: false,
       };
     }

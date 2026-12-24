@@ -1,6 +1,6 @@
 # Headless OpenChatCut
 
-The service runs the offline editing tools and the renderer on a CPU-only Linux server, without a desktop, web editor or user accounts. One trusted operator runs it. Other machines work on its projects over SSH with [keys that can be limited and revoked](REMOTE.md). The renderer uses a bundled headless Chromium process. The container has no network, so cloud providers and other outbound services are unavailable. Transcription does not run unattended yet. An export that a restart interrupts goes on by itself: see [Jobs and restarts](#jobs-and-restarts).
+The service runs the offline editing tools and the renderer on a CPU-only Linux server, without a desktop, web editor or user accounts. One trusted operator runs it. Other machines work on its projects over SSH with [keys that can be limited and revoked](REMOTE.md). The renderer uses a bundled headless Chromium process. The container has no network, so cloud providers and other outbound services are unavailable. Speech is recognized on the server itself. An export or a transcription that a restart interrupts goes on by itself: see [Jobs and restarts](#jobs-and-restarts).
 
 ## Install and check
 
@@ -71,18 +71,18 @@ Use `occ_compose down` to remove the service while preserving the volumes. Avoid
 
 ## Jobs and restarts
 
-Work that takes long, such as an export, runs as a job in a process of its own. The client that started it may disconnect. A job works on a frozen copy of the project, so later edits do not change it.
+Work that takes long, an export or a transcription, runs as a job in a process of its own. The client that started it may disconnect. An export works on a frozen copy of the project, so later edits do not change it. A transcription works on one media file, so the project may be edited meanwhile.
 
-- **After a stop, a crash or a restart** the next service goes on with every unfinished job, under the same job id. An interrupted export renders again from its first frame. It ends with one file, however often it was interrupted.
+- **After a stop, a crash or a restart** the next service goes on with every unfinished job, under the same job id. An interrupted export renders again from its first frame. It ends with one file, however often it was interrupted. An interrupted transcription keeps the parts that are done, of about five minutes each, and stores its words once.
 - **After three crashes** of the job or of the service during it, the job fails with `interrupted_repeatedly`. A normal stop does not count. After the first crash an export renders one frame at a time, which needs less memory and takes longer.
-- **Limits.** Exports run one at a time, unless `OPENCHATCUT_MAX_ACTIVE_EXPORTS` allows up to 4. A job is stopped and fails with `job_memory_limit` when it needs more than three quarters of the memory of the container, with `job_timeout` after 12 hours or when it no longer makes progress, and with `storage_full` when a disk has less than 1 GiB left. Each project can have 20 unfinished jobs.
-- **Edits.** A job that changes the project does so once, and only if the project is still at the revision that the job worked on. Otherwise it fails with `stale_revision`.
+- **Limits.** Exports run one at a time, unless `OPENCHATCUT_MAX_ACTIVE_EXPORTS` allows up to 4. Transcriptions run one at a time, next to the exports. A job is stopped and fails with `job_memory_limit` when it needs more than three quarters of the memory of the container, with `job_timeout` after 12 hours or when it no longer makes progress, and with `storage_full` when a disk has less than 1 GiB left. Each project can have 20 unfinished jobs.
+- **Edits.** A transcription stores its words with the asset, whatever else has changed in the project. While somebody else is editing the project, it waits. It fails with `source_changed` if the media file was changed or replaced meanwhile, and with `asset_removed` if the asset is gone.
 
-An unfinished job keeps its frozen copy in the library under `headless/job-inputs`.
+An unfinished job keeps its frozen copy and its finished parts in the library under `headless/job-inputs`.
 
 ## Transcription
 
-The image holds the Whisper model `small` (190 MB) and recognizes speech on the CPU, without a network. On an old server that is busy, 45 seconds of speech took about three minutes. Keep 1 GB of memory free for it.
+The image holds the Whisper model `small` (190 MB) and recognizes speech on the CPU, without a network. On an old server that is busy, 45 seconds of speech took about three minutes, and much longer while other programs kept its CPU busy. Keep 1 GB of memory free for it. Clients start it with the operation `start_transcription`: see [Cut a recording by its words](REMOTE.md#cut-a-recording-by-its-words). Whisper usually leaves out "um" and "uh": in a test with spontaneous English it wrote down none of 16. `clean_script` cannot remove what is not written down.
 
 To use another model, set `ASR_MODEL` in `.env` to `tiny`, `base`, `medium` or `large-v3-turbo` and run the installer again. The first two are faster and mishear more. The last two are 540 and 570 MB, and slow without a GPU.
 

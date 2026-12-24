@@ -6,7 +6,7 @@ import { JOB_KINDS } from '../job-kinds.ts';
 import { type Job, JOB_STATUSES, jobView } from '../job-record.ts';
 import { cancelJob, getJob, listJobs, startJob } from '../jobs.ts';
 import type { ExportArguments } from '../kinds/export.ts';
-import { EXPECTED_REVISION, PAGE, page, type PageArguments, PROJECT_ID, recordId } from '../schema.ts';
+import { EXPECTED_REVISION, PAGE, page, type PageArguments, PROJECT_ID, recordId, REQUEST_ID } from '../schema.ts';
 
 interface OneJob {
   readonly projectId: string;
@@ -44,11 +44,7 @@ export const jobOperations: readonly Operation[] = [
           maximum: MAX_VIDEO_BITRATE_BPS,
           description: 'Bits per second, for h264 and vp8. Default: chosen from size and frame rate.',
         },
-        requestId: {
-          type: 'string',
-          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-          description: 'A new lowercase UUID that becomes the job id. Sending the same request again returns the same job, so it is safe after a lost reply. To repeat a failed export, use another one.',
-        },
+        requestId: REQUEST_ID,
       },
       required: ['projectId'],
       additionalProperties: false,
