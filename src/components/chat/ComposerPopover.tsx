@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { uiSize } from '../../handheld/uiMode';
 import { theme, themeAlpha } from '../../theme';
 import { placeChatPopover, type ChatPopoverPlacement, type PopoverRect } from './chatPopoverGeometry';
 
@@ -36,7 +37,7 @@ export function ComposerPopover({
         anchor: anchor.getBoundingClientRect(),
         boundary: boundary?.getBoundingClientRect() ?? viewportBoundary(),
         viewport: { width: window.innerWidth, height: window.innerHeight },
-        requestedWidth: width,
+        requestedWidth: uiSize(width, width * 1.3),
       }));
     };
     place();

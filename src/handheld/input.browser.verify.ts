@@ -107,6 +107,10 @@ try {
   assert.equal(await focus(), 'beside', 'a button that is busy after its press hands focus to the nearest control');
   assert.equal(await evaluate(`return document.querySelector('[data-hh-focus]')?.id`), 'beside', 'and the ring goes along');
 
+  await log();
+  await press('down', 'right', 'a');
+  assert.deepEqual(await log(), ['word1'], 'the words of a transcript, plain text to a mouse, can be reached and cut');
+
   // Sheet: focus stays inside, and returns to what opened it
   await focusOn('sheet');
   await press('a');
@@ -133,6 +137,11 @@ try {
     assert.equal(await focus(), name, `${name}: focus returns to its button`);
     assert.equal(await evaluate(`return document.activeElement.hasAttribute('data-hh-focus')`), true, `${name}: and still shows`);
   }
+  await focusOn('outside');
+  await press('a', 'a');
+  assert.equal(await focus(), 'escape-ok', 'the item of a menu opens a dialog in its place');
+  await press('b');
+  assert.equal(await focus(), 'outside', 'closing that gives focus back to the button of the menu');
   await focusOn('late');
   await press('a');
   await evaluate('await new Promise((r) => setTimeout(r, 200))');
@@ -188,6 +197,10 @@ try {
   assert.ok(Number(await value('#range')) > 53, 'holding moves faster');
   assert.equal((await log()).filter((line) => line === 'gesture:end').length, 1, 'a run of steps is one undo group');
 
+  await focusOn('range');
+  await press('a');
+  assert.equal(await focus(), 'color', 'A goes on to what is beside a slider, where left and right cannot');
+
   // On-screen keyboard
   await focusOn('note');
   await press('a');
@@ -222,6 +235,12 @@ try {
   await focusOn('color');
   await press('a', 'x', 'up', 'a', 'a', 'a', 'a', 'a', 'a', 'menu');
   assert.deepEqual((await log()).filter((line) => line.startsWith('color')), ['color:#111111']);
+  await focusOn('date');
+  await press('a');
+  await evaluate(`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(document.activeElement, '2026-12-31');
+    document.activeElement.dispatchEvent(new Event('input', { bubbles: true }));`);
+  await press('menu');
+  assert.deepEqual((await log()).filter((line) => line.startsWith('date')), ['date:2026-12-31'], 'a date is typed whole: the field takes no part of one');
   await focusOn('ctx');
   await press('rs');
   assert.deepEqual(await log(), ['ctx:true'], 'R3 opens the right-click menu at the control');

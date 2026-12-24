@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Icon } from '../components/icons';
-import { WorkflowDialog } from '../components/WorkflowDialog';
+import { openWorkflowDialog, WorkflowDialog } from '../components/WorkflowDialog';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { getLocale } from '../i18n/locale';
 import { canQuote, cloneVariant, pointLines, newPoint, draftProduct, makeBrief, parseTransfer, scenarioValues, selectBundle,
@@ -80,7 +80,7 @@ function LibraryDialog({ mode = 'library', disabled, seed, insert, importPhotos,
   // Close before React removes the dialog so the browser can restore its opener.
   useLayoutEffect(() => {
     const root = dialog.current!;
-    root.showModal();
+    openWorkflowDialog(root);
     let live = true;
     list().then(rows => {
       if (live) { setItems(rows); choose(rows[0]); }

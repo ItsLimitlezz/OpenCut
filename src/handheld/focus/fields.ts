@@ -1,7 +1,7 @@
 // What kind of control an element is, and how to change its value so that
 // React and native listeners both notice.
 const NOT_TEXT = new Set([
-  'button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit',
+  'button', 'checkbox', 'color', 'date', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit',
 ]);
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement;

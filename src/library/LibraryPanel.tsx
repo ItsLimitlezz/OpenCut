@@ -142,7 +142,8 @@ export function LibraryPanel({ reviewProject, semanticScopeId, templates, onAddT
   const mainTab = chosenTab ?? ownTab;
   const setMainTab = onMainTabChange ?? setOwnTab;
   const [subTab, setSubTab] = useState<(typeof SUB_TABS)[number]>('MG 动画');
-  const [extensionOpen, setExtensionOpen] = useState(false);
+  // Tied to its tab: the handheld editor changes mainTab from outside, and must get that tab's content.
+  const [extensionTab, setExtensionTab] = useState<string | null>(null);
   const [directoryImportError, setDirectoryImportError] = useState<string | null>(null);
   const directoryImport = useDirectoryImport({
     projectId: semanticScopeId,
@@ -202,12 +203,12 @@ export function LibraryPanel({ reviewProject, semanticScopeId, templates, onAddT
     <section className="cc-library-panel">
       <div className="cc-main-tabs">
         {MAIN_TABS.map((tab) => (
-          <button key={tab} onClick={() => { setExtensionOpen(false); setMainTab(tab); }}
+          <button key={tab} onClick={() => { setExtensionTab(null); setMainTab(tab); }}
             className={`cc-main-tab${mainTab === tab ? ' selected' : ''}`}>{t(tab)}</button>
         ))}
       </div>
-      {extensionOpen ? (
-        <ExtensionCenter onClose={() => setExtensionOpen(false)} />
+      {extensionTab === mainTab ? (
+        <ExtensionCenter onClose={() => setExtensionTab(null)} />
       ) : isCaptions ? (
         <CaptionsPanel playerRef={playerRef} fps={fps} items={items} captionTracks={captionTracks} onSetCaptions={onSetCaptions} onUpdateCaptions={onUpdateCaptions} />
       ) : isTranscript ? (
@@ -260,7 +261,7 @@ export function LibraryPanel({ reviewProject, semanticScopeId, templates, onAddT
         </div>
         <button
           type="button"
-          onClick={() => setExtensionOpen(true)}
+          onClick={() => setExtensionTab(mainTab)}
           style={{
             display: 'flex',
             alignItems: 'center',

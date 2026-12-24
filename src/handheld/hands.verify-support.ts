@@ -56,7 +56,7 @@ export function padHands(app: HandheldApp): Hands {
         const beside = b.right <= a.left || b.left >= a.right, above = b.bottom <= a.top || b.top >= a.bottom;
         const across = dx < 0 ? ['left', 'right'] : ['right', 'left'], along = dy < 0 ? ['up', 'down'] : ['down', 'up'];
         const [first, second] = above && (!beside || Math.abs(dy) > Math.abs(dx)) ? [along, across] : [across, along];
-        return { there: from === to, from: from.outerHTML.slice(0, 80) + a.x + ',' + a.y, ways: [first[0], second[0], second[1], first[1]] };
+        return { there: from === to, from: from.outerHTML.slice(0, 80) + from.textContent.slice(0, 80) + a.x + ',' + a.y, ways: [first[0], second[0], second[1], first[1]] };
       })()`);
       if (!at) { await wait(200); continue; }
       if (at.there) return;

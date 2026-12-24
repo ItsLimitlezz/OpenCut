@@ -25,7 +25,7 @@ export function pushScope(scope: FocusScope): () => void {
 }
 
 const OVERLAYS = [
-  '[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', '[aria-modal="true"]',
+  'dialog[open]', '[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', '[aria-modal="true"]',
   '.cc-chat-popover', '.cc-media-popover', '.cc-caption-style-menu', '.cc-track-create-menu',
   '.cc-tx-popover', '.cc-capedit-pop', '.cc-modal-backdrop',
   // Several dialogs and the clip menu carry no role, only an inline fixed box.
@@ -77,13 +77,30 @@ export function heldLayer(): Layer {
   return held.layer;
 }
 
+const watchers = new Set<() => void>();
+/** `fn` runs whenever a menu or dialog may be about to open or close. */
+export function watchLayer(fn: () => void): () => void {
+  watchers.add(fn);
+  return () => { watchers.delete(fn); };
+}
+
 /** A button may open or close something; look again after it. */
 export function forgetLayer(): void {
   held = null;
+  for (const fn of watchers) fn();
 }
 
 // What to focus again when an overlay goes away.
-const openers = new WeakMap<HTMLElement, HTMLElement>();
+const openers = new WeakMap<Element, HTMLElement>();
+
+/** A menu can be replaced by what its item opened; the way back is then the one of the menu. */
+function openerOf(overlay: Element): HTMLElement | null {
+  for (let node: Element | null = overlay; node; node = node.parentElement) {
+    const opener = openers.get(node);
+    if (opener) return opener.isConnected ? opener : openerOf(opener);
+  }
+  return null;
+}
 
 /** Bring focus into the top layer after something opened or closed. */
 export function settleFocus(opener?: HTMLElement | null): void {
@@ -136,7 +153,7 @@ function closeWithoutEscape(overlay: HTMLElement): void {
 }
 
 function escape(overlay: HTMLElement): void {
-  const opener = openers.get(overlay);
+  const opener = openerOf(overlay);
   // Any change inside means Escape did something, such as a warning about unsaved
   // work or a rename that was cancelled. Forcing the overlay shut would undo that.
   let reacted = false;

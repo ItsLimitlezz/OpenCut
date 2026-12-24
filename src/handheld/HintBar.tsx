@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useT } from '../i18n/locale';
-import { hasOverlay } from './focus/scopes';
+import { hasOverlay, watchLayer } from './focus/scopes';
 import { padInputLabel, type PadContext } from './gamepad/padActions';
 import { effectivePadMap, padInputFor, subscribePadmap } from './gamepad/padmap';
 import { isOskOpen, subscribeOsk } from './osk/oskStore';
@@ -29,21 +29,29 @@ const HINTS: Record<PadContext, readonly Hint[]> = {
 
 /** React has drawn, or removed, what a press opened. */
 const DRAWN_MS = 100;
+/** An open one may close by itself, when its work is done. */
+const RECHECK_MS = 500;
 
-/** Is one of the desktop's own menus or dialogs open? They tell no one, but nothing opens or closes them without a press. */
+/** Is a menu, picker or dialog open that the editor does not know of? Most tell no one, but they open on a press. */
 function useForeignOverlay(): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      const open = hasOverlay();
+      setOpen(open);
+      if (open) timer = setTimeout(check, RECHECK_MS);
+    };
     const look = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => setOpen(hasOverlay()), DRAWN_MS);
+      timer = setTimeout(check, DRAWN_MS);
     };
-    const presses = ['click', 'contextmenu', 'keydown'] as const;
-    for (const type of presses) window.addEventListener(type, look, true);
+    const unwatch = watchLayer(look);
+    window.addEventListener('click', look, true);
     return () => {
       clearTimeout(timer);
-      for (const type of presses) window.removeEventListener(type, look, true);
+      unwatch();
+      window.removeEventListener('click', look, true);
     };
   }, []);
   return open;

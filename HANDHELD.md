@@ -131,6 +131,10 @@ The hint bar at the bottom shows what the buttons do right now. It hides when yo
 | View | Quick menu: undo, copy, duplicate, ripple delete and more | Same |
 | Menu | All actions, with search | Same |
 
+On a slider, left and right on the D-pad change the value. **A** moves on to what is beside it:
+the exact value, then the keyframe buttons. In **Transcript**, choose **Edit** and press **A** on a
+word to cut it out of the video, or to bring it back.
+
 While you trim, and while the on-screen keyboard is open, the buttons change:
 
 | Button | Trimming | On-screen keyboard |

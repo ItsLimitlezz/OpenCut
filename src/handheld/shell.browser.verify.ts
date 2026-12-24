@@ -27,6 +27,16 @@ const SHEETS = `[...document.querySelectorAll('.hh-sheet')].filter((e) => e.chec
 const OUTSIDE = `[...document.querySelectorAll('.hh-topbar, .hh-topbar button, .hh-transport, .hh-hints, .hh-sheet, .hh-viewer')].filter((e) => e.checkVisibility()).filter((e) => {
   const r = e.getBoundingClientRect(); return r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1;
 }).map((e) => e.className + ' ' + (e.getAttribute('aria-label') ?? ''))`;
+/** Controls under another one of their panel at their middle, where a finger aims, even when scrolled into view. */
+const COVERED = `[...document.querySelectorAll('.hh-sheet button, .hh-topbar button, .hh-transport button')].filter((e) => {
+  const covered = () => {
+    const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    if (!e.checkVisibility({ visibilityProperty: true }) || e.disabled || r.width < 2 || y > innerHeight || y < 0) return false;
+    const top = document.elementFromPoint(x, y), other = top?.closest('button');
+    return other && !e.contains(top) && !other.contains(e) && other.closest('.hh-sheet') === e.closest('.hh-sheet');
+  };
+  return covered() && (e.scrollIntoView({ block: 'nearest', inline: 'nearest' }), covered());
+}).map((e) => e.getAttribute('aria-label') || e.title || e.textContent)`;
 
 const HINTS = `[...document.querySelectorAll('.hh-hint')].map((hint) => hint.lastChild.data)`;
 /** Which of the heavy parts render when \`selector\` is clicked. React replaces the child of a component that rendered. */
@@ -114,6 +124,36 @@ try {
   const idle = ['ChatPanel', 'HandheldTimeline', 'LibraryPanel', 'PreviewPanel'];
   for (const id of ['menu', 'inspector', 'mixer', 'mixer']) assert.deepEqual(await run(rendersOn(`[data-hh-tab="${id}"]`)), idle, `${id} opens by itself`);
 
+  // ── Each part of the library shows its own content, with every button in sight ──
+  await click('[data-hh-tab="library"]');
+  await run(`([...document.querySelectorAll('.cc-library-tabs button')].find((button) => button.textContent === 'Sound Effects').click(), true)`);
+  await until(`document.querySelector('.cc-sound-row')`, 'the sounds');
+  assert.equal(await run(`(() => {
+    const [play, name, , , add] = document.querySelector('.cc-sound-row').children, list = document.querySelector('.cc-sound-list');
+    const box = (e) => e.getBoundingClientRect();
+    return box(play).right <= box(name).left && box(add).right <= box(list).right && box(play).bottom <= box(play.closest('.cc-sound-row').parentElement).bottom;
+  })()`), true, 'a sound has room for its buttons');
+  await run(`([...document.querySelectorAll('.cc-library-panel button')].find((button) => button.textContent.includes('Extension Center')).click(), true)`);
+  await until(`document.querySelector('.cc-library-panel [aria-label="Back to library"]')`, 'the extension center');
+  await click('.hh-segments button:last-child');
+  await until(`document.querySelector('.cc-skill-actions')`, 'the skills after the extension center');
+  assert.deepEqual(await run(`[...document.querySelectorAll('.hh-sheet button')].filter((e) => e.checkVisibility() && !e.checkVisibility({ opacityProperty: true })).map((e) => e.title)`), []);
+  await click('[data-hh-tab="library"]');
+
+  // ── A browser dialog of the desktop leaves the keyboard and the controller usable ──
+  await click('[data-hh-tab="agent"]');
+  await click('.hh-agent .pl-trigger');
+  await until(`document.querySelector('.pl-dialog input:enabled')`, 'the product library');
+  await press('down');
+  assert.equal(await run(`document.activeElement.type`), 'search', 'focus is in the dialog');
+  await press('a');
+  assert.equal(await run(reachable('.hh-osk button')), true, 'the keyboard is above the dialog');
+  for (const open of [true, false]) {
+    await press('b');
+    assert.deepEqual(await run(`[${SHEETS}, !!document.querySelector('dialog[open]'), !!document.querySelector('.hh-osk')]`), [['agent'], open, false], 'B closes one at a time');
+  }
+  await click('[data-hh-tab="agent"]');
+
   // ── The same with the controller ──
   for (const [button, sheets] of [['menu', ['menu']], ['rb', ['media']], ['rb', ['transcript']], ['lb', ['media']], ['lb', ['agent']], ['b', []]] as const) {
     await press(button);
@@ -157,6 +197,11 @@ try {
   assert.deepEqual(await run(HINTS), ['Select', 'Back', 'Scroll', 'Play/pause'], 'the panel buttons do nothing under a menu');
   await press('b');
   assert.ok((await run<string[]>(HINTS)).includes('Switch panel'), 'and are back with the panel');
+  await click('[data-hh-tab="transcript"]');
+  await run(`document.querySelector('.hh-sheet:not([hidden]) select').focus()`);
+  await press('a');
+  assert.deepEqual(await run(HINTS), ['Select', 'Back', 'Scroll', 'Play/pause'], 'the same for the list of a drop-down');
+  await press('b');
   await press('b');
 
   // ── A folder outside the allowed ones is no dead end ──
@@ -216,6 +261,7 @@ try {
       assert.deepEqual(await run(`[document.documentElement.scrollWidth, document.documentElement.scrollHeight]`), [width, height], `${at} fits the screen`);
       assert.deepEqual(await run(OUTSIDE), [], `${at}: nothing is cut off`);
       assert.deepEqual(await run(TOO_SMALL), [], `${at}: readable and tappable`);
+      if (id !== 'quick' && id !== 'export' && id !== 'files') assert.deepEqual(await run(COVERED), [], `${at}: every control can be hit`);
       if (id === 'export') {
         assert.equal(await run(reachable('.cc-export-cta')), true, `${at}: the export button stays on the screen`);
         await press('b');

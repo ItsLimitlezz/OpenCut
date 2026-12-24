@@ -4,7 +4,7 @@ import { pickOption, promptDialog, type PickerOption } from '../dialogs/dialogs'
 import { openOsk } from '../osk/oskStore';
 import { isTextField, sendKey, setFieldValue } from './fields';
 import { focusedIn } from './focusables';
-import { focusRoot, hasOverlay, settleFocus } from './scopes';
+import { focusRoot, hasOverlay, moveFocus, settleFocus } from './scopes';
 
 function accessibleName(el: HTMLInputElement | HTMLSelectElement): string {
   return el.getAttribute('aria-label') ?? (el.title || (el.labels?.[0]?.firstChild?.textContent ?? '').trim());
@@ -23,12 +23,14 @@ export async function openSelect(select: HTMLSelectElement): Promise<void> {
   commit(select);
 }
 
-/** The native color picker cannot be driven by a pad; the value itself can be typed. */
-async function openColor(input: HTMLInputElement): Promise<void> {
-  const entered = await promptDialog(accessibleName(input) || t('颜色（十六进制）'), input.value);
-  const hex = /^#?([\da-f]{6})$/i.exec(entered?.trim() ?? '')?.[1];
-  if (!hex || !input.isConnected) return;
-  setFieldValue(input, `#${hex.toLowerCase()}`);
+/** The native color and date pickers cannot be driven by a pad; the value itself can be typed. */
+async function openPicker(input: HTMLInputElement): Promise<void> {
+  const date = input.type === 'date';
+  const name = accessibleName(input);
+  const entered = await promptDialog(date ? `${name} (YYYY-MM-DD)` : name || t('颜色（十六进制）'), input.value);
+  const typed = (date ? /^\d{4}-\d\d-\d\d$/ : /^#?[\da-f]{6}$/i).exec(entered?.trim() ?? '')?.[0].toLowerCase();
+  if (!typed || !input.isConnected) return;
+  setFieldValue(input, date ? typed : `#${typed.replace('#', '')}`);
   commit(input);
 }
 
@@ -37,8 +39,10 @@ export function activateFocused(): void {
   // Something opened by itself, or focus was lost: show where it is before anything is chosen.
   if (!el) settleFocus();
   else if (el instanceof HTMLSelectElement) void openSelect(el);
-  else if (el instanceof HTMLInputElement && el.type === 'color') void openColor(el);
+  else if (el instanceof HTMLInputElement && (el.type === 'color' || el.type === 'date')) void openPicker(el);
   else if (isTextField(el)) openOsk(el);
+  // Left and right change a slider, so they cannot leave it for the exact value and the keyframes beside it. A does.
+  else if (el.matches('[type="range"],[role="slider"]')) moveFocus('right');
   else {
     // Some buttons answer Enter and not click (the inspector's number fields).
     // Other elements get only the click: with both, a toggle would flip twice.

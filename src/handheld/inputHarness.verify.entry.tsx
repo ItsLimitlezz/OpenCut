@@ -51,8 +51,8 @@ function EscapeDialog({ onClose }: { onClose: () => void }) {
   return <div style={fixed} role="dialog"><button id="escape-ok">ok</button></div>;
 }
 
-/** Like the track menus: closes on a press outside. */
-function OutsideMenu({ onClose }: { onClose: () => void }) {
+/** Like the track menus: closes on a press outside. Its item puts a dialog in its place. */
+function OutsideMenu({ onClose, onItem }: { onClose: () => void; onItem: () => void }) {
   const [name, setName] = useState('');
   useEffect(() => {
     const onDown = (event: PointerEvent) => { if (!(event.target as Element).closest?.('#outside-menu')) onClose(); };
@@ -60,7 +60,7 @@ function OutsideMenu({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('pointerdown', onDown, true);
   }, [onClose]);
   return <div id="outside-menu" role="menu" style={{ position: 'fixed', left: 20, top: 20, zIndex: 60 }}>
-    <button role="menuitem" tabIndex={-1} id="menu-item">item</button>
+    <button role="menuitem" tabIndex={-1} id="menu-item" onClick={onItem}>item</button>
     <input id="menu-name" value={name} onChange={(event) => setName(event.target.value)} />
   </div>;
 }
@@ -139,6 +139,12 @@ function Main({ root, openSheet }: { root: RefObject<HTMLDivElement | null>; ope
       </div>
       <button id="busy" disabled={busy} style={{ position: 'absolute', left: 1000, top: 140, width: 90, height: 44 }} onClick={() => setBusy(true)}>busy</button>
       <button id="beside" style={{ position: 'absolute', left: 1100, top: 140, width: 90, height: 44 }}>beside</button>
+      <span style={{ position: 'absolute', left: 1120, top: 220 }}>
+        <span id="word0" className="cc-tx-word" onClick={() => log.push('word0')}>So</span> <span id="word1" className="cc-tx-word" onClick={() => log.push('word1')}>this</span>
+      </span>
+      <label style={{ position: 'absolute', left: 1000, top: 420 }}>Until
+        <input id="date" type="date" onChange={(event) => log.push(`date:${event.target.value}`)} />
+      </label>
       <button id="below" style={{ width: 200, height: 44, marginTop: 10 }}>below</button>
       <button id="under" style={{ position: 'absolute', right: 0, bottom: 0, width: 300, height: 60 }} onClick={() => log.push('under')}>under</button>
       <textarea id="note" value={note} style={{ position: 'absolute', left: 20, bottom: 20, width: 400, height: 60 }}
@@ -147,7 +153,7 @@ function Main({ root, openSheet }: { root: RefObject<HTMLDivElement | null>; ope
       {overlay === 'guarded' && <GuardedDialog onClose={close} />}
       {overlay === 'away' && <ClickAwayDialog onClose={close} />}
       {overlay === 'escape' && <EscapeDialog onClose={close} />}
-      {overlay === 'outside' && <OutsideMenu onClose={close} />}
+      {overlay === 'outside' && <OutsideMenu onClose={close} onItem={() => setOverlay('escape')} />}
       {overlay === 'blur' && <BlurMenu choice={folder} onChoice={setFolder} onClose={close} />}
     </div>
   );

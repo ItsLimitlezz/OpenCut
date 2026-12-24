@@ -1,2 +1,4 @@
 /* The pad's focus ring. Wins over components that hide their own outline. */
 [data-hh-focus] { outline:2px solid var(--cc-accent) !important; outline-offset:2px !important; }
+/* While focus walks down a list, part of the next row shows, and the ring is not cut off at the edge. */
+html[data-cc-ui='handheld'] :is(a, button, input, select, textarea, summary, [tabindex], .cc-tx-word) { scroll-margin-block:2.5rem; }

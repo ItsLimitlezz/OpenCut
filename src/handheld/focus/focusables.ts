@@ -4,9 +4,12 @@ import { nextFocus, type Dir, type Rect } from './nextFocus';
 
 const FOCUSABLE = [
   'a[href]', 'button', 'input', 'select', 'textarea', 'summary',
-  '[tabindex]:not([tabindex="-1"])',
+  // Not a group: the viewer's transform frame takes only a mouse or a finger, and A did nothing on it.
+  '[tabindex]:not([tabindex="-1"],[role="group"])',
   // Roving-tabindex lists keep all but one item at -1; the pad reaches them all.
   '[role="option"]', '[role^="menuitem"]', '[role="tab"]', '[role="slider"]', '[role="button"]',
+  // Plain text to the desktop: a word that is chosen cuts itself out of the video, or takes the playhead there.
+  '.cc-tx-word',
 ].join(',');
 
 export function isVisible(el: Element): boolean {
@@ -52,7 +55,8 @@ export function releaseFocus(el: HTMLElement): void {
   el.blur();
   released = true;
 }
-export const isFocusLost = (): boolean => !released && document.activeElement === document.body;
+/** A dialog that opens before it has anything to choose takes focus itself. */
+export const isFocusLost = (): boolean => !released && !!document.activeElement?.matches('body, dialog');
 
 /** Notes where focus is, and shows it. Programmatic focus may not match :focus-visible, so the ring hangs on an attribute. Touch needs none. */
 export function markFocus(el: HTMLElement | null): void {
@@ -100,6 +104,29 @@ export function focusFirst(root: HTMLElement): boolean {
   return !!target;
 }
 
+interface Target { readonly el: HTMLElement; readonly rect: Rect }
+
+/** More than a screen away. A long transcript has thousands of words, and only the closest matter for one step. */
+const isFar = ({ left, right, top, bottom }: Rect): boolean =>
+  bottom < -innerHeight || top > 2 * innerHeight || right < -innerWidth || left > 2 * innerWidth;
+
+/** What focus can go to from `from`, near the screen or anywhere. */
+function targetsIn(root: HTMLElement, from: HTMLElement | null, near: boolean): Target[] {
+  const known = new Map<Element, Element | null>();
+  const targets: Target[] = [];
+  for (const el of root.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+    if (el === from) continue;
+    const rect = el.getBoundingClientRect();
+    if ((near && isFar(rect)) || !canFocus(el)) continue;
+    const scroller = scrollerOf(el, HIDES_CONTENT, known);
+    // Items scrolled out of view count only from inside their own list. Seen
+    // from outside, they would sit on top of whatever is really there.
+    if (scroller && !(from && scroller.contains(from)) && !intersects(rect, scroller.getBoundingClientRect())) continue;
+    targets.push({ el, rect });
+  }
+  return targets;
+}
+
 const gap = (a: Rect, b: Rect): number =>
   Math.max(0, a.left - b.right, b.left - a.right) + Math.max(0, a.top - b.bottom, b.top - a.bottom);
 
@@ -107,13 +134,9 @@ const gap = (a: Rect, b: Rect): number =>
 export function focusNearLast(root: HTMLElement): boolean {
   const from = lastRect;
   if (!from || !lastParents.includes(root)) return focusFirst(root);
-  const known = new Map<Element, Element | null>();
   let best: HTMLElement | null = null;
   let bestGap = Infinity;
-  for (const el of focusablesIn(root)) {
-    const rect = el.getBoundingClientRect();
-    const scroller = scrollerOf(el, HIDES_CONTENT, known);
-    if (scroller && !intersects(rect, scroller.getBoundingClientRect())) continue;
+  for (const { el, rect } of targetsIn(root, null, true)) {
     const distance = gap(rect, from);
     if (distance < bestGap) [best, bestGap] = [el, distance];
   }
@@ -124,7 +147,7 @@ export function focusNearLast(root: HTMLElement): boolean {
 /** The focused element inside `root`, if there is one that can still be seen. */
 export function focusedIn(root: HTMLElement): HTMLElement | null {
   const active = document.activeElement;
-  return active instanceof HTMLElement && active !== document.body && root.contains(active) && isVisible(active)
+  return active instanceof HTMLElement && active !== document.body && active !== root && root.contains(active) && isVisible(active)
     ? active : null;
 }
 
@@ -132,25 +155,19 @@ export function moveFocusIn(root: HTMLElement, dir: Dir): boolean {
   const from = focusedIn(root);
   const origin = from?.getBoundingClientRect() ?? lastRect;
   if (!origin) return focusFirst(root);
-  const known = new Map<Element, Element | null>();
-  const targets: { el: HTMLElement; rect: Rect }[] = [];
-  for (const el of focusablesIn(root)) {
-    if (el === from) continue;
-    const rect = el.getBoundingClientRect();
-    const scroller = scrollerOf(el, HIDES_CONTENT, known);
-    // Items scrolled out of view count only from inside their own list. Seen
-    // from outside, they would sit on top of whatever is really there.
-    if (scroller && !(from && scroller.contains(from)) && !intersects(rect, scroller.getBoundingClientRect())) continue;
-    targets.push({ el, rect });
-  }
-  const own = from && scrollerAlong(from, dir);
   // The rest of a list comes before what is around it: a footer below the list
   // is nearer than the rows that are still to be scrolled in, and would hide them.
-  for (const group of own && root.contains(own) ? [targets.filter(({ el }) => own.contains(el)), targets] : [targets]) {
-    const index = nextFocus(origin, group.map(({ rect }) => rect), dir);
-    if (index < 0) continue;
-    focusElement(group[index]!.el);
-    return true;
+  const list = from && scrollerAlong(from, dir);
+  const near = targetsIn(root, from, true);
+  let all: Target[] | null = null;
+  for (const within of list && root.contains(list) ? [list, root] : [root]) {
+    for (const find of [() => near, () => all ??= targetsIn(root, from, false)]) {
+      const targets = within === root ? find() : find().filter(({ el }) => within.contains(el));
+      const index = nextFocus(origin, targets.map(({ rect }) => rect), dir);
+      if (index < 0) continue;
+      focusElement(targets[index]!.el);
+      return true;
+    }
   }
   // Nothing that way: focus stays, unless it was lost and has to land somewhere.
   return from ? false : focusNearLast(root);
