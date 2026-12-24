@@ -286,7 +286,7 @@ The answer comes when the provider has replied, or after 30 seconds. Look at its
 | `failed` | It surely did not go through, and `message` says why |
 | `outcome_unknown` | It may have gone through, for example because the service was killed at that moment. It was not sent again. Look at the account of the provider before the agent asks again |
 
-You can repeat `approve_action` at any time, also after a restart or a lost answer. It never sends an action twice. After `outcome_unknown` it asks the provider again whether the request arrived, if that provider can tell. In the list, `stale` is an action whose project had changed, and `withdrawn` one whose run ended before anyone decided.
+You can repeat `approve_action` at any time, also after a restart or a lost answer. It never sends an action twice. After `outcome_unknown` it asks the provider again whether the request arrived, if that provider can tell. In the list, `stale` is an action whose project had changed, and `withdrawn` one whose run ended before anyone decided, or that [came back with a backup](HEADLESS.md#agents-after-a-restore).
 
 `list_questions` shows the questions, and `answer_question` answers them by the id of each field:
 

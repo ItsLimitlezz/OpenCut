@@ -9,7 +9,7 @@ const TIMEOUT_MS = 30_000;
 
 const gib = (bytes: number | null): string => (bytes === null ? 'unknown' : `${(bytes / 1024 ** 3).toFixed(1)} GiB`);
 
-function describe({ ok, version, uptimeSeconds, checks, freeDiskBytes, jobs, limits }: ServiceStatus): string {
+function describe({ ok, version, uptimeSeconds, checks, freeDiskBytes, jobs, waiting, limits }: ServiceStatus): string {
   const minutes = Math.floor(uptimeSeconds / 60);
   return [
     `OpenChatCut ${version}, up ${Math.floor(minutes / 60)}h ${minutes % 60}m: ${ok ? 'ready' : 'not ready'}`,
@@ -19,6 +19,7 @@ function describe({ ok, version, uptimeSeconds, checks, freeDiskBytes, jobs, lim
     ...jobs.unfinished.map(({ id, projectId, kind, status, progress }) => (
       `      ${id}  ${kind}  ${status}  ${Math.floor(progress * 100)}%  project ${projectId}`
     )),
+    `wait  ${waiting.approvals} approvals, ${waiting.questions} questions`,
   ].join('\n');
 }
 

@@ -66,6 +66,17 @@ export async function storeRequest<T extends AgentRequest>(
   });
 }
 
+/** How many requests of all projects wait for somebody. */
+export async function countPending<T extends StoredRecord & { readonly status: string }>(
+  store: Pick<ReturnType<typeof recordStore<T>>, 'projectIds' | 'list'>,
+): Promise<number> {
+  let pending = 0;
+  for (const projectId of await store.projectIds()) {
+    pending += (await store.list(projectId)).filter(({ status }) => status === 'pending').length;
+  }
+  return pending;
+}
+
 const changes = new EventEmitter().setMaxListeners(0);
 
 /** Call after storing a change for which a run may be waiting. */

@@ -8,7 +8,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { ProjectDoc } from '../../src/editor/types.ts';
 import { artifactFile, storeArtifact } from '../headless/artifacts.ts';
-import { recordStore } from '../headless/records.ts';
 import { uploadDir } from '../media-dir.ts';
 import { mediaReferenceManifestPath, registerMediaReference } from '../media-references.ts';
 import { EXPORT_MEDIA } from '../plugins/export-plan.ts';
@@ -40,12 +39,23 @@ await setStoredEntry(`versions:${projectId}`, [{ id: 'v1', doc: { version: 999, 
 const original = join(TEST_ROOT, 'original.mp4');
 writeFileSync(original, 'far away');
 await registerMediaReference(uploadDir(), 'far.mp4', original);
-const contents = recordStore('proposal-contents', () => null);
-await contents.write({ id: randomUUID(), projectId, createdAt: 1, doc: { src: src('proposed.mp4') } } as never);
-await recordStore('job-inputs', () => null).write({ id: randomUUID(), projectId, createdAt: 1, input: { src: src('frozen.wav') } } as never);
+/** The service has its own store for each of these, which decides whether a record is usable. */
+const write = async (kind: string, record: object): Promise<string> => {
+  const id = randomUUID();
+  const folder = join(runtimeProfile().rootDir, 'headless', kind, projectId);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, `${id}.json`), JSON.stringify({ id, projectId, createdAt: 1, ...record }));
+  return join(folder, `${id}.json`);
+};
+await write('proposal-contents', { edits: [], changes: [], doc: { src: src('proposed.mp4') } });
+await write('job-inputs', { input: { src: src('frozen.wav') }, leftovers: [] });
+const call = { runId: 'run-1', toolCallId: 'call-1', status: 'pending' };
+const action = { ...call, tool: 'publish', revision, requestSha256: 'x', input: { video: src('published.mp4') } };
+await write('actions', action);
+await write('questions', { ...call, fields: [] });
 mkdirSync(join(PLUGINS, 'looks'), { recursive: true });
 writeFileSync(join(PLUGINS, 'looks', 'plugin.json'), JSON.stringify({ cubeUrls: { warm: src('warm.cube') } }));
-const used = ['cut.mp4', 'my clip.mp4', 'old-version.mp4', 'proposed.mp4', 'frozen.wav', 'warm.cube', 'cut.mov', 'cut.normalized.mp4', 'far.preview.jpg', 'cut.alpha.webm'];
+const used = ['cut.mp4', 'my clip.mp4', 'old-version.mp4', 'proposed.mp4', 'frozen.wav', 'published.mp4', 'warm.cube', 'cut.mov', 'cut.normalized.mp4', 'far.preview.jpg', 'cut.alpha.webm'];
 [...used, '.cut.normalized.mp4.normalization.json', '.half.part'].forEach(upload);
 mkdirSync(join(uploadDir(), '.preview'));
 
@@ -91,11 +101,19 @@ assert.deepEqual(codes(await check()), []);
 writeFileSync(artifactFile(artifact), 'rend');
 assert.match((await check()).problems[0]!.message, /"Final\.mp4" is incomplete/);
 rmSync(artifactFile(artifact));
-const damaged = join(contents.directory(projectId), `${randomUUID()}.json`);
+const damaged = await write('proposal-contents', {});
 writeFileSync(damaged, '{"id":');
 assert.deepEqual(codes(await check()), [['damaged_record', damaged.split('/').at(-1)], ['artifact_missing', artifactFile(artifact).split('/').at(-1)]]);
 writeFileSync(artifactFile(artifact), 'rendered');
 rmSync(damaged);
+// Records that the service would leave out without telling anybody.
+for (const [kind, record] of [
+  ['actions', { ...action, status: 'sent' }], ['actions', { ...action, projectId: 'other' }], ['questions', call], ['proposals', call],
+] as const) {
+  const path = await write(kind, record);
+  assert.deepEqual((await check()).problems, [{ code: 'damaged_record', message: `${path} is damaged or from a newer version, so the service leaves it out.`, file: path }]);
+  rmSync(path);
+}
 
 // Projects that nobody can see or open.
 closeSqliteProjectStore();

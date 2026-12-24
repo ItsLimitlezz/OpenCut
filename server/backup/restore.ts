@@ -9,6 +9,7 @@ import { isPathInside } from '../directory-watch-import.ts';
 import { ApiError } from '../headless/contract.ts';
 import { type FrozenInput, isFinished, type Job, requeued } from '../headless/job-record.ts';
 import { entriesOf } from '../headless/records.ts';
+import { restoredAction, restoredQuestion, restoredRun } from '../headless/restored.ts';
 import { claimLibrary } from '../headless/service-lock.ts';
 import { uploadDir } from '../media-dir.ts';
 import { mediaReferenceManifestPath, recordedMediaSource, writeMediaReference } from '../media-references.ts';
@@ -41,6 +42,10 @@ export interface RestoreReport {
   readonly createdAt: number;
   /** Jobs that were waiting or running. The next start of the service goes on with them. */
   readonly unfinishedJobs: number;
+  /** Agent runs that had not ended. They do not go on. */
+  readonly unfinishedRuns: number;
+  /** External actions that nobody can approve any more, and questions that need no answer. */
+  readonly withdrawnRequests: number;
   readonly revokedKeys: number;
   /** Media that was imported from a path at which there is no such file here, or another one. */
   readonly brokenOriginals: ReadonlyArray<{ readonly name: string; readonly sourcePath: string }>;
@@ -96,6 +101,13 @@ function recordIn<T extends object>(text: string, reviver?: (key: string, value:
   }
 }
 
+/** What becomes of the records of agent runs, by their kind. */
+const AGENT_RECORDS: Readonly<Record<string, (record: any, now: number) => object>> = {
+  actions: restoredAction, questions: restoredQuestion, 'agent-runs': restoredRun,
+};
+/** The kind of a record of the service. */
+const kindOf = (path: string) => path.split('/')[1]!;
+
 /** The files of the backup as they are to be on this machine. */
 async function restoredText({ path }: BackupFile, text: string, now: number, mediaFolders: readonly string[]): Promise<string> {
   if (path === PUBLISHED) {
@@ -107,6 +119,12 @@ async function restoredText({ path }: BackupFile, text: string, now: number, med
     const [before, since] = [recordIn(text), recordIn(current)];
     if (!before || !since) return before ? current : text; // The damaged one, which stops all publishing.
     return JSON.stringify({ ...before, ...since });
+  }
+  const restored = AGENT_RECORDS[kindOf(path)];
+  if (restored) {
+    const record = recordIn(text);
+    const changed = record && restored(record, now);
+    return changed === record ? text : JSON.stringify(changed);
   }
   if (path.startsWith('headless/jobs/')) {
     const job = recordIn<Job>(text);
@@ -122,19 +140,19 @@ async function restoredText({ path }: BackupFile, text: string, now: number, med
   // The service removes these when the job has ended.
   return JSON.stringify({ ...input, leftovers: input.leftovers.filter((path) => isPathInside(uploadDir(), path)) });
 }
-const IS_CHANGED = new RegExp(`^(?:${PUBLISHED.replace('.', '\\.')}|headless/(?:jobs|job-inputs)/[^/]+/[^/]+\\.json)$`);
+const IS_CHANGED = new RegExp(`^(?:${PUBLISHED.replace('.', '\\.')}|headless/(?:jobs|job-inputs|${Object.keys(AGENT_RECORDS).join('|')})/[^/]+/[^/]+\\.json)$`);
 
-async function stageLibrary(repository: Repository, { files, mediaFolders }: Manifest, stage: Stage, now: number): Promise<{ readonly moves: Move[]; readonly unfinishedJobs: number }> {
-  let unfinishedJobs = 0;
+async function stageLibrary(repository: Repository, { files, mediaFolders }: Manifest, stage: Stage, now: number): Promise<{ readonly moves: Move[] } & Pick<RestoreReport, 'unfinishedJobs' | 'unfinishedRuns' | 'withdrawnRequests'>> {
+  const changed: string[] = [];
   for (const file of files.filter(({ area }) => area === 'library')) {
     const target = join(stage.folder, file.path);
     if (!IS_CHANGED.test(file.path)) {
       await repository.extract(file, target, file);
       continue;
     }
-    const text = await restoredText(file, await repository.readObject(file), now, mediaFolders);
-    const job = file.path.startsWith('headless/jobs/') ? recordIn<Job>(text) : undefined;
-    if (job && !isFinished(job)) unfinishedJobs += 1;
+    const before = await repository.readObject(file);
+    const text = await restoredText(file, before, now, mediaFolders);
+    if (text !== before) changed.push(kindOf(file.path));
     await mkdir(dirname(target), { recursive: true, mode: 0o700 });
     await atomicWriteFile(target, text);
   }
@@ -152,7 +170,11 @@ async function stageLibrary(repository: Repository, { files, mediaFolders }: Man
     ...EXTRAS.filter((name) => name !== PUBLISHED || existsSync(join(stage.folder, name))),
     ...[RUN_RECOVERY, DATABASE].flatMap((name) => [...sidecars(name), name]),
   ];
-  return { moves: names.map((name) => move(stage, name)), unfinishedJobs };
+  const count = (...kinds: string[]) => changed.filter((kind) => kinds.includes(kind)).length;
+  return {
+    moves: names.map((name) => move(stage, name)),
+    unfinishedJobs: count('jobs'), unfinishedRuns: count('agent-runs'), withdrawnRequests: count('actions', 'questions'),
+  };
 }
 
 /**
@@ -232,7 +254,7 @@ export async function restoreBackup({ from, id, replace, keepKeys }: RestoreRequ
     await removeStaged(); // Left by a restore that was killed before it changed anything.
     try {
       for (const folder of folders) await mkdir(folder, { recursive: true, mode: 0o700 });
-      const { moves: libraryMoves, unfinishedJobs } = await stageLibrary(repository, manifest, library, now);
+      const { moves: libraryMoves, ...unfinished } = await stageLibrary(repository, manifest, library, now);
       const { moves: keyMoves, revokedKeys } = await stageKeys(repository, manifest, keys, keepKeys, now);
       const { moves: mediaMoves, brokenOriginals } = await stageMedia(repository, manifest, media);
       const moves = [...mediaMoves, ...keyMoves, ...libraryMoves];
@@ -241,7 +263,7 @@ export async function restoreBackup({ from, id, replace, keepKeys }: RestoreRequ
         id: manifest.id,
         wasInterrupted: false,
         createdAt: manifest.createdAt,
-        unfinishedJobs,
+        ...unfinished,
         revokedKeys,
         brokenOriginals,
         missing: manifest.missing,

@@ -107,7 +107,7 @@ A version refuses a library with a higher number than it knows, and says so. Oth
 occ_server verify
 ```
 
-This only reads, so it can run at any time. It exits nonzero if the database is damaged, a project cannot be opened, or media or exports are missing. It also lists files in the media folder that no project, saved version, proposal, job, chat or plugin uses. It never deletes them. A file that is being imported at that moment can be among them.
+This only reads, so it can run at any time. It exits nonzero if the database is damaged, a project cannot be opened, media or exports are missing, or the service cannot use a record of a job, a proposal or a request of an agent. It also lists files in the media folder that no project, saved version, proposal, job, agent request, chat or plugin uses. It never deletes them. A file that is being imported at that moment can be among them.
 
 ## Jobs and restarts
 
@@ -128,7 +128,7 @@ occ_server logs --lines 50
 occ_server logs --level error
 ```
 
-`occ status` asks the running service. It shows whether the service is ready, its version, free disk space and the unfinished jobs of all projects. The exit code is 1 if the service is not ready and 6 if it does not answer. With `--json` it also shows the limits for jobs. A service on another port needs `OPENCHATCUT_PORT`. If `OCC_URL` and `OCC_TOKEN_FILE` are set, it asks the service there, with a key that has the scope `operate`.
+`occ status` asks the running service. It shows whether the service is ready, its version, free disk space, the unfinished jobs of all projects, and how many approvals and questions of agents wait for you. The exit code is 1 if the service is not ready and 6 if it does not answer. With `--json` it also shows the limits for jobs. A service on another port needs `OPENCHATCUT_PORT`. If `OCC_URL` and `OCC_TOKEN_FILE` are set, it asks the service there, with a key that has the scope `operate`.
 
 Monitoring can use two addresses, which need no key:
 
@@ -145,13 +145,13 @@ Credentials are replaced by `[redacted]` before anything is written or printed: 
 
 ## Backup and restore
 
-`occ backup` copies the whole library to another folder while the service goes on working. It has the projects with their versions, the media in the library, exports, uploads, unfinished jobs, machine keys, skills and plugins. Each backup has everything that a restore needs. A file that several backups share is stored once.
+`occ backup` copies the whole library to another folder while the service goes on working. It has the projects with their versions, the media in the library, exports, uploads, unfinished jobs, what agents asked for, machine keys, skills and plugins. Each backup has everything that a restore needs. A file that several backups share is stored once.
 
 Not in a backup:
 
 - **Originals under `/import`**, which the service never copies. The backup knows their size and checksum, so they can be found again. Keep a copy of them, or store them too with `--with-originals`.
-- **Secrets**: the keys of providers, the operator's `mcp-token` and the sign-in of xAI. Set them up again after a restore.
-- **Unfinished turns of the web editor's own agent.** The editor shows them as interrupted.
+- **Secrets**: the keys of providers, also those in the file that `OCC_PROVIDER_KEYS_FILE` names, the operator's `mcp-token` and the sign-in of xAI. The backup knows which ones the library had, and the restore lists those that are missing. Set them up again.
+- **What the built-in agent needs to go on with an unfinished run**, in the web editor and in the service. The editor shows such runs as interrupted.
 
 A backup shows everything that is in the projects, so protect its folder like the library. Only its owner can read it. Do not use one folder for the backups of two libraries.
 
@@ -212,6 +212,22 @@ The original server may have gone on after the backup, or may still be running. 
 | Changes a project | Does so if the project is still at the revision that the job worked on. Otherwise it fails with `stale_revision`. |
 
 Where nothing was sent, look at the account of the provider before you start the job again. To publish something again that was published after the backup, first check whether it is already online: the backup cannot know.
+
+### Agents after a restore
+
+The same holds for what [agents asked for](REMOTE.md#what-an-agent-asks-for). A restored server never sends an external action that came with the backup, whatever you approve. The restore says how many runs and requests this concerns.
+
+| In the backup | After the restore |
+| --- | --- |
+| Agent run that had not finished, also a paused one | Ends when the service starts, and says why. The original may have gone on, and the same work would be paid twice. Start a new run. |
+| Action that waited for approval | `withdrawn`, with a `message`. It may have been approved and sent since the backup. |
+| Action that was being sent | The provider is asked whether it arrived, if it can tell. The action becomes `submitted`, or `outcome_unknown`. |
+| Action with `outcome_unknown` | Stays so. Approving it again only asks the provider again. |
+| Action that was submitted, failed, was rejected, is `stale` or `withdrawn` | Stays as it was. |
+| Question without an answer | `withdrawn`, because its run ends. |
+| Proposed edit | Still waits: it costs nothing and only changes this library. The restore revokes the keys unless you add `--keep-keys`, and what a run of a revoked key proposed can only be rejected. |
+
+Before you have a withdrawn or unknown action requested again, look at the account of the provider.
 
 ### Move to a new server
 

@@ -2,7 +2,7 @@
 // records that wait until somebody answers through the API, also across restarts.
 import { isDeepStrictEqual } from 'node:util';
 import {
-  type AgentRequest, announceChange, assertSameRequest, requestIdOf, storeRequest, type ToolCall, waitForChange, withdrawRequests,
+  type AgentRequest, announceChange, assertSameRequest, countPending, requestIdOf, storeRequest, type ToolCall, waitForChange, withdrawRequests,
 } from './agent-requests.ts';
 import { type Actor, actorOf, ApiError, type JsonObject, type Principal } from './contract.ts';
 import { withLock } from './lock.ts';
@@ -137,6 +137,9 @@ async function requireQuestion(projectId: string, id: string): Promise<QuestionR
   if (!question) throw new ApiError('not_found', `No question ${id} in this project.`);
   return question;
 }
+
+/** Of all projects. */
+export const countPendingQuestions = () => countPending(store);
 
 /** Newest first. */
 export function listQuestions(projectId: string): Promise<QuestionRecord[]> {

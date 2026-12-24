@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { revisionOf } from '../../src/agent/external-edit-session.ts';
 import type { ProjectDoc } from '../../src/editor/types.ts';
 import { deleteStoredEntry, getStoredEntry } from '../plugins/project-store.ts';
-import { announceChange, assertSameRequest, requestIdOf, type ToolCall, waitForChange } from './agent-requests.ts';
+import { announceChange, assertSameRequest, countPending, requestIdOf, type ToolCall, waitForChange } from './agent-requests.ts';
 import { type Actor, actorOf, ApiError, type JsonObject, type Principal } from './contract.ts';
 import { assertAllowedSteps, executeEditTool } from './edit-tools.ts';
 import { withLock } from './lock.ts';
@@ -203,6 +203,9 @@ export async function createProposal({ projectId, expectedRevision, edits, summa
     return overview(proposal, expectedRevision);
   });
 }
+
+/** Of all projects. */
+export const countPendingProposals = () => countPending(proposals);
 
 /** Newest first. */
 export async function listProposals(projectId: string): Promise<ShownProposal[]> {

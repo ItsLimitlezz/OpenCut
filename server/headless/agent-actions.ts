@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  type AgentRequest, announceChange, assertSameRequest, requestIdOf, storeRequest, type ToolCall, waitForChange, withdrawRequests,
+  type AgentRequest, announceChange, assertSameRequest, countPending, requestIdOf, storeRequest, type ToolCall, waitForChange, withdrawRequests,
 } from './agent-requests.ts';
 import { type Actor, actorOf, ApiError, type JsonObject, type Principal, serviceStopping } from './contract.ts';
 import { withLock } from './lock.ts';
@@ -74,7 +74,7 @@ export interface ActionRecord extends AgentRequest, ExactRequest {
   readonly reason?: string;
   /** Of a submitted one. */
   readonly jobId?: string;
-  /** Why it failed, or what to do when the outcome is unknown. */
+  /** Why it failed or was withdrawn by a restore, or what to do when the outcome is unknown. */
   readonly message?: string;
 }
 
@@ -126,6 +126,9 @@ async function requireAction(projectId: string, id: string): Promise<ActionRecor
   if (!action) throw new ApiError('not_found', `No action ${id} in this project.`);
   return action;
 }
+
+/** Of all projects. */
+export const countPendingActions = () => countPending(store);
 
 /** Newest first. stale: true marks a pending one that can no longer be approved. */
 export async function listActions(projectId: string): Promise<Array<ActionRecord & { readonly stale?: true }>> {
@@ -265,7 +268,7 @@ export async function approveAction(projectId: string, id: string, principal: Pr
   await withLock(`action:${id}`, async () => {
     const action = await requireAction(projectId, id);
     const refusal = REFUSALS[action.status];
-    if (refusal) throw new ApiError('conflict', refusal);
+    if (refusal) throw new ApiError('conflict', action.message ?? refusal);
     if (action.status === 'pending') return submitApproved(action, principal);
     if ((action.status !== 'outcome_unknown' && action.status !== 'submitting') || underway.has(id)) return;
     if (!accepting) throw serviceStopping();
@@ -280,7 +283,7 @@ export function rejectAction(projectId: string, id: string, principal: Principal
     const action = await requireAction(projectId, id);
     if (action.status === 'rejected') return action;
     if (action.status !== 'pending') {
-      throw new ApiError('conflict', REFUSALS[action.status] ?? 'This action was already approved, so it can no longer be rejected.');
+      throw new ApiError('conflict', action.message ?? REFUSALS[action.status] ?? 'This action was already approved, so it can no longer be rejected.');
     }
     return change(action, { status: 'rejected', decidedAt: Date.now(), decidedBy: actorOf(principal), ...(reason ? { reason } : {}) });
   });

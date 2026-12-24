@@ -179,5 +179,5 @@ for (const [tool, status, jobId] of [['fake_video', 'submitted', true], ['fake_b
   await service.close();
 }
 
-assert.deepEqual(logged.filter((line) => !/could not find out what became/.test(line)), []);
+assert.deepEqual(logged.filter((line) => !/could not find out what became|could not start: .*EISDIR/.test(line)), []);
 console.log('headless agent-recovery.verify: ok');

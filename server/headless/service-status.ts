@@ -7,9 +7,12 @@ import { uploadDir } from '../media-dir.ts';
 import { resolveMaxActiveExports } from '../plugins/export-runtime.ts';
 import { getStoredEntry } from '../plugins/project-store.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
+import { countPendingActions } from './agent-actions.ts';
+import { countPendingQuestions } from './agent-questions.ts';
 import { DEFAULT_LIMITS, freeBytes } from './job-limits.ts';
 import type { Job } from './job-record.ts';
 import { MAX_UNFINISHED, unfinishedJobs } from './jobs.ts';
+import { countPendingProposals } from './proposals.ts';
 
 export interface ServiceCheck {
   readonly name: string;
@@ -33,6 +36,8 @@ export interface ServiceStatus extends Readiness {
     readonly queued: number;
     readonly unfinished: ReadonlyArray<Pick<Job, 'id' | 'projectId' | 'kind' | 'status' | 'progress' | 'createdAt' | 'createdBy'>>;
   };
+  /** What nobody has decided or answered yet, of all projects. An approval is an external action or a proposed edit. */
+  readonly waiting: { readonly approvals: number; readonly questions: number };
   readonly limits: {
     readonly unfinishedJobs: number;
     readonly unfinishedJobsPerProject: number;
@@ -91,7 +96,9 @@ export async function readiness(): Promise<Readiness> {
 export async function serviceStatus(): Promise<ServiceStatus> {
   const unfinished = unfinishedJobs();
   const count = (status: Job['status']) => unfinished.filter((job) => job.status === status).length;
-  const free = await freeDiskSpace();
+  const [free, actions, proposals, questions] = await Promise.all([
+    freeDiskSpace(), countPendingActions(), countPendingProposals(), countPendingQuestions(),
+  ]);
   const known = (bytes: number) => (Number.isFinite(bytes) ? bytes : null);
   return {
     ...await readiness(),
@@ -105,6 +112,7 @@ export async function serviceStatus(): Promise<ServiceStatus> {
         { id, projectId, kind, status, progress, createdAt, createdBy }
       )),
     },
+    waiting: { approvals: actions + proposals, questions },
     limits: {
       unfinishedJobs: MAX_UNFINISHED.library,
       unfinishedJobsPerProject: MAX_UNFINISHED.project,
