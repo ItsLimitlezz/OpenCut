@@ -32,6 +32,10 @@ export async function runCommand(commandLine: CommandLine): Promise<void> {
       const { runServeCommand } = await import('./commands/serve.ts');
       return runServeCommand(subLine(commandLine, positionals), json);
     }
+    case 'key': {
+      const { runKeyCommand } = await import('./commands/key.ts');
+      return runKeyCommand(subLine(commandLine, positionals), json);
+    }
     case 'project':
       return runProjectCommand(positionals, commandLine, json);
     case 'timeline':

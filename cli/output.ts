@@ -6,11 +6,17 @@
 // quietly, the way any shell tool does, not with an unhandled EPIPE stack trace.
 process.stdout.on('error', (error: NodeJS.ErrnoException) => {
   if (error.code === 'EPIPE') process.exit(0);
-  throw error;
+  writeStderr(`Cannot write the output (${error.message}).`);
+  process.exit(1);
 });
+// Progress and hints that nobody reads any more are no reason to stop the work.
+process.stderr.on('error', () => undefined);
 
 export function writeStdout(text: string): void {
-  process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
+  process.stdout.write(text.endsWith('\n') ? text.slice(0, -1) : text);
+  // Separate, because Node does not notice when only the beginning of a text fits on
+  // the disk. The next write is the one that fails.
+  process.stdout.write('\n');
 }
 
 export function writeStderr(text: string): void {

@@ -13,6 +13,8 @@ import { printJson, writeStdout } from '../output.ts';
 import { CLI_PUBLIC_DIR as publicDir } from '../profile.ts';
 
 const run = promisify(execFile);
+/** Long, because a busy server needs many seconds to load a browser. */
+const PROBE = { timeout: 30_000 };
 
 async function writable(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: 0o700 });
@@ -33,7 +35,7 @@ async function chromium(): Promise<void> {
     onBrowserDownload: () => { throw new Error('missing browser'); },
   });
   if (!('path' in browser)) throw new Error('missing browser');
-  await run(browser.path, ['--version'], { timeout: 10000 });
+  await run(browser.path, ['--version'], PROBE);
 }
 
 export async function checkRuntime() {
@@ -44,9 +46,9 @@ export async function checkRuntime() {
       await writable(profile.rootDir);
       await writable(uploadDir());
     }],
-    ['ffmpeg', 'Check OPENCHATCUT_FFMPEG or reinstall ffmpeg-static.', () => run(ffmpegBin(), ['-version'], { timeout: 10000 })],
-    ['ffprobe', 'Check OPENCHATCUT_FFPROBE or reinstall ffprobe.', () => run(ffprobeBin(), ['-version'], { timeout: 10000 })],
-    ['chromium', 'Preinstall the Remotion headless shell or set CC_BROWSER_EXECUTABLE.', chromium],
+    ['ffmpeg', 'Check OPENCHATCUT_FFMPEG or reinstall ffmpeg-static.', () => run(ffmpegBin(), ['-version'], PROBE)],
+    ['ffprobe', 'Check OPENCHATCUT_FFPROBE or reinstall ffprobe.', () => run(ffprobeBin(), ['-version'], PROBE)],
+    ['chromium', 'Start occ in its checkout, where the first occ render installs the browser, or set CC_BROWSER_EXECUTABLE.', chromium],
     ['renderer', 'Check CC_REMOTION_BUNDLE or restore the Remotion sources.', async () => {
       if (bundle) {
         await asset(join(bundle, 'index.html'));
@@ -54,7 +56,7 @@ export async function checkRuntime() {
       } else await asset(join(publicDir, '../remotion/index.ts'));
     }],
     ['fonts', 'Restore the bundled fonts.', () => asset(join(publicDir, 'fonts/Geist-Regular.woff2'))],
-    ['whisper', 'Run npm run sync:whisper-cli or set OPENCHATCUT_WHISPER_CLI.', () => run(whisperCliBin(), ['--help'], { timeout: 10000 })],
+    ['whisper', 'Run npm run sync:whisper-cli or set OPENCHATCUT_WHISPER_CLI.', () => run(whisperCliBin(), ['--help'], PROBE)],
     ['models', 'Restore Silero VAD and run npm run sync:mediapipe.', async () => {
       await asset(sileroVadBin());
       for (const file of ['selfie_segmenter.tflite', 'blaze_face_short_range.tflite']) {

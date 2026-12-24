@@ -1,16 +1,21 @@
-// `occ` — OpenChatCut command line. Runs against the local project library with
-// no app, no browser and no MCP session in the loop; writes still go through the
-// same offline edit-session contract the app and external agents use.
-import { flagText, parseCommandLine } from './args.ts';
-import { CliError, EXIT_FAILURE, EXIT_OK, EXIT_USAGE, UsageError } from './errors.ts';
+// `occ` — OpenChatCut command line. `occ remote` works with a service elsewhere and
+// must run from this file alone, so scripts/build-cli.mjs bundles main.ts with
+// nothing but Node built-ins. Every other command works on the local library and
+// comes from router.ts, which becomes a second file.
+import { resolve, sep } from 'node:path';
+import { flagBoolean, flagText, parseCommandLine } from './args.ts';
+import { CliError, EXIT_OK, EXIT_USAGE } from './errors.ts';
 import { writeStderr, writeStdout } from './output.ts';
-import { applyGlobalOptions } from './profile.ts';
+import { applyGlobalOptions, profileReport } from './profile.ts';
 
 const USAGE = `occ — OpenChatCut command line
 
 Usage
   occ doctor [--json]
-  occ serve [--port 5199] [--json]
+  occ serve [--port 5199] [--socket <path>] [--json]
+  occ key create <name> --scopes read,edit|all [--project <project>] [--expires-in 30d] [--json]
+  occ key list [--json]
+  occ key revoke <id> [--json]
   occ project list [--all] [--json]
   occ project show [<project>] [--doc] [--json]
   occ project new <name> [--size 1920x1080] [--fps 30] [--json]
@@ -20,7 +25,7 @@ Usage
   occ render [<project>] --out <file> [--resolution 1080p] [--fps 30] [--codec h264] [--from <frame|4s>] [--to <frame|4s>] [--dry-run] [--quiet]
   occ export jianying [<project>] [--draft-name <name>] [--out-dir <dir>] [--json]
   occ item move <clip> [--track <track>] [--start <frame|4s>] [--apply]
-  occ item trim <clip> [--start <frame>] [--duration <frames|4s>] [--fade-in <s>] [--fade-out <s>] [--ripple] [--apply]
+  occ item trim <clip> [--start <frame|4s>] [--duration <frames|4s>] [--fade-in <s>] [--fade-out <s>] [--ripple] [--apply]
   occ item split <clip> --at <frame|4s> [--apply]
   occ item rm <clip> [--ripple] [--apply]
   occ item dup <clip> [--apply]
@@ -30,17 +35,46 @@ Usage
   occ mcp [--url <url>] [--launch <command>] [--timeout <ms>] [--no-launch]
   occ where [--json]
 
+  occ remote ops [--json]
+  occ remote <operation> [--args '<json>' | @file | -] [--project <id>]
+  occ remote upload <file> --project <id> [--name <name>] [--resume <upload id>]
+  occ remote download <artifact id> --project <id> --out <file or folder> [--force]
+  occ remote wait <job id> --project <id>
+
 Global flags
-  --project <id|prefix|name>   project to act on (default: most recently updated)
+  --project <id|prefix|name>   project to act on (default: most recently updated);
+                               without it, \`occ key create\` makes a key for all projects;
+                               \`occ remote\` takes only an id and has no default
   --data-dir <path>            use a specific OpenChatCut library instead of the active profile
-  --json                       machine-readable output on stdout
+  --json                       machine-readable output on stdout, errors as JSON on stderr
   --help                       this text
 
-Writes
-  Only \`occ tools call --apply\` writes. It opens one offline edit session, commits
+Local edits
+  Edits are written only with --apply: one offline edit session that commits
   atomically through the same revision check the app uses, and snapshots a pre-edit
   version, so every committed command is undoable from the app's version history.
   Without --apply the draft is discarded and the project is left untouched.
+
+Remote
+  \`occ remote\` works on a project that a service (\`occ serve\`) keeps, on this or
+  another machine. It needs only Node and this one file. \`occ remote ops\` lists the
+  operations that the key may use. The result is JSON on stdout; progress and errors
+  go to stderr, as one JSON object per line with --json. Changes are made at once.
+    --url <origin>             the service, or OCC_URL (default: the one on this machine)
+    --token-file <path>        file with the machine key, or OCC_TOKEN_FILE; required with a URL
+    --timeout <seconds>        limit for the whole command (default: none)
+  Keys are made on the server with \`occ key create\`, which shows the token only once.
+  \`occ serve --socket <path>\` also listens on a Unix socket, for SSH port forwarding.
+
+Exit codes
+  0  done
+  1  any other failure
+  2  wrong command or arguments
+  Only \`occ remote\` uses the following:
+  3  the project has changed, is busy, or is not in a state that allows this
+  4  the key is missing, not valid or not allowed to do this
+  5  the job failed or was cancelled
+  6  no valid answer from the service, or --timeout was reached
 
 Projects
   <project> accepts a full id, a unique id prefix, or a unique name.`;
@@ -62,56 +96,63 @@ MCP bridge
   --url <url> or OPENCHATCUT_MCP_URL. The bearer token comes from
   OPENCHATCUT_MCP_TOKEN_FILE, OPENCHATCUT_MCP_TOKEN or the active profile's stored token file.`;
 
-function reportError(error: unknown): number {
-  if (error instanceof UsageError) {
-    writeStderr(error.message);
-    writeStderr('Run `occ --help` for usage.');
-    return EXIT_USAGE;
-  }
-  if (error instanceof CliError) {
-    writeStderr(error.message);
-    return EXIT_FAILURE;
-  }
-  if (error instanceof Error && error.name === 'ExternalEditorCallError') {
-    writeStderr(error.message);
-    return EXIT_FAILURE;
-  }
-  const message = error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error);
-  writeStderr(`unexpected failure: ${message}`);
-  return EXIT_FAILURE;
+async function isInLibrary(path: string): Promise<boolean> {
+  const { rootDir } = await profileReport();
+  return `${resolve(path)}${sep}`.startsWith(`${rootDir}${sep}`);
 }
 
-export async function run(argv: readonly string[]): Promise<number> {
-  let commandLine;
+/** By name, not instanceof: in the bundle, the router's errors come from its own copy of errors.ts. */
+async function asCliError(error: unknown): Promise<CliError> {
+  if (error instanceof Error) {
+    if (error.name === 'CliError' || error.name === 'UsageError') return error as CliError;
+    if (error.name === 'ExternalEditorCallError') return new CliError(error.message);
+    const { code, syscall, path, message } = error as NodeJS.ErrnoException;
+    if (code === 'ERR_SQLITE_ERROR' || (syscall !== undefined && path !== undefined && await isInLibrary(path))) {
+      return new CliError(
+        `The library cannot be read or written (${message}). Check its folder and the free space, and run this as the user who owns it.`,
+      );
+    }
+    if (syscall !== undefined) return new CliError(message);
+  }
+  const text = error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error);
+  return new CliError(`unexpected failure: ${text}`);
+}
+
+/** Dynamic, because importing the router freezes the profile that --data-dir selects. */
+async function loadRouter(): Promise<typeof import('./router.ts')> {
   try {
-    commandLine = parseCommandLine(argv);
+    return await import('./router.ts');
   } catch (error) {
-    return reportError(error);
+    if ((error as NodeJS.ErrnoException).code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    throw new CliError(
+      `This command needs the full OpenChatCut installation with its dependencies. \`occ remote\` works without it.\n(${(error as Error).message})`,
+    );
   }
+}
 
-  if (commandLine.flags.has('help')) {
+async function run(argv: readonly string[]): Promise<number> {
+  const commandLine = parseCommandLine(argv);
+  const { flags } = commandLine;
+  const [group, ...positionals] = commandLine.positionals;
+  if (group === undefined || flags.has('help')) {
     writeStdout(`${USAGE}\n${MCP_USAGE}`);
-    return EXIT_OK;
+    return flags.has('help') ? EXIT_OK : EXIT_USAGE;
   }
-  if (commandLine.positionals.length === 0) {
-    writeStdout(`${USAGE}\n${MCP_USAGE}`);
-    return EXIT_USAGE;
-  }
-
   try {
     applyGlobalOptions({ dataDir: flagText(commandLine, 'data-dir') });
-  } catch (error) {
-    return reportError(error);
-  }
-
-  try {
-    // Dynamic on purpose: static import would load server/runtime-profile.ts (and
-    // therefore freeze the profile) before --data-dir was applied above.
-    const { runCommand } = await import('./router.ts');
-    await runCommand(commandLine);
+    if (group === 'remote') {
+      const { runRemoteCommand } = await import('./commands/remote.ts');
+      await runRemoteCommand({ positionals, flags }, flagBoolean(commandLine, 'json'));
+    } else {
+      const { runCommand } = await loadRouter();
+      await runCommand(commandLine);
+    }
     return EXIT_OK;
   } catch (error) {
-    return reportError(error);
+    const { name, message, exitCode, report } = await asCliError(error);
+    if ((flags.get('json') ?? 'false') !== 'false') writeStderr(JSON.stringify({ error: report }));
+    else writeStderr(name === 'UsageError' ? `${message}\nRun \`occ --help\` for usage.` : message);
+    return exitCode;
   }
 }
 

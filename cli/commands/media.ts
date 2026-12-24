@@ -1,8 +1,7 @@
-// `occ media ...` — the project's media pool. Read-only for now: import paths are
-// deliberately not wired here yet. A headless import needs the upload receipt +
-// normalize-media chain the browser owns (see src/agent/tools/upload-finalize.ts),
-// and half-wiring it would create a second ingest path.
+// `occ media ...` — the project's media pool. Read-only: importing belongs to the
+// running service (`occ remote`) and the app, so that there is one ingest path.
 import { rejectUnknownFlags, type CommandLine } from '../args.ts';
+import { UsageError } from '../errors.ts';
 import { printJson, renderTable, writeStdout } from '../output.ts';
 import { readProjectDoc, resolveProject } from '../store.ts';
 import { GLOBAL_FLAGS, projectReference, subLine } from './common.ts';
@@ -22,19 +21,10 @@ export async function runMediaCommand(
     case 'list':
       return listCommand(line, json);
     case undefined:
-      throw new Error('media needs a subcommand: ls');
+      throw new UsageError('media needs a subcommand: ls');
     default:
-      return importHint(subcommand);
+      throw new UsageError(`unknown media subcommand "${subcommand}". To import files, use upload or import_assets of occ remote, or the app.`);
   }
-}
-
-/** Import lives in the app (upload UI) or the desktop agent tools; say so plainly. */
-function importHint(subcommand: string): Promise<void> {
-  return Promise.reject(new Error(
-    `media ${subcommand} is not available yet: headless import needs the upload receipt and `
-    + 'normalize-media chain the browser owns. Use the app\'s media pool, or the desktop agent '
-    + 'tools import_asset / import_folder.',
-  ));
 }
 
 async function listCommand(line: CommandLine, json: boolean): Promise<void> {

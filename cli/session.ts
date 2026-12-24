@@ -11,6 +11,7 @@
 //  * ownership is claimed while the session lives, so an open editor blocks the
 //    write instead of racing it.
 import { OfflineExternalEditRuntime } from '../server/external-agent/offline-runtime.ts';
+import { DEFAULT_PERSISTENCE } from '../server/external-agent/offline-runtime-support.ts';
 import { CliError } from './errors.ts';
 
 export const CLI_CLIENT_NAME = 'occ CLI';
@@ -67,7 +68,15 @@ export async function runToolSession(
   invocations: readonly ToolInvocation[],
   options: { readonly apply: boolean; readonly summary?: string },
 ): Promise<SessionOutcome> {
-  const runtime = await OfflineExternalEditRuntime.create(projectId, editorUrl(projectId));
+  // One command, one draft: never adopt, replace or leave behind a saved draft.
+  const runtime = await OfflineExternalEditRuntime.create(projectId, editorUrl(projectId), {
+    persistence: {
+      ...DEFAULT_PERSISTENCE,
+      loadCheckpoint: undefined,
+      saveCheckpoint: undefined,
+      deleteCheckpoint: undefined,
+    },
+  });
   try {
     const begun = await runtime.execute('begin_edit_session', {
       clientName: CLI_CLIENT_NAME,

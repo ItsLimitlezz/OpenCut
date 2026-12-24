@@ -1,6 +1,66 @@
 # `occ` CLI
 
-`occ` 无需打开应用即可读写本地工程库（`--data-dir` 可指定库路径）。
+`occ` 无需打开应用即可读写本地工程库（`--data-dir` 可指定库路径），也可以通过 `occ remote`
+操作另一台机器上的服务。完整命令列表见 `occ --help`。
+
+## 构建
+
+`npm run build:cli` 在 `cli-dist/` 中生成两个文件：
+
+- `occ.mjs`：入口，包含 `occ remote` 所需的全部代码，只依赖 Node 内置模块。
+- `occ-local.mjs`：其余命令，由 `occ.mjs` 按需加载，需要完整安装（`node_modules`、`public` 等）。
+
+只使用 `occ remote` 的机器装好 Node 24 后，复制 `occ.mjs` 这一个文件即可。因此 `cli/main.ts` 和
+`cli/commands/remote.ts` 引用的模块（包括动态 `import()`）不得依赖 npm 包，`cli/bundle.verify.ts` 会检查这一点。
+两个文件各有一份 `cli/errors.ts`，跨文件判断错误类型时要看 `name`，不能用 `instanceof`。
+
+## 服务与密钥：`occ serve`、`occ key`
+
+```sh
+occ serve --port 5199 --socket /run/occ/occ.sock
+occ key create laptop --scopes read,edit --expires-in 30d > laptop.token
+occ key list
+occ key revoke <id>
+```
+
+- `occ serve` 只监听本机回环地址；加上 `--socket <path>` 后同时监听 Unix socket，供 SSH 端口转发使用。
+- `occ key create` 的 stdout 只有 token，且只显示这一次；其余信息写到 stderr。`--scopes all` 表示全部权限，
+  `--project <project>` 把密钥限制在一个工程内。
+- `occ key revoke` 立即生效，无需重启服务。
+
+## 远程操作：`occ remote`
+
+```sh
+export OCC_URL=http://127.0.0.1:15199
+export OCC_TOKEN_FILE=~/laptop.token
+occ remote ops
+occ remote read_timeline --project <id>
+occ remote upload clip.mp4 --project <id>
+occ remote wait <job id> --project <id>
+occ remote download <artifact id> --project <id> --out ./
+```
+
+- 任意操作：`occ remote <operation> --args '<json>'`，参数也可以写成 `@file` 或 `-`（stdin）。
+- 连接：`--url` / `OCC_URL`，`--token-file` / `OCC_TOKEN_FILE`。未指定 URL 时连接本机服务。
+- `--timeout <秒>` 限制整条命令的时间；默认没有总时限。
+- URL 必须是 `https://`，或指向回环地址的 `http://`（例如 SSH 隧道）。
+- 结果始终以 JSON 写到 stdout；进度和错误写到 stderr，加 `--json` 时每行一个 JSON 对象。
+
+远程连接的完整步骤见 [docker/REMOTE.md](../docker/REMOTE.md)。
+
+## 退出码
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 完成 |
+| 1 | 其他失败 |
+| 2 | 命令或参数错误 |
+| 3 | 工程已被修改、正忙，或当前状态不允许此操作 |
+| 4 | 密钥缺失、无效或权限不足 |
+| 5 | 任务失败或已取消 |
+| 6 | 没有收到服务的有效响应，或已达到 `--timeout` 的时限 |
+
+所有命令在使用 `--json` 时，错误都以 `{"error":{"code","message"}}` 的形式写到 stderr。
 
 ## MCP 客户端接入：`occ mcp`
 
