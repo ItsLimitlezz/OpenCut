@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useReducer, useRef } from 'react';
+import { mayChangeProject } from '../hosted/activeSession';
 import type { ProjectDoc, Timeline, TimelineState } from './types';
 import { activeEditorState } from './types';
 import type { AnyAction, ProjectDispatch } from './reduce';
-import { historyReduce, isHistoryControlAction, projectReduce } from './reduce';
+import { editsProject, historyReduce, isHistoryControlAction, projectReduce } from './reduce';
 import { buildCommands } from './storeCommandBuilder';
 import type { EditorCommands } from './storeCommands';
 
@@ -26,14 +27,18 @@ export function useEditor(initial: ProjectDoc): {
   /** Next redo snapshot (future[0]), null when there is nothing to redo. Agent redo_last_change applies it via applyDoc. */
   getRedoTarget: () => ProjectDoc | null;
 } {
-  const [h, dispatch] = useReducer(historyReduce, { past: [], present: initial, future: [] });
+  const [h, reduceHistory] = useReducer(historyReduce, { past: [], present: initial, future: [] });
+  // On a server somebody may only be looking.
+  const dispatch = useCallback<ProjectDispatch>((action) => {
+    if (mayChangeProject() || !editsProject(action)) reduceHistory(action);
+  }, []);
   const doc = h.present;
   // Timeline commands need the current project for timeline counts and ids;
   // a ref keeps buildCommands' memo stable while reading live state.
   const docRef = useRef(doc);
   docRef.current = doc;
 
-  const commands = useMemo<EditorCommands>(() => buildCommands(dispatch, () => docRef.current), []);
+  const commands = useMemo<EditorCommands>(() => buildCommands(dispatch, () => docRef.current), [dispatch]);
 
   const pastRef = useRef(h.past);
   pastRef.current = h.past;

@@ -13,6 +13,7 @@ import {
 import { useDashboardDialogPrefetch } from './dashboardDialogLoaders';
 import { SkinPicker } from '../settings/SkinPicker';
 import { LocaleToggle } from '../TopBar';
+import { hostedPage } from '../../hosted/hostedMode';
 import {
   card, importBtn, miniBtn, modelSetupButton, modelSetupCard, modelSetupIcon,
   nameInput, newCard, searchBox, searchClear, searchEmpty, searchIcon, searchInput,
@@ -121,12 +122,14 @@ function ProjectActions({ project, props, model }: { project: ProjectMeta; props
   if (model.rename.confirmId === project.id) {
     return <button
       onClick={() => {
-        void model.transfer.run(props.onDelete(project.id).then(() => t('已永久删除「{name}」', { name: project.name })));
+        void model.transfer.run(props.onDelete(project.id).then(() => (hostedPage()
+          ? t('已将「{name}」移到服务器的回收站', { name: project.name })
+          : t('已永久删除「{name}」', { name: project.name }))));
         model.rename.setConfirmId(null);
       }}
       disabled={model.transfer.busy}
       style={{ ...miniBtn, color: theme.danger }}
-      title={t('彻底删除工程,并清掉只有它引用的素材文件')}
+      title={hostedPage() ? t('移到服务器的回收站') : t('彻底删除工程,并清掉只有它引用的素材文件')}
     >{t('确认删除')}</button>;
   }
   return (

@@ -5,6 +5,7 @@
 // (Including soft deletion, which can be restored and counted as a reference) Find out the reference set and delete it after confirmation.
 // Disk deletion goes through DELETE /upload (single segment security name on the server side); IDB media cache is cleared synchronously.
 // R2 cloud objects are deliberately not moved: local deletion is reversible (it can still be retrieved when returning to the source).
+import { hostedPage } from '../hosted/hostedMode';
 import { deleteMediaBlob } from './mediaBlobStore';
 import { listPacks } from '../plugins/store';
 import { listProjectDocIds, listProjects, loadProject, loadRawProject, purgeProject } from './projectStore';
@@ -103,6 +104,8 @@ export function orphanDocIdsToPurge(
 /** Inventory only: orphan project records may be purged, but source uploads are
  * returned as confirmation-required candidates and are never deleted here. */
 export async function scanUnreferenced(): Promise<CleanupScan> {
+  // Other people's projects use files too, and this page cannot see them.
+  if (hostedPage()) throw new Error('The server cleans up its media by itself.');
   const indexed = new Set((await listProjects({ includeDeleted: true })).map((m) => m.id));
   let orphanDocsPurged = 0;
   for (const id of orphanDocIdsToPurge(indexed, await listProjectDocIds())) {
@@ -120,6 +123,10 @@ export async function scanUnreferenced(): Promise<CleanupScan> {
 
 /** Delete the project + cascade to delete its exclusive assets (reserved assets that are also referenced by other projects).*/
 export async function purgeProjectCascade(id: string): Promise<{ filesDeleted: number }> {
+  if (hostedPage()) { // To the trash, where it keeps its media.
+    await purgeProject(id);
+    return { filesDeleted: 0 };
+  }
   const doc = await loadProject(id);
   const own = doc ? collectUploadSrcs(doc) : [];
   await purgeProject(id);

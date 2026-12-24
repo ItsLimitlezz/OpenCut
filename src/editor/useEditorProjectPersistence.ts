@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { PlayerRef } from '@remotion/player';
 import { enqueueVisualAnalysis } from '../agent/progress/visual-analysis-jobs';
+import { mayChangeProject } from '../hosted/activeSession';
+import { hostedPage } from '../hosted/hostedMode';
+import { useHostedAutosave } from '../hosted/useHostedProjectSession';
 import { useT } from '../i18n/locale';
 import { pendingAutosaveAfterObservation, recoverFailedAutosave } from '../persist/autosaveRecovery';
 import { acknowledgeIngestedGenerationResults, resumeOpenGenerationJobs } from '../persist/jobRegistryStore';
@@ -22,7 +25,7 @@ type MutableRef<T> = { current: T };
 interface EditorProjectPersistenceOptions {
   projectId: string;
   doc: ProjectDoc;
-  commands: Pick<EditorCommands, 'addAsset'>;
+  commands: Pick<EditorCommands, 'addAsset' | 'showDoc'>;
   stateRef: MutableRef<TimelineState>;
   docRef: MutableRef<ProjectDoc>;
   playerRef: MutableRef<PlayerRef | null>;
@@ -103,6 +106,8 @@ function useEditorAutosave(projectId: string, doc: ProjectDoc): () => Promise<bo
   return flushBeforeLeave;
 }
 
+const useAutosave = hostedPage() ? useHostedAutosave : useEditorAutosave;
+
 function useBrowserSaveGuards(projectId: string, enqueuePendingSave: () => unknown): void {
   useEffect(() => {
     const flushWithoutWaiting = (): void => {
@@ -132,6 +137,7 @@ function useGenerationJobResume(
   docRef: MutableRef<ProjectDoc>,
 ): void {
   useEffect(() => {
+    if (!mayChangeProject()) return undefined; // Whoever edits adds the results.
     let alive = true;
     void (async () => {
       await acknowledgeIngestedGenerationResults(projectId, docRef.current.assets ?? []).catch(() => undefined);
@@ -172,7 +178,7 @@ export function useEditorProjectPersistence({
   flushBeforeLeaveRef,
   onHome,
 }: EditorProjectPersistenceOptions): { handleHome: () => Promise<void> } {
-  const flushBeforeLeave = useEditorAutosave(projectId, doc);
+  const flushBeforeLeave = useAutosave(projectId, doc, commands, playerRef);
   useEffect(() => registerStorageSaveBarrier(async () => {
     if (!await flushBeforeLeave()) return false;
     await flushChatWritesChecked(projectId);

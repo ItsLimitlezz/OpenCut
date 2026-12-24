@@ -17,6 +17,8 @@ import {
 import type { ProjectMeta } from '../persist/projectStoreCoordinators';
 import { kvRemoteMode } from '../persist/sharedKv';
 import { projectStoreWriteCredential } from '../persist/projectStoreTransport';
+import { hostedPage } from '../hosted/hostedMode';
+import { useHostedProjects } from '../hosted/useHostedProjects';
 
 export type AppRoute = { name: 'dashboard' } | { name: 'editor'; id: string };
 
@@ -203,10 +205,14 @@ export async function loadInitialProjects(
   return [await source.createDemo()];
 }
 
-export function useProjects(): {
+export const useProjects: () => {
   projects: ProjectMeta[] | null;
   refresh: () => Promise<void>;
-} {
+  /** Why a server's list is missing or old. */
+  problem?: string;
+} = hostedPage() ? useHostedProjects : useLocalProjects;
+
+function useLocalProjects() {
   const [projects, setProjects] = useState<ProjectMeta[] | null>(null);
   const refresh = useCallback(async () => { setProjects(await listProjects()); }, []);
   useEffect(() => {

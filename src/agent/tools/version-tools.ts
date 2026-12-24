@@ -2,25 +2,25 @@ export { VERSION_TOOL_SCHEMAS, VERSION_TOOL_NAMES } from './schemas/version-tool
 import type { AgentContext } from '../context';
 import {
   deleteVersion,
-  listVersions,
+  listVersionEntries,
+  loadVersionDoc,
   saveVersion,
-  type ProjectVersion,
+  type VersionEntry,
 } from '../../persist/versionStore';
 
 type Args = Record<string, unknown>;
 
-function slimVersion(v: ProjectVersion) {
+function slimVersion(v: VersionEntry) {
   return {
     id: v.id,
     name: v.name,
     createdAt: v.createdAt,
     automatic: v.automatic === true,
-    timelines: v.doc.timelines.length,
-    activeTimelineId: v.doc.activeTimelineId,
+    ...(v.doc ? { timelines: v.doc.timelines.length, activeTimelineId: v.doc.activeTimelineId } : {}),
   };
 }
 
-function findVersion(versions: ProjectVersion[], ref: string): ProjectVersion | null {
+function findVersion(versions: VersionEntry[], ref: string): VersionEntry | null {
   const q = ref.trim();
   if (!q) return null;
   const exact = versions.find((v) => v.id === q);
@@ -37,7 +37,7 @@ export async function execVersionTool(name: string, args: Args, ctx: AgentContex
   const action = String(args.action ?? '');
   switch (action) {
     case 'list': {
-      const versions = await listVersions(projectId);
+      const versions = await listVersionEntries(projectId);
       return {
         ok: true,
         count: versions.length,
@@ -54,7 +54,7 @@ export async function execVersionTool(name: string, args: Args, ctx: AgentContex
     case 'restore': {
       const ref = String(args.versionId ?? '').trim();
       if (!ref) return { error: 'restore requires versionId from list' };
-      const versions = await listVersions(projectId);
+      const versions = await listVersionEntries(projectId);
       const version = findVersion(versions, ref);
       if (!version) {
         const ambiguous = versions.filter((v) => v.id.startsWith(ref) || v.name === ref);
@@ -71,11 +71,12 @@ export async function execVersionTool(name: string, args: Args, ctx: AgentContex
         };
       }
       const before = ctx.getDoc();
-      ctx.commands.applyDoc(version.doc);
+      const doc = await loadVersionDoc(projectId, version);
+      ctx.commands.applyDoc(doc);
       return {
         ok: true,
         restored: slimVersion(version),
-        note: before.activeTimelineId !== version.doc.activeTimelineId
+        note: before.activeTimelineId !== doc.activeTimelineId
           ? 'Active timeline switched to the snapshot\'s active sequence.'
           : 'Project document replaced with the named version.',
       };
@@ -83,7 +84,7 @@ export async function execVersionTool(name: string, args: Args, ctx: AgentContex
     case 'delete': {
       const ref = String(args.versionId ?? '').trim();
       if (!ref) return { error: 'delete requires versionId from list' };
-      const versions = await listVersions(projectId);
+      const versions = await listVersionEntries(projectId);
       const version = findVersion(versions, ref);
       if (!version) return { error: `version not found: ${ref}` };
       await deleteVersion(projectId, version.id);

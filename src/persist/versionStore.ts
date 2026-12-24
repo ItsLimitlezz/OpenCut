@@ -1,6 +1,8 @@
 // Version history (/api/versions): List of named snapshots saved by project, reused during recovery
 // migrateProjectDoc verification. Share native server KV with projectStore.
 import { migrateProjectDoc } from './projectStore';
+import { hostedPage } from '../hosted/hostedMode';
+import { deleteHostedVersion, listHostedVersions, loadHostedVersion, saveHostedVersion } from '../hosted/hostedProjects';
 import { kvGet as idbGet, kvSet as idbSet } from './sharedKv';
 import { partitionRecords, withPreservedRecords } from './recordPartition';
 import type { ProjectDoc } from '../editor/types';
@@ -16,6 +18,9 @@ export interface ProjectVersion {
   automatic?: boolean;
   doc: ProjectDoc;
 }
+
+/** A version as it is listed. A server sends the document only when it is asked for. */
+export type VersionEntry = Omit<ProjectVersion, 'doc'> & { doc?: ProjectDoc };
 
 // Boundary verification: Persistent data is not trustworthy and should be verified before use (id/name/createdAt + doc is regulated by migrateProjectDoc).
 function toValidVersion(v: unknown): ProjectVersion | null {
@@ -59,6 +64,17 @@ export async function listVersions(projectId: string): Promise<ProjectVersion[]>
   } catch {
     return [];
   }
+}
+
+/** Like listVersions, but on a server without the documents, and an unreachable server is an error. */
+export async function listVersionEntries(projectId: string): Promise<VersionEntry[]> {
+  return hostedPage() ? listHostedVersions(projectId) : listVersions(projectId);
+}
+
+export async function loadVersionDoc(projectId: string, { id, doc }: VersionEntry): Promise<ProjectDoc> {
+  const found = doc ?? await loadHostedVersion(projectId, id);
+  if (!found) throw new Error('This version was made by a newer version of the program. Update the server to open it.');
+  return found;
 }
 
 const newId = () =>
@@ -108,16 +124,18 @@ async function persistVersion(
 }
 
 /** Save the current project document as a named snapshot (pre-insert, latest first).*/
-export function saveVersion(projectId: string, name: string, doc: ProjectDoc): Promise<ProjectVersion> {
+export async function saveVersion(projectId: string, name: string, doc: ProjectDoc): Promise<ProjectVersion> {
+  if (hostedPage()) return { ...await saveHostedVersion(projectId, name), doc };
   return serializeMutation(projectId, () => persistVersion(projectId, name, doc, false));
 }
 
 /** Save a deduplicated automatic snapshot while preserving every manual version. */
-export function saveAutomaticVersion(
+export async function saveAutomaticVersion(
   projectId: string,
   name: string,
   doc: ProjectDoc,
 ): Promise<ProjectVersion | null> {
+  if (hostedPage()) return null; // The server keeps its own while it saves.
   return serializeMutation(projectId, async () => {
     const latest = (await readAll(projectId)).sort((a, b) => b.createdAt - a.createdAt)[0];
     if (latest && sameDocument(latest.doc, doc)) return null;
@@ -125,7 +143,8 @@ export function saveAutomaticVersion(
   });
 }
 
-export function deleteVersion(projectId: string, id: string): Promise<void> {
+export async function deleteVersion(projectId: string, id: string): Promise<void> {
+  if (hostedPage()) return deleteHostedVersion(projectId, id);
   return serializeMutation(projectId, async () => {
     const { valid, opaque } = await readPartitioned(projectId);
     await idbSet(versionsKey(projectId), withPreservedRecords(

@@ -11,6 +11,12 @@ export interface HostedPage {
 /** Header that names the project of a request whose address does not. */
 export const PROJECT_HEADER = 'x-openchatcut-project';
 
+/**
+ * Header with the id of the person a page was made for. The cookie belongs to the browser: once somebody
+ * else logs in there, an older window would otherwise go on under the new name. The server refuses it then.
+ */
+export const USER_HEADER = 'x-openchatcut-user';
+
 /** Only one window at a time may save a project. Its lease ends by itself when the window is gone. */
 export interface WriterLease {
   readonly projectId: string;

@@ -2,6 +2,7 @@ import type {
   ProjectStoreRequest,
   ProjectStoreResponse,
 } from '../../shared/project-store-transport';
+import { hostedHeaders } from '../hosted/headlessClient';
 
 const API_PATH = '/api/project-store';
 const browserOwnerships = new Map<string, BrowserProjectOwnership>();
@@ -120,7 +121,7 @@ function postJson(
 }
 
 async function requestHttp(request: ProjectStoreRequest): Promise<ProjectStoreResponse> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = hostedHeaders();
   let path = '';
   let init: RequestInit = { cache: 'no-store', headers };
   switch (request.operation) {

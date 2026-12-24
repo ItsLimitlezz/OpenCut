@@ -5,6 +5,7 @@ import {
   type TimelineViewState,
   type TimelineViewStorage,
 } from '../editor/timelineViewState';
+import { activeSession } from '../hosted/activeSession';
 
 // Lightweight per-project UI continuity (localStorage). Not part of ProjectDoc /
 // undo — lost keys only reset chrome, never the timeline.
@@ -120,6 +121,7 @@ export function loadTimelineView(projectId: string, timelineId: string): Timelin
 export function saveTimelineView(projectId: string, timelineId: string, patch: Partial<TimelineViewState>): void {
   const storage = browserViewStorage();
   if (storage) saveTimelineViewState(storage, projectId, timelineId, patch);
+  activeSession(projectId)?.viewChanged();
 }
 
 /** Permanently remove all browser-local UI continuity for one deleted project. */

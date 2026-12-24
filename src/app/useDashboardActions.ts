@@ -1,3 +1,4 @@
+import { reported } from '../hosted/reported';
 import { useT } from '../i18n/locale';
 import { purgeProjectCascade } from '../persist/mediaCleanup';
 import {
@@ -65,12 +66,13 @@ export function useDashboardActions(refresh: () => Promise<void>): DashboardActi
   return {
     onOpen: (id) => navigateTo(`#/editor/${id}`),
     onNew: async () => {
-      const project = await createProject(randomProjectName(), emptyProjectDoc());
-      await refresh();
-      navigateTo(`#/editor/${project.id}`);
+      await reported(createProject(randomProjectName(), emptyProjectDoc()).then(async (project) => {
+        await refresh();
+        navigateTo(`#/editor/${project.id}`);
+      }));
     },
-    onRename: async (id, name) => { await renameProject(id, name); refresh(); },
-    onDuplicate: async (id) => { await duplicateProject(id); refresh(); },
+    onRename: async (id, name) => { if (await reported(renameProject(id, name))) refresh(); },
+    onDuplicate: async (id) => { if (await reported(duplicateProject(id))) refresh(); },
     onDelete: async (id) => { await purgeProjectCascade(id); refresh(); },
     onExport: (id, name) => exportProject(t, id, name),
     onImport: (file) => importProject(t, file, refresh),

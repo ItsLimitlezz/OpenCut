@@ -1,0 +1,78 @@
+// What a hosted project tells the page: whether the person can edit, and what is in the way.
+import type { ProjectDoc } from '../editor/types';
+import type { EditorView, WriterInfo } from '../../shared/hosted-editor';
+import type { DraftStore } from './drafts';
+import type { CallOperation } from './headlessClient';
+
+export interface OpenedProject {
+  readonly doc: ProjectDoc;
+  readonly name: string;
+  readonly view: EditorView | null;
+}
+
+export interface ProjectSessionOptions {
+  readonly projectId: string;
+  readonly clientId: string;
+  readonly call: CallOperation;
+  readonly drafts: DraftStore;
+  /** Brings a stored document to the version of this page, or null when it cannot be read. */
+  readonly readDocument: (stored: unknown) => ProjectDoc | null;
+  readonly onSaved?: (doc: ProjectDoc) => void;
+}
+
+/** Why unsaved changes cannot go to the server as they are. A person decides what happens to them. */
+export type Conflict =
+  | { readonly cause: 'changed' }
+  | { readonly cause: 'writer'; readonly writer: WriterInfo }
+  | { readonly cause: 'access' };
+
+/** What keeps the person from editing, or their changes from the server. */
+export type Notice =
+  | { readonly kind: 'viewer' }
+  | { readonly kind: 'writer'; readonly writer: WriterInfo }
+  /** Unsaved changes wait for a decision, but the person first wants to look around. */
+  | { readonly kind: 'undecided' }
+  | { readonly kind: 'offline'; readonly unsaved: boolean }
+  | { readonly kind: 'logged-out'; readonly unsaved: boolean }
+  | { readonly kind: 'no-access' }
+  /** The server answered, but did not store the changes. */
+  | { readonly kind: 'refused'; readonly message: string };
+
+export interface SessionState {
+  readonly canEdit: boolean;
+  readonly notice: Notice | null;
+  /** Set while the dialog is open. */
+  readonly conflict: Conflict | null;
+}
+
+export interface SessionFacts {
+  readonly access: 'ok' | 'logged-out' | 'no-access';
+  readonly isViewer: boolean;
+  /** Somebody else, or another window. */
+  readonly writer: WriterInfo | null;
+  readonly unsaved: boolean;
+  readonly conflict: Conflict | null;
+  readonly conflictHidden: boolean;
+  readonly isOffline: boolean;
+  readonly refusal: string | undefined;
+}
+
+/** One notice at a time: the one that matters most. */
+function noticeOf({ access, isViewer, writer, unsaved, conflict, conflictHidden, isOffline, refusal }: SessionFacts): Notice | null {
+  if (access === 'logged-out') return { kind: 'logged-out', unsaved };
+  if (conflict) return conflictHidden ? { kind: 'undecided' } : null;
+  if (access === 'no-access') return { kind: 'no-access' };
+  if (isOffline) return { kind: 'offline', unsaved };
+  if (refusal !== undefined) return { kind: 'refused', message: refusal };
+  if (isViewer) return { kind: 'viewer' };
+  return writer && { kind: 'writer', writer };
+}
+
+export function stateOf(facts: SessionFacts): SessionState {
+  const { access, isViewer, writer, conflict, conflictHidden } = facts;
+  return {
+    canEdit: !isViewer && !writer && !conflict && access === 'ok',
+    notice: noticeOf(facts),
+    conflict: conflictHidden ? null : conflict,
+  };
+}

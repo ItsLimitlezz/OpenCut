@@ -20,6 +20,10 @@ import {
   currentAgentSessionGeneration,
   resetAgentSessionGenerationMemory,
 } from './agentSessionGeneration';
+import { hostedPage } from '../hosted/hostedMode';
+import {
+  createHostedProject, listHostedProjects, loadHostedProject, saveHostedProject, updateHostedProject,
+} from '../hosted/hostedProjects';
 import { clearProjectSessionPrefs } from './sessionPrefs';
 import { dedupeAssets, normalizeTimelineTracks } from './migrations/normalize';
 import {
@@ -248,7 +252,7 @@ export const projectIndexCoordinator = new ProjectIndexCoordinator(
 );
 
 function readIndex(): Promise<ProjectMeta[]> {
-  return projectIndexCoordinator.read();
+  return hostedPage() ? listHostedProjects() : projectIndexCoordinator.read();
 }
 
 function mutateProjectIndex<T>(
@@ -264,7 +268,8 @@ export async function listProjects(opts?: { includeDeleted?: boolean }): Promise
     const all = await readIndex();
     const filtered = opts?.includeDeleted ? all : all.filter((m) => !m.deletedAt);
     return filtered.sort((a, b) => b.updatedAt - a.updatedAt);
-  } catch {
+  } catch (error) {
+    if (hostedPage()) throw error; // The page says that the server does not answer.
     return [];
   }
 }
@@ -291,6 +296,7 @@ export async function loadRawProject(id: string): Promise<unknown> {
 }
 
 export async function loadProject(id: string, options?: ProjectMigrationOptions): Promise<ProjectDoc | null> {
+  if (hostedPage()) return loadHostedProject(id);
   try {
     const raw = await idbGet<unknown>(projectKey(id));
     return migrateProjectDoc(raw, options);
@@ -326,7 +332,7 @@ export async function loadProjectForEditing(
 
 /** Capture and enqueue a project's document; writes for the same project never overlap. */
 export function saveProject(id: string, doc: ProjectDoc): Promise<ProjectSaveResult> {
-  return projectSaveCoordinator.enqueue(id, doc);
+  return hostedPage() ? saveHostedProject(id, doc) : projectSaveCoordinator.enqueue(id, doc);
 }
 
 export function flushProjectSaves(projectId: string | 'all' = 'all'): Promise<ProjectFlushResult> {
@@ -346,6 +352,7 @@ export async function createProject(
   doc: ProjectDoc,
   opts?: { description?: string },
 ): Promise<ProjectMeta> {
+  if (hostedPage()) return createHostedProject(name, doc, opts?.description);
   const meta: ProjectMeta = {
     id: newId(),
     name,
@@ -361,6 +368,7 @@ export async function createProject(
 }
 
 export async function renameProject(id: string, name: string): Promise<void> {
+  if (hostedPage()) return void await updateHostedProject(id, { name });
   await mutateProjectIndex((index) => {
     if (!index.some((meta) => meta.id === id)) return { next: null, value: undefined };
     const updatedAt = now();
@@ -375,6 +383,10 @@ export async function updateProjectMeta(
   id: string,
   patch: { name?: string; description?: string | null },
 ): Promise<ProjectMeta | null> {
+  if (hostedPage()) return updateHostedProject(id, {
+    name: patch.name?.trim() || undefined,
+    description: patch.description === null ? '' : patch.description,
+  });
   return mutateProjectIndex((index) => {
     const entry = index.find((meta) => meta.id === id);
     if (!entry) return { next: null, value: null };
@@ -403,6 +415,7 @@ export async function duplicateProject(id: string, name?: string): Promise<Proje
 
 /** Soft-delete: hide from dashboard/list; data kept for restore_project. */
 export async function deleteProject(id: string): Promise<void> {
+  if (hostedPage()) return void await updateHostedProject(id, { trashed: true });
   await mutateProjectIndex((index) => {
     if (!index.some((meta) => meta.id === id)) return { next: null, value: undefined };
     const deletedAt = now();
@@ -417,6 +430,7 @@ export async function deleteProject(id: string): Promise<void> {
 
 /** Undo a soft delete. */
 export async function restoreProject(id: string): Promise<ProjectMeta | null> {
+  if (hostedPage()) return updateHostedProject(id, { trashed: false });
   return mutateProjectIndex((index) => {
     const entry = index.find((meta) => meta.id === id);
     if (!entry) return { next: null, value: null };
@@ -445,6 +459,7 @@ async function clearProjectSemanticVectors(id: string, options?: ProjectPurgeOpt
 /** Permanently remove project bytes and every project-owned persistence sidecar.
  * Media cleanup remains outside this storage boundary. */
 export async function purgeProject(id: string, options?: ProjectPurgeOptions): Promise<void> {
+  if (hostedPage()) return deleteProject(id); // A server only moves projects to its trash.
   projectSaveCoordinator.invalidate(id);
   await projectSaveCoordinator.flush(id);
   await clearProjectSemanticVectors(id, options);

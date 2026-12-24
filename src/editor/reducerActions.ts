@@ -150,11 +150,13 @@ export type HistoryControlAction =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'history.beginGesture' }
-  | { type: 'history.endGesture' };
+  | { type: 'history.endGesture' }
+  /** Another person's version of the project. Undoing past it would take their work away. */
+  | { type: 'history.replace'; doc: ProjectDoc };
 /** History control action judgment (used for type narrowing: string prefix judgment will not narrow union types). */
 export function isHistoryControlAction(a: { type: string }): a is HistoryControlAction {
   return a.type === 'undo' || a.type === 'redo'
-    || a.type === 'history.beginGesture' || a.type === 'history.endGesture';
+    || a.type === 'history.beginGesture' || a.type === 'history.endGesture' || a.type === 'history.replace';
 }
 
 /** dispatch accepted by the command set: store actions + history control */
@@ -166,3 +168,9 @@ export const MUTATING = new Set(['add', 'updateProps', 'relinkTimelineItem', 'mo
   // project-level (tl.switch is navigation → deliberately NOT here, so it makes no history step)
   'tl.create', 'tl.duplicate', 'tl.delete', 'tl.rename', 'tl.retarget', 'tl.setFps', 'tl.setHidden', 'tl.setDoc',
   'pool.createFolder', 'pool.renameFolder', 'pool.deleteFolder', 'pool.moveAssets', 'pool.updateAsset', 'pool.setTranscription', 'pool.relinkAsset', 'pool.canonicalizeAsset', 'pool.removeAsset', 'design.set', 'design.patch', 'setBackgroundFill'])
+
+/** Whether an action edits the project. Selecting and switching timelines do not. */
+export function editsProject(action: AnyAction | HistoryControlAction): boolean {
+  if (action.type === 'batch') return action.actions.some(editsProject);
+  return action.type === 'undo' || action.type === 'redo' || MUTATING.has(action.type);
+}

@@ -186,6 +186,8 @@ export default defineConfig(({ mode }) => {
             // named after, so each one wants ONLY its own modules; shared
             // dependencies belong in their own chunk.
             groups: [
+              // Runs before every other chunk of the page, because the others read settings when they load.
+              { name: 'own-storage', test: /(?:src[\\/]hosted[\\/](?:ownStorage|hostedMode)|shared[\\/]hosted-editor)\.ts/, priority: 40, includeDependenciesRecursively: false },
               { name: 'babel', test: /node_modules[\\/]@babel[\\/]standalone/, priority: 30, includeDependenciesRecursively: false },
               { name: 'templates', test: /openchatcut-templates\.json/, priority: 25, includeDependenciesRecursively: false },
               { name: 'remotion', test: /node_modules[\\/](?:@remotion|remotion)[\\/]/, priority: 20, includeDependenciesRecursively: false },

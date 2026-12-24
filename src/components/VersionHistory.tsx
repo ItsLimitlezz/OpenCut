@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { theme, themeAlpha } from '../theme';
 import { Icon } from './icons';
 import type { ProjectDoc } from '../editor/types';
-import { listVersions, saveVersion, deleteVersion, type ProjectVersion } from '../persist/versionStore';
+import {
+  deleteVersion, listVersionEntries, loadVersionDoc, saveVersion, type VersionEntry,
+} from '../persist/versionStore';
+import { reported } from '../hosted/reported';
+import { useSessionState } from '../hosted/useHostedProjectSession';
 import { t, useT } from '../i18n/locale';
 
 interface VersionHistoryProps {
@@ -26,32 +30,36 @@ function relTime(ms: number): string {
 /** Version history - named project snapshot + one-click rollback to restore reused atomic applyDoc. */
 export function VersionHistory({ projectId, currentDoc, onRestore, onClose }: VersionHistoryProps) {
   const t = useT();
-  const [versions, setVersions] = useState<ProjectVersion[]>([]);
+  const [versions, setVersions] = useState<VersionEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const { canEdit } = useSessionState();
   const [savingName, setSavingName] = useState<string | null>(null); // null = input box hidden
 
   const refresh = () => {
-    listVersions(projectId).then((list) => { setVersions(list); setLoading(false); });
+    void reported(listVersionEntries(projectId).then((list) => { setVersions(list); setLoading(false); }));
   };
 
   useEffect(() => {
     let cancelled = false;
-    listVersions(projectId).then((list) => { if (!cancelled) { setVersions(list); setLoading(false); } });
+    void reported(listVersionEntries(projectId).then((list) => { if (!cancelled) { setVersions(list); setLoading(false); } }));
     return () => { cancelled = true; };
   }, [projectId]);
 
   const handleSave = async () => {
     const name = (savingName ?? '').trim();
     if (!name) return;
-    await saveVersion(projectId, name, currentDoc);
+    if (!await reported(saveVersion(projectId, name, currentDoc))) return;
     setSavingName(null);
     refresh();
   };
 
   const handleDelete = async (id: string) => {
-    await deleteVersion(projectId, id);
-    refresh();
+    if (await reported(deleteVersion(projectId, id))) refresh();
   };
+
+  const handleRestore = (version: VersionEntry) => reported(
+    loadVersionDoc(projectId, version).then((doc) => { onRestore(doc); onClose(); }),
+  );
 
   return (
     <div onClick={onClose} style={backdrop}>
@@ -77,15 +85,15 @@ export function VersionHistory({ projectId, currentDoc, onRestore, onClose }: Ve
                   <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</div>
                   <div style={{ fontSize: 11, color: theme.textDim }}>{relTime(v.createdAt)}</div>
                 </div>
-                <button onClick={() => { onRestore(v.doc); onClose(); }} style={ghostBtn}>{t('恢复')}</button>
-                <button onClick={() => handleDelete(v.id)} title={t('删除此版本')} style={iconBtn}><Icon name="x" size={13} /></button>
+                {canEdit && <button onClick={() => void handleRestore(v)} style={ghostBtn}>{t('恢复')}</button>}
+                {canEdit && <button onClick={() => handleDelete(v.id)} title={t('删除此版本')} style={iconBtn}><Icon name="x" size={13} /></button>}
               </div>
             ))
           )}
         </div>
 
         {/* footer */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 16px', borderTop: `0.5px solid ${theme.border}` }}>
+        {canEdit && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 16px', borderTop: `0.5px solid ${theme.border}` }}>
           {savingName !== null ? (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input autoFocus value={savingName} placeholder={t('版本名称')}
@@ -98,7 +106,7 @@ export function VersionHistory({ projectId, currentDoc, onRestore, onClose }: Ve
           ) : (
             <button onClick={() => setSavingName('')} style={primaryBtn}>{t('保存当前版本')}</button>
           )}
-        </div>
+        </div>}
       </div>
     </div>
   );

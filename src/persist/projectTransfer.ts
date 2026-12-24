@@ -17,8 +17,11 @@ import {
   createMediaBlobImportNamespace, discardMediaBlobImport, stageMediaBlobImport,
   type StagedMediaBlobImportEntry,
 } from './mediaBlobStore';
+import { hostedPage } from '../hosted/hostedMode';
+import { importToServer } from '../hosted/hostedImport';
 import { sanitizeFileName } from '../media/fileName';
 import { sanitizePortableProjectDoc } from './portableProject';
+import { rewriteProjectMediaSrcs } from './projectMediaSrcs';
 import {
   loadAgentRuntimeTransfer, publishTransferredAgentRuntime,
   validateProposalRuntimeTransfer,
@@ -79,7 +82,7 @@ interface ProjectStreamManifest {
   agentRuntime?: true;
 }
 
-interface StagedProjectImport {
+export interface StagedProjectImport {
   name: string;
   doc: ProjectDoc;
   chat?: PersistedChat;
@@ -149,29 +152,6 @@ export function rawUploadSrcs(raw: unknown): string[] {
 function isSafeMediaName(name: string): boolean {
   if (!name || name.startsWith('.')) return false;
   return !name.includes('/') && !name.includes('\\') && !name.includes('\0');
-}
-
-function rewriteProjectMediaSrcs(doc: ProjectDoc, replacements: ReadonlyMap<string, string>): ProjectDoc {
-  if (replacements.size === 0) return doc;
-  const rewritten = structuredClone(doc);
-  const visit = (value: unknown): void => {
-    if (Array.isArray(value)) {
-      for (let index = 0; index < value.length; index += 1) {
-        const item = value[index];
-        if (typeof item === 'string') value[index] = replacements.get(item) ?? item;
-        else visit(item);
-      }
-      return;
-    }
-    if (!value || typeof value !== 'object') return;
-    const record = value as Record<string, unknown>;
-    for (const [key, item] of Object.entries(record)) {
-      if (typeof item === 'string') record[key] = replacements.get(item) ?? item;
-      else visit(item);
-    }
-  };
-  visit(rewritten);
-  return rewritten;
 }
 
 function isMediaEntry(v: unknown): v is ProjectMediaEntry {
@@ -280,6 +260,7 @@ export interface ProjectImportResult {
 async function publishStagedProject(
   staged: StagedProjectImport,
   publish?: ProjectImportOptions['publish'],
+  create: typeof createProject = createProject,
 ): Promise<ProjectMeta> {
   validateProposalRuntimeTransfer(staged.runtime ?? null, staged.proposal);
   if (publish) {
@@ -305,7 +286,7 @@ async function publishStagedProject(
       throw error;
     }
   }
-  const meta = await createProject(staged.name, staged.doc);
+  const meta = await create(staged.name, staged.doc);
   try {
     if (staged.runtime || staged.chat || staged.proposal) {
       await initializeImportedAgentSession(meta.id);
@@ -457,6 +438,7 @@ async function publishStreamProjectImport(
 ): Promise<ProjectImportResult> {
   const mediaImport = staged.mediaImport;
   if (!mediaImport) throw new Error('工程包媒体临时清单缺失');
+  if (hostedPage()) return importResult(staged, await importToServer(staged, mediaImport, publishStagedProject));
   const mediaPublication = await publishMediaBlobImport(mediaImport.namespace, mediaImport.entries);
   let meta: ProjectMeta;
   try {
