@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { stopPreviews } from '../headless/previews.ts';
 import { uploadDir } from '../media-dir.ts';
 import { mediaRoutes } from './media-routes.ts';
-import { accountsOf, grantsOf, listen, person, putVideo, useInProject } from './media-test.ts';
+import { accountsOf, grantsOf, listen, person, putVideo, putInProject } from './media-test.ts';
 
 const MIB = 1024 ** 2;
 
@@ -37,8 +37,8 @@ const SECRET = '20000000-0000-4000-8000-000000000002.mp4';
 const ABSENT = '30000000-0000-4000-8000-000000000003.mp4';
 const ownPath = putVideo(OWN);
 putVideo(SECRET, { size: '200x200' });
-await useInProject(mine.id, [{ kind: 'video', src: `/media/uploads/${OWN}` }]);
-await useInProject(theirs.id, [{ kind: 'video', src: `/media/uploads/${SECRET}` }]);
+await putInProject(mine.id, [{ kind: 'video', src: `/media/uploads/${OWN}` }]);
+await putInProject(theirs.id, [{ kind: 'video', src: `/media/uploads/${SECRET}` }]);
 const web = await listen(accountsOf(grants), [alice, bob, viewer, root]);
 const address = (name: string) => `/media/uploads/${name}`;
 const src = (name: string) => encodeURIComponent(address(name));
@@ -143,7 +143,7 @@ const ask = (user: typeof alice, [method, path, body]: ReturnType<Ask>, headers 
 {
   const name = '40000000-0000-4000-8000-000000000004.svg';
   writeFileSync(join(uploadDir(), name), `ffconcat version 1.0\nfile ${SECRET}\n`);
-  await useInProject(mine.id, [{ kind: 'video', src: address(OWN) }, { kind: 'svg', src: address(name) }]);
+  await putInProject(mine.id, [{ kind: 'video', src: address(OWN) }, { kind: 'svg', src: address(name) }]);
   assert.equal((await ask(alice, READING.original!(name))).status, 200);
   for (const [route, of] of Object.entries({ ...READING, ...MAKING }).filter(([key]) => !/original|proxy file/.test(key))) {
     assert.equal((await ask(alice, of(name))).status, 415, route);
@@ -179,7 +179,7 @@ const ask = (user: typeof alice, [method, path, body]: ReturnType<Ask>, headers 
   // An error is not kept, and does not say where files lie.
   const broken = '50000000-0000-4000-8000-000000000005.mp4';
   writeFileSync(join(uploadDir(), broken), 'no video');
-  await useInProject(mine.id, [OWN, broken].map((name) => ({ kind: 'video', src: address(name) })));
+  await putInProject(mine.id, [OWN, broken].map((name) => ({ kind: 'video', src: address(name) })));
   for (const route of ['waveform', 'filmstrip', 'frame', 'poster', 'probe', 'audio', 'normalise']) {
     const answer = await ask(alice, { ...READING, ...MAKING }[route]!(broken));
     assert(answer.status >= 400, route);
@@ -196,7 +196,7 @@ const ask = (user: typeof alice, [method, path, body]: ReturnType<Ask>, headers 
   truncateSync(path, 3000 * MIB);
   appendFileSync(path, Buffer.alloc(MIB, 7));
   const { size } = statSync(path);
-  await useInProject(mine.id, [OWN, large].map((name) => ({ kind: 'video', src: address(name) })));
+  await putInProject(mine.id, [OWN, large].map((name) => ({ kind: 'video', src: address(name) })));
   reads.splice(0);
   const part = await ask(alice, READING.original!(large), { range: `bytes=${size - 1000}-${size - 501}` });
   assert.equal(part.status, 206);

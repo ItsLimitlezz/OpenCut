@@ -5,7 +5,7 @@ import { getStoredEntry, setStoredEntry } from '../plugins/project-store.ts';
 import { applyEdit } from '../headless/transaction.ts';
 import { loadOfflineStoredProject } from '../external-agent/offline-project-store.ts';
 import { assertReadableMedia, findMedia, mediaIn, projectWithMedia, recordMedia } from './media-access.ts';
-import { accountsOf, grantsOf, person, useInProject } from './media-test.ts';
+import { accountsOf, grantsOf, person, putInProject } from './media-test.ts';
 
 const [alice, bob, viewer, root] = [person('alice'), person('bob'), person('viewer'), person('root', true)];
 const mine = await createTestProject('Mine');
@@ -19,8 +19,8 @@ const accounts = accountsOf(grants);
 const video = (src: string): JsonObject => ({ kind: 'video', src });
 const may = (user: typeof alice, name: string) => projectWithMedia(accounts, user, name).then((id) => id !== null);
 
-const doc = await useInProject(mine.id, [video('/media/uploads/own.mp4')]);
-await useInProject(theirs.id, [video('/media/uploads/secret.mp4')]);
+const doc = await putInProject(mine.id, [video('/media/uploads/own.mp4')]);
+await putInProject(theirs.id, [video('/media/uploads/secret.mp4')]);
 const withClips = (...clips: JsonObject[]) => ({ ...doc, timelines: [{ ...doc.timelines[0]!, items: clips.map((fields, index) => ({ ...doc.timelines[0]!.items[0], id: `c${index}`, ...fields })) }] });
 
 // Whoever has a project reads what it uses, and nothing else.
@@ -69,7 +69,7 @@ const withClips = (...clips: JsonObject[]) => ({ ...doc, timelines: [{ ...doc.ti
 // A text that is only shown does not count, so an edit that writes one down opens nothing.
 {
   const title = { kind: 'text', src: undefined, props: { text: 'x' } };
-  await useInProject(mine.id, [video('/media/uploads/own.mp4'), title]);
+  await putInProject(mine.id, [video('/media/uploads/own.mp4'), title]);
   const caller = contextFor(principal(['edit'], mine.id)).principal;
   const stored = async () => (await loadOfflineStoredProject(mine.id))!;
   await applyEdit({
@@ -97,7 +97,7 @@ const withClips = (...clips: JsonObject[]) => ({ ...doc, timelines: [{ ...doc.ti
   await setStoredEntry('projects', ((await getStoredEntry('projects')).value as JsonObject[]).map((entry) => (
     entry.id === theirs.id ? { ...entry, updatedAt: 1 + Date.now() } : entry)));
   assert.equal(await may(bob, 'older.mp4'), true);
-  await useInProject(theirs.id, [video('/media/uploads/other.mp4')]);
+  await putInProject(theirs.id, [video('/media/uploads/other.mp4')]);
   assert.equal(await may(bob, 'other.mp4'), true);
   assert.equal(await may(bob, 'secret.mp4'), true);
 }

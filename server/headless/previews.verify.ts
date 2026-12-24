@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { uploadDir } from '../media-dir.ts';
 import { probeMediaFile } from '../plugins/probe-media.ts';
-import { accountsOf, grantsOf, listen, person, putVideo, useInProject } from '../web/media-test.ts';
+import { accountsOf, grantsOf, listen, person, putVideo, putInProject } from '../web/media-test.ts';
 import { createDispatcher } from './dispatch.ts';
 import { editorMediaOperations } from './operations/editor-media.ts';
 import { lightCopy, lightCopyFile, type LightProfile, startPreviews, stopPreviews } from './previews.ts';
@@ -51,7 +51,7 @@ putVideo(CLEAR, { size: '2000x1200', seconds: 0.2, options: ['-c:v', 'libvpx-vp9
 putVideo(SOUND, { options: ['-vn'] });
 for (const name of [BROKEN, PICTURE]) writeFileSync(join(uploadDir(), name), 'nothing');
 const everything = [WIDE, TALL, SMALL, HEAVY, CLEAR, SOUND, BROKEN, PICTURE];
-await useInProject(projectId, everything.map((name) => ({ kind: 'video', src: `/media/uploads/${name}` })));
+await putInProject(projectId, everything.map((name) => ({ kind: 'video', src: `/media/uploads/${name}` })));
 
 // Whatever is too large or too heavy gets a copy that fits the profile, whichever way it is turned.
 {

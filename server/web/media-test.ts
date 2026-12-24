@@ -52,7 +52,7 @@ const clip = (index: number, fields: JsonObject) => ({
 });
 
 /** Make the project consist of these clips. */
-export async function useInProject(projectId: string, clips: readonly JsonObject[]): Promise<ProjectDoc> {
+export async function putInProject(projectId: string, clips: readonly JsonObject[]): Promise<ProjectDoc> {
   const doc = (await getStoredEntry(`project:${projectId}`)).value as ProjectDoc;
   const changed = { ...doc, timelines: [{ ...doc.timelines[0]!, items: clips.map((fields, index) => clip(index, fields)) }] };
   await setStoredEntry(`project:${projectId}`, changed);
