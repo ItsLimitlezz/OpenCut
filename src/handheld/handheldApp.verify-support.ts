@@ -89,7 +89,9 @@ export async function startHandheldApp({ env = {}, pad = false, server = ['node_
   const app = spawn(process.execPath, [...server, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
     cwd: fileURLToPath(new URL('../../', import.meta.url)), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
     // Not the whole PATH: an installed Codex or Claude would take over as the agent.
-    env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, USERPROFILE: home, TMPDIR: home, LANG: 'C.UTF-8', BROWSER: 'none', VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true', AGENT_IMPORT_ROOTS: home, ...env },
+    env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, USERPROFILE: home, TMPDIR: home, LANG: 'C.UTF-8', BROWSER: 'none', VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true', AGENT_IMPORT_ROOTS: home,
+      // Or it would use the checkout's own media folder and settings, keys included.
+      OPENCHATCUT_DATA_DIR: join(home, 'data'), OPENCHATCUT_SETTINGS_FILE: join(home, 'settings.env'), ...env },
   });
   for (const stream of [app.stdout, app.stderr]) stream.on('data', (chunk: Buffer) => { log = (log + chunk).slice(-4000); });
   let browser: Awaited<ReturnType<typeof openBrowser>> | undefined;

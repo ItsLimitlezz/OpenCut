@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useT } from '../i18n/locale';
+import { hasOverlay } from './focus/scopes';
 import { padInputLabel, type PadContext } from './gamepad/padActions';
 import { effectivePadMap, padInputFor, subscribePadmap } from './gamepad/padmap';
 import { isOskOpen, subscribeOsk } from './osk/oskStore';
@@ -26,14 +27,37 @@ const HINTS: Record<PadContext, readonly Hint[]> = {
   osk: [],
 };
 
+/** React has drawn, or removed, what a press opened. */
+const DRAWN_MS = 100;
+
+/** Is one of the desktop's own menus or dialogs open? They tell no one, but nothing opens or closes them without a press. */
+function useForeignOverlay(): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setOpen(hasOverlay()), DRAWN_MS);
+    };
+    const presses = ['click', 'contextmenu', 'keydown'] as const;
+    for (const type of presses) window.addEventListener(type, look, true);
+    return () => {
+      clearTimeout(timer);
+      for (const type of presses) window.removeEventListener(type, look, true);
+    };
+  }, []);
+  return open;
+}
+
 /** What the controller does right now. Follows the user's own button layout. */
 export function HintBar({ context, overlay }: { context: PadContext; overlay: boolean }) {
   const t = useT();
+  const foreign = useForeignOverlay();
   const typing = useSyncExternalStore(subscribeOsk, isOskOpen);
   const { swapSticks } = useSyncExternalStore(subscribePadmap, effectivePadMap);
   return (
     <footer className="hh-hints" aria-hidden="true">
-      {(typing ? HINTS.osk : overlay ? OVERLAY_HINTS : HINTS[context]).map(([actions, label]) => {
+      {(typing ? HINTS.osk : overlay || foreign ? OVERLAY_HINTS : HINTS[context]).map(([actions, label]) => {
         const inputs = actions.flatMap((action) => padInputFor(context, action) ?? []);
         return inputs.length > 0 && (
           <span key={label} className="hh-hint">

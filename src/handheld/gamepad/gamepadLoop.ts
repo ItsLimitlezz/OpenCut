@@ -15,6 +15,8 @@ const MIRRORED_KEYS = new Set(['Enter', 'Escape', 'ArrowUp', 'ArrowDown', 'Arrow
 export interface GamepadLoopOptions {
   /** `elapsedMs`: time since the last poll, so a held stick moves things at the same speed on every screen. */
   onEvent: (e: PadEvent, elapsedMs: number) => void;
+  /** After every poll, with or without events. */
+  onPoll?: (now: number) => void;
   swapSticks: () => boolean;
   /** True while a physical key belongs to a text field rather than to navigation. */
   isTyping: (target: EventTarget | null) => boolean;
@@ -61,6 +63,7 @@ export function startGamepadLoop(options: GamepadLoopOptions, win: Window = wind
     state = next.state;
     if (pad || pads.some((other) => other?.connected)) frame = win.requestAnimationFrame(poll);
     deliver(next.events, now, elapsed);
+    options.onPoll?.(now);
   };
   const start = (): void => {
     // A pad (re)connecting must not drive the editor from behind another window, such as a game.

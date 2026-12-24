@@ -329,6 +329,11 @@ try {
   await wait(1500);
   const blocks = await run<number>(`return document.querySelectorAll('[data-handheld-track] *').length;`);
   assert.ok(blocks < 900, `slivers share elements: ${blocks} for the whole timeline`);
+  await run('h.control.shuttle(1);');
+  await wait(500);
+  await run('h.control.shuttle(0);');
+  assert.ok(await frame() > 94_000, `a full trigger gets across a long project in seconds: ${await frame()}`);
+  await seek(90_000);
   await run('h.control.zoomBy(5);');
   await until(`document.querySelector('[data-timeline-clip="V1-1000"]')`, 'clips to be drawn one by one again');
   const perFrame = (await rect('[data-timeline-clip="V1-1001"]')).x - (await rect('[data-timeline-clip="V1-1000"]')).x;

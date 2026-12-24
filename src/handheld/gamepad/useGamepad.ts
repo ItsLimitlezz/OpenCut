@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { t } from '../../i18n/locale';
 import { showAppToast } from '../../ui/appToast';
 import { isTextField } from '../focus/fields';
+import { keepFocus } from '../focus/scopes';
 import { isOskOpen } from '../osk/oskStore';
 import { startGamepadLoop } from './gamepadLoop';
 import { effectivePadMap } from './padmap';
@@ -34,6 +35,7 @@ export function useGamepad(onEvent: (e: PadEvent, elapsedMs: number) => void): v
       if (event.kind === 'disconnect') showAppToast(t('手柄已断开'), { error: true });
       handler.current(event, elapsedMs);
     },
+    onPoll: keepFocus,
     swapSticks: () => effectivePadMap().swapSticks,
     isTyping: (target) => isTextField(target) && !isOskOpen(),
   }), []);

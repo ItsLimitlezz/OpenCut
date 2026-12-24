@@ -96,6 +96,17 @@ try {
   await press('down');
   assert.notEqual(await focus(), 'BODY', 'focus survives losing its element');
 
+  await focusOn('field0');
+  await press('down', 'down');
+  assert.equal(await focus(), 'field2', 'all of a form comes before the button under it, however far apart its fields are');
+  await press('down');
+  assert.equal(await focus(), 'footer');
+  await focusOn('busy');
+  await press('a');
+  await evaluate('await new Promise((r) => setTimeout(r, 300)); await frames();');
+  assert.equal(await focus(), 'beside', 'a button that is busy after its press hands focus to the nearest control');
+  assert.equal(await evaluate(`return document.querySelector('[data-hh-focus]')?.id`), 'beside', 'and the ring goes along');
+
   // Sheet: focus stays inside, and returns to what opened it
   await focusOn('sheet');
   await press('a');
@@ -129,7 +140,9 @@ try {
   assert.equal(await focus(), 'escape-ok', 'A goes to a dialog that opened by itself, not to what is under it');
   await press('b');
   await focusOn('guarded');
-  await press('a', 'b');
+  await press('a');
+  assert.equal(await focus(), 'guarded-field', 'a dialog does not start on its close button');
+  await press('b');
   assert.equal(await exists('#warned'), true, 'a dialog that answers Escape with a warning is not forced shut');
   await press('b');
   assert.equal(await exists('#guarded-ok'), false);

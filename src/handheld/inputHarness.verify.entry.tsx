@@ -34,7 +34,7 @@ function GuardedDialog({ onClose }: { onClose: () => void }) {
   }, []);
   return <div style={fixed} onMouseDown={() => close.current()}>
     <div onMouseDown={(event) => event.stopPropagation()}>
-      <button id="guarded-ok" title={t("关闭")} onClick={onClose}>x</button>{warned && <span id="warned">unsaved</span>}
+      <button id="guarded-ok" title={t("关闭")} onClick={onClose}>x</button><button id="guarded-field">field</button>{warned && <span id="warned">unsaved</span>}
     </div>
   </div>;
 }
@@ -96,6 +96,7 @@ function Main({ root, openSheet }: { root: RefObject<HTMLDivElement | null>; ope
   const [scalar, setScalar] = useState(5);
   const [color, setColor] = useState('#112233');
   const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
   const close = useCallback(() => setOverlay(null), []);
   const button = (name: string, onClick: () => void) =>
     <button key={name} id={name} style={{ width: 90, height: 44 }} onClick={() => { log.push(name); onClick(); }}>{name}</button>;
@@ -130,6 +131,14 @@ function Main({ root, openSheet }: { root: RefObject<HTMLDivElement | null>; ope
       <div id="list" style={{ height: 130, width: 300, overflowY: 'auto', marginTop: 20 }}>
         {Array.from({ length: 12 }, (_, i) => <button key={i} id={`item${i}`} style={{ display: 'block', width: 200, height: 44 }}>{i}</button>)}
       </div>
+      <div style={{ position: 'absolute', left: 620, top: 140, width: 300 }}>
+        <div id="form" style={{ height: 130, overflowY: 'auto' }}>
+          {[0, 1, 2].map((i) => <button key={i} id={`field${i}`} style={{ display: 'block', width: 200, height: 44, marginBottom: 70 }}>{i}</button>)}
+        </div>
+        <button id="footer" style={{ width: 200, height: 44 }}>footer</button>
+      </div>
+      <button id="busy" disabled={busy} style={{ position: 'absolute', left: 1000, top: 140, width: 90, height: 44 }} onClick={() => setBusy(true)}>busy</button>
+      <button id="beside" style={{ position: 'absolute', left: 1100, top: 140, width: 90, height: 44 }}>beside</button>
       <button id="below" style={{ width: 200, height: 44, marginTop: 10 }}>below</button>
       <button id="under" style={{ position: 'absolute', right: 0, bottom: 0, width: 300, height: 60 }} onClick={() => log.push('under')}>under</button>
       <textarea id="note" value={note} style={{ position: 'absolute', left: 20, bottom: 20, width: 400, height: 60 }}

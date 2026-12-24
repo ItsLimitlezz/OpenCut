@@ -19,6 +19,7 @@ import { captionsOnTrack, selectedIdsOf, timelineTrackIds, trackAlias, trackKind
 import { usePersistedState } from '../../hooks/usePersistedState';
 import { useT } from '../../i18n/locale';
 import { theme, themeAlpha } from '../../theme';
+import { releaseFocus } from '../focus/focusables';
 import { HandheldCaptionLane } from './HandheldCaptionLane';
 import { HandheldLane } from './HandheldLane';
 import { HandheldRuler } from './HandheldRuler';
@@ -31,8 +32,10 @@ import { useEdgeHandles } from './useEdgeHandles';
 import { useHandheldView } from './useHandheldView';
 import { useTrimSession } from './useTrimSession';
 
-/** Full trigger or stick deflection plays at this many times normal speed. */
+/** Full trigger or stick deflection plays at this many times normal speed, */
 const SHUTTLE_MAX_RATE = 8;
+/** or crosses this much of the screen per second where that is faster: a long project zoomed out took minutes. */
+const SHUTTLE_SCREENS_PER_SECOND = 0.25;
 /** A release slower than this is a placement, not a flick. */
 const FLICK_MIN_PX_PER_SECOND = 300;
 const NO_CAPTIONS: CaptionSelectionRef[] = [];
@@ -149,7 +152,8 @@ export function HandheldTimeline({
     zoomBy: view.zoomBy,
     shuttle: (value) => {
       if (value) playerRef.current?.pause();
-      motion.run(Math.sign(value) * Math.min(1, value * value) * SHUTTLE_MAX_RATE * state.fps);
+      const screen = (rootRef.current?.clientWidth ?? 0) / pixelsPerFrame();
+      motion.run(Math.sign(value) * Math.min(1, value * value) * Math.max(SHUTTLE_MAX_RATE * state.fps, screen * SHUTTLE_SCREENS_PER_SECOND));
     },
     scrollTracks: view.scrollTracks,
   }));
@@ -219,7 +223,7 @@ export function HandheldTimeline({
     const active = document.activeElement;
     if (!root || !(active instanceof HTMLElement) || !view.tracksRef.current?.contains(active)) return;
     const { left, right } = active.getBoundingClientRect();
-    if (right < root.left || left > root.right) active.blur();
+    if (right < root.left || left > root.right) releaseFocus(active);
   }, [rootRef, view.tracksRef, visibleWindow]);
 
   const handlesFor = drag?.id ?? state.selectedId;

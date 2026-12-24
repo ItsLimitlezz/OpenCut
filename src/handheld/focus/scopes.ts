@@ -1,8 +1,9 @@
 // Which part of the screen the pad is working in: the top overlay, then the
 // open sheet, then the main view. Handheld parts register themselves; the
 // desktop editor's own menus and dialogs are recognized on the page.
-import { t } from '../../i18n/locale';
-import { focusElement, focusFirst, focusablesIn, focusedIn, isVisible, moveFocusIn } from './focusables';
+import {
+  focusablesIn, focusedIn, focusElement, focusNearLast, isCloseButton, isFocusLost, isPadInUse, isVisible, moveFocusIn,
+} from './focusables';
 import type { Dir } from './nextFocus';
 import { closeOsk, isOskOpen } from '../osk/oskStore';
 
@@ -88,11 +89,25 @@ const openers = new WeakMap<HTMLElement, HTMLElement>();
 export function settleFocus(opener?: HTMLElement | null): void {
   const { root } = topLayer();
   const active = document.activeElement;
-  const from = opener ?? (active instanceof HTMLElement ? active : null);
+  const from = opener ?? (active instanceof HTMLElement && active !== document.body ? active : null);
   if (from && !root.contains(from) && !openers.has(root)) openers.set(root, from);
   const inside = focusedIn(root);
   if (inside) focusElement(inside);
-  else focusFirst(root);
+  else focusNearLast(root);
+}
+
+/** Long enough for whatever took the focused control away to put its own in place. */
+const LOST_MS = 150;
+let lostSince: number | null = null;
+
+/** The focused control can go away or be disabled without an event; asked on every poll, so that A always has something to act on. */
+export function keepFocus(now: number): void {
+  if (!isPadInUse() || !isFocusLost() || isOskOpen()) lostSince = null;
+  else if (lostSince === null) lostSince = now;
+  else if (now - lostSince >= LOST_MS) {
+    lostSince = null;
+    settleFocus();
+  }
 }
 
 export function moveFocus(dir: Dir): boolean {
@@ -107,8 +122,7 @@ export function moveFocus(dir: Dir): boolean {
 
 /** Overlays without Escape support: their close button, their backdrop, or a press outside. */
 function closeWithoutEscape(overlay: HTMLElement): void {
-  const label = t('关闭');
-  const button = focusablesIn(overlay).find((el) => el.title === label || el.getAttribute('aria-label') === label);
+  const button = focusablesIn(overlay).find(isCloseButton);
   if (button) return button.click();
   const backdrop = [overlay, overlay.previousElementSibling, overlay.parentElement].find((el): el is HTMLElement => {
     if (!(el instanceof HTMLElement) || getComputedStyle(el).position !== 'fixed') return false;

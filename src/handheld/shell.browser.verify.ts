@@ -151,6 +151,14 @@ try {
   await run(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
   await until(`${HINTS}[1] === 'Play/pause'`, 'the clip menu to close');
 
+  // ── The desktop's own menus are announced as well ──
+  await click('[data-hh-tab="agent"]');
+  await click('.hh-agent [aria-label="More tools"]');
+  assert.deepEqual(await run(HINTS), ['Select', 'Back', 'Scroll', 'Play/pause'], 'the panel buttons do nothing under a menu');
+  await press('b');
+  assert.ok((await run<string[]>(HINTS)).includes('Switch panel'), 'and are back with the panel');
+  await press('b');
+
   // ── A folder outside the allowed ones is no dead end ──
   await click('[data-hh-tab="media"]');
   await click('.hh-sheet-head .hh-primary');
@@ -178,6 +186,14 @@ try {
   assert.equal(await run(`document.querySelectorAll('.cc-timeline').length`), 1, 'the two timelines are never up together');
   assert.equal(await run(`document.querySelectorAll('.hh-timeline-row').length`), 0);
   await press('b');
+
+  // ── A project opens on its own controls, not on the button that left the last one ──
+  await run(`document.querySelector('.hh-topbar button').focus()`);
+  await run(`(location.hash = '#/', true)`);
+  await until(`!document.querySelector('.hh-topbar')`, 'the project list');
+  await run(`(location.hash = '${editor}', true)`);
+  await until(`document.querySelector('.hh-timeline-row')`, 'the project again');
+  assert.equal(await run(`document.activeElement.getAttribute('aria-label')`), 'Play');
 
   // ── Sizes ──
   for (const [width, height] of [[1920, 1080], [1536, 864], [1280, 720], [1280, 800]] as const) {

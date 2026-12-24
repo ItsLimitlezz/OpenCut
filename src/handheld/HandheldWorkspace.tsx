@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChatStatus } from '../components/chat/chatPanelController';
 import { ChatPanel } from '../components/chat/ChatPanel';
 import { PreviewPanel } from '../components/PreviewPanel';
@@ -15,7 +15,7 @@ import { bindAction } from '../shortcuts/actionRegistry';
 import { AppToastHost } from '../ui/AppToastHost';
 import { showAppToast } from '../ui/appToast';
 import { ClipMenu } from './ClipMenu';
-import { useFocusScope } from './focus/useFocusScope';
+import { forgetFocus, useFocusScope } from './focus/useFocusScope';
 import { HandheldTimeline, type HandheldTimelineControl } from './timeline/HandheldTimeline';
 import { FileBrowserSheet } from './FileBrowserSheet';
 import { useFileInputs } from './fileInputs';
@@ -100,6 +100,7 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
   const openAgent = useCallback(() => openSheet('agent'), [openSheet]);
   const toggleInspector = useCallback(() => toggleSheet('inspector'), [toggleSheet]);
   const browseFiles = useCallback(() => setBrowsing(true), []);
+  useLayoutEffect(forgetFocus, []);
   // Before the panels' own scopes, so that closing one finds the main view to go back to.
   useFocusScope(rootRef, { active: !sheet, restoreKey: 'hh-main' });
   const agent = useAgentSheet(sheet === 'agent', openAgent, chatPanel.seed?.nonce);

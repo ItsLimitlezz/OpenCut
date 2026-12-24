@@ -5,6 +5,9 @@ import { pushScope } from './scopes';
 /** Last focus per restoreKey. The index covers a scope that was rebuilt in between. */
 const remembered = new Map<string, { element: HTMLElement; index: number }>();
 
+/** Another project starts afresh: its first A must not land on the button that left the last one. */
+export const forgetFocus = (): void => remembered.clear();
+
 /**
  * Keep pad focus inside `ref` while `active`. Focus starts where it was the last
  * time a scope with this `restoreKey` was active, else on `[data-hh-autofocus]`
