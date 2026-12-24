@@ -8,9 +8,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import appPackage from '../../package.json' with { type: 'json' };
 import { sha256File } from '../../shared/node-content-hash.ts';
+import { uploadNamesIn } from '../../shared/upload-refs.ts';
 import { isPathInside } from '../directory-watch-import.ts';
 import { ApiError } from '../headless/contract.ts';
-import { uploadNameOfSource, uploadReadDirs } from '../media-dir.ts';
+import { uploadReadDirs } from '../media-dir.ts';
 import { resolveMediaReference } from '../media-references.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import { copyDatabase, pinDatabase } from '../storage/sqlite-copy.ts';
@@ -71,16 +72,6 @@ async function capture(): Promise<Capture> {
   throw new ApiError('conflict', 'The service keeps changing its records, so a backup would not fit together. Try again when it is less busy.');
 }
 
-/** Every /media/uploads/ address in a stored document. */
-function mediaIn(value: unknown, names: Set<string>): void {
-  if (typeof value === 'string') {
-    const name = uploadNameOfSource(value);
-    if (name) names.add(name);
-  } else if (value !== null && typeof value === 'object') {
-    for (const child of Object.values(value)) mediaIn(child, names);
-  }
-}
-
 /** Store the pinned database and look at what it holds. */
 async function storeDatabase(repository: Repository, database: DatabaseSync): Promise<{ readonly file: BackupFile; readonly libraryFormat: number; readonly used: Set<string> }> {
   const path = await repository.temporary();
@@ -95,7 +86,7 @@ async function storeDatabase(repository: Repository, database: DatabaseSync): Pr
       }
       libraryFormat = (copy.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
       for (const { v } of copy.prepare("SELECT v FROM kv WHERE k LIKE 'project:%' OR k LIKE 'versions:%'").iterate() as Iterable<{ v: string }>) {
-        mediaIn(JSON.parse(v), used);
+        for (const name of uploadNamesIn(JSON.parse(v), 'sources')) used.add(name);
       }
       copy.exec('PRAGMA journal_mode = DELETE'); // One file, without a WAL beside it.
     } finally {

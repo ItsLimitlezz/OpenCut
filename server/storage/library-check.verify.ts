@@ -17,6 +17,7 @@ import { getStoredEntry, setStoredEntry } from '../plugins/project-store.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import { checkLibrary, type LibraryReport } from './library-check.ts';
 import { closeSqliteProjectStore, storePath } from './sqlite-store.ts';
+import { restoreJournal } from './unfinished-restore.ts';
 
 assert.equal(await checkLibrary(), null, 'there is no library yet');
 
@@ -126,6 +127,16 @@ store.run('chat:gone', '{');
   assert.deepEqual([report.ok, report.problems.length, report.unusedBytes], [false, 4, 0]);
   assert.match(JSON.parse(stderr).error.message, /4 problems/);
   assert.deepEqual(state(), before);
+}
+
+// Half of one library and half of another.
+{
+  const journal = restoreJournal(runtimeProfile().rootDir);
+  writeFileSync(journal, '{}');
+  const { status, stderr } = occ('--json');
+  assert.equal(status, 1);
+  assert.match(JSON.parse(stderr).error.message, /occ backup restore/);
+  rmSync(journal);
 }
 
 // A damaged database says nothing about what is unused.

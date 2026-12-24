@@ -16,6 +16,7 @@ import { runtimeProfile } from '../runtime-profile.ts';
 import { assertSupported, libraryFormatOf } from './library-format.ts';
 import { DELETED_PROJECTS_KV_KEY } from './sqlite-migration.ts';
 import { storePath } from './sqlite-store.ts';
+import { assertNoUnfinishedRestore } from './unfinished-restore.ts';
 
 export interface LibraryProblem {
   readonly code: 'damaged_database' | 'damaged_record' | 'project_missing' | 'project_unlisted' | 'project_unreadable'
@@ -145,8 +146,9 @@ async function checkArtifacts(problems: LibraryProblem[]): Promise<void> {
   }
 }
 
-/** Throws a LibraryFormatError for a newer library; returns null if there is none yet. */
+/** Throws for a newer library and for one with an unfinished restore; returns null if there is none yet. */
 export async function checkLibrary(): Promise<LibraryReport | null> {
+  assertNoUnfinishedRestore(runtimeProfile().rootDir);
   const path = storePath();
   if (!existsSync(path)) return null;
   const problems: LibraryProblem[] = [];

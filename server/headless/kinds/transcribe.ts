@@ -27,7 +27,7 @@ export interface TranscribeArguments {
 
 interface TranscribeInput extends Pick<TranscribeArguments, 'language'> {
   readonly file: string;
-  /** Size and time of the last change, which tell whether it is still the same file. */
+  /** Size and time of the last change in milliseconds, all that a restored file keeps, which tell whether it is still the same file. */
   readonly version: string;
   readonly sourceRevision: string;
 }
@@ -43,7 +43,7 @@ const hasWords = ({ name }: MediaAsset) => `"${name}" already has a transcript. 
 
 async function fileVersion(file: string): Promise<string> {
   const { size, mtimeMs } = await stat(file);
-  return `${size} ${mtimeMs}`;
+  return `${size} ${Math.round(mtimeMs)}`;
 }
 
 async function requireSameFile({ file, version }: TranscribeInput): Promise<void> {

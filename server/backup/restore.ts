@@ -14,6 +14,7 @@ import { uploadDir } from '../media-dir.ts';
 import { mediaReferenceManifestPath, recordedMediaSource, writeMediaReference } from '../media-references.ts';
 import { atomicWriteFile } from '../plugins/project-store-durable.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
+import { assertSupported } from '../storage/library-format.ts';
 import { checkDatabase } from '../storage/sqlite-copy.ts';
 import { SQLITE_BUSY } from '../storage/sqlite-store.ts';
 import { restoreJournal } from '../storage/unfinished-restore.ts';
@@ -139,7 +140,12 @@ async function stageLibrary(repository: Repository, { files, mediaFolders }: Man
   }
   const database = join(stage.folder, DATABASE);
   await checkDatabase(database);
-  // LIBRARY FORMAT: open `database` here and call assertSupported(db) of storage/library-format.ts, before anything is replaced.
+  const db = new DatabaseSync(database, { readOnly: true });
+  try {
+    assertSupported(db);
+  } finally {
+    db.close();
+  }
   const services = new Set([...await entriesOf(join(stage.root, 'headless')), ...await entriesOf(join(stage.folder, 'headless'))]);
   const names = [
     ...[...services].filter((name) => !STAYS.test(name)).map((name) => `headless/${name}`),

@@ -14,6 +14,7 @@ import { uploadDir } from '../media-dir.ts';
 import { registerMediaReference } from '../media-references.ts';
 import { getStoredEntry } from '../plugins/project-store.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
+import { LIBRARY_FORMAT } from '../storage/library-format.ts';
 import { closeSqliteProjectStore } from '../storage/sqlite-store.ts';
 import { restoreJournal } from '../storage/unfinished-restore.ts';
 import { createBackup } from './create.ts';
@@ -106,6 +107,7 @@ const clean = target('clean');
   assert.deepEqual(timelineNames(clean), ['Sequence 1']);
   const files = contents(clean.library);
   assert.deepEqual(files['media/uploads/inside.wav'], contents(uploadDir())['inside.wav']);
+  assert.equal(Math.round(statSync(join(clean.media, 'inside.wav')).mtimeMs), Math.round(statSync(join(uploadDir(), 'inside.wav')).mtimeMs));
   assert.equal(json(join(clean.media, '.references', 'outside.wav.json')).sourcePath, original);
   for (const path of [`headless/artifacts/${projectId}/${artifact.id}.wav`, 'skills/cut.md']) assert.equal(files[path], contents(rootDir)[path]!);
   assert.deepEqual(Object.keys(files).filter((path) => /restore|replaced|\.tmp|settings/.test(path)), []);
@@ -186,6 +188,14 @@ makeUsed(inUse);
     damage(join(from, 'objects', sha256.slice(0, 2), sha256));
     assert.equal((await restore(inUse, ['--replace'], { from })).error!.code, 'checksum_mismatch');
   }
+  // One from a newer version, which this one would misread.
+  const newer = join(TEST_ROOT, 'newer');
+  const own = new DatabaseSync(join(rootDir, 'project-store-v1.sqlite3'));
+  own.exec(`PRAGMA user_version = ${LIBRARY_FORMAT + 1}`);
+  await createBackup({ to: newer, withOriginals: false });
+  own.exec(`PRAGMA user_version = ${LIBRARY_FORMAT}`);
+  own.close();
+  assert.match((await restore(inUse, ['--replace'], { from: newer })).error!.message, /newer version/);
   assert.deepEqual(contents(inUse.library), before);
   assert.deepEqual(timelineNames(inUse), ['After']);
 }
