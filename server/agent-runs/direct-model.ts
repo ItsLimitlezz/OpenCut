@@ -58,7 +58,7 @@ function failureDescriber(provider: LlmProvider, apiKey: string) {
     if (status < 300 || status > 599) {
       const text = `${label} did not give a usable answer: ${reason}`;
       return APICallError.isInstance(failure)
-        ? new APICallError({ message: text, url: '', requestBodyValues: {} })
+        ? new APICallError({ message: text, url: '', requestBodyValues: {}, statusCode: failure.statusCode })
         : new Error(text);
     }
     let message = `${label} refused the request (HTTP ${status}): ${reason}`;
@@ -119,10 +119,14 @@ export function createDirectLanguageModel(
   if (!apiKey && !isLocalLlmProvider(provider)) {
     throw new Error(`${label} has no API key here. Set ${names.apiKey} in the provider keys file and restart the service.`);
   }
-  if (!/^https?:$/.test(URL.parse(baseUrl)?.protocol ?? '')) {
-    throw new Error(`${names.baseUrl} must be an http or https address.`);
+  // fetch refuses both of these too, but with an error that repeats the address or looks temporary.
+  if (/[^\x21-\x7e]/.test(apiKey)) {
+    throw new Error(`${names.apiKey} has a space or another character that no key has. Copy the key again and restart the service.`);
   }
-  const base = new URL(baseUrl);
+  const base = URL.parse(baseUrl);
+  if (!base || !/^https?:$/.test(base.protocol) || base.username || base.password) {
+    throw new Error(`${names.baseUrl} must be an http or https address without a user name or password.`);
+  }
   const query = new URLSearchParams(base.search);
   base.search = '';
   return wrapLanguageModel({
@@ -248,15 +252,18 @@ export function withRunBudget(
         const outputTokens = usage?.outputTokens.total || estimateTextTokens(answer);
         spent.inputTokens += inputTokens;
         spent.outputTokens += outputTokens;
-        if (!usage?.inputTokens.total) spent.estimated = true;
+        if (!usage?.inputTokens.total || usage.outputTokens.total === undefined) spent.estimated = true;
         if (rates) costUsd! += costOf(rates, usage?.inputTokens ?? NO_CACHE, inputTokens, outputTokens);
         await report();
       },
     };
   };
-  /** A provider that refused or was not reached did nothing. After any other error it may have, so the input counts. */
+  /**
+   * A provider that refused or was not reached did nothing. After any other error, such as an answer
+   * with status 200 that broke off, it may have done the work, so the input counts.
+   */
   const failed = async (end: (answer: string) => Promise<void>, error: unknown): Promise<never> => {
-    if (!APICallError.isInstance(error)) await end('');
+    if (!APICallError.isInstance(error) || (error.statusCode && error.statusCode < 300)) await end('');
     throw error;
   };
 

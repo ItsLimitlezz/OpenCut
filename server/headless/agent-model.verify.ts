@@ -81,6 +81,14 @@ try {
   assert.throws(() => createDirectLanguageModel('anthropic', 'model-1', 'responses'), /LLM_ANTHROPIC_API_KEY/);
   configure('anthropic', 'file:///etc');
   assert.throws(() => createDirectLanguageModel('anthropic', 'model-1', 'responses'), /LLM_ANTHROPIC_BASE_URL/);
+  for (const address of [`http://user:${CANARY}@127.0.0.1/v1`, 'no address']) {
+    configure('anthropic', address);
+    assert.throws(() => createDirectLanguageModel('anthropic', 'model-1', 'responses'),
+      (error: Error) => /LLM_ANTHROPIC_BASE_URL/.test(error.message) && !error.message.includes(CANARY));
+  }
+  configure('anthropic', undefined, `${CANARY}\u2026`); // As copied from a page that shortens it.
+  assert.throws(() => createDirectLanguageModel('anthropic', 'model-1', 'responses'),
+    (error: Error) => /LLM_ANTHROPIC_API_KEY/.test(error.message) && !error.message.includes(CANARY));
   configure('xai-oauth');
   assert.throws(() => createDirectLanguageModel('xai-oauth', 'model-1', 'responses'), /LLM_XAI_API_KEY/);
   configure('ollama', `${origin}/api`, '');
@@ -217,6 +225,7 @@ try {
   for (const [parts, stream] of [
     [{ text: 'word '.repeat(80), usage: usageOf(undefined, undefined) }, true],
     [{ text: 'word '.repeat(80), usage: usageOf(undefined, undefined) }, false],
+    [{ text: 'word '.repeat(80), usage: usageOf(500, undefined) }, false],
     [{ text: 'word '.repeat(80), breakOff: 'failed' }, true],
     [{ text: 'word '.repeat(80), breakOff: 'ended' }, true],
   ] as const) {
@@ -225,6 +234,16 @@ try {
     await run({ stream, prompt: 'word '.repeat(400) }).catch(() => undefined);
     const last = seen.at(-1)!;
     assert(last.estimated && last.inputTokens >= 500 && last.outputTokens >= 100, `${JSON.stringify(parts).slice(-60)} ${JSON.stringify(last)}`);
+  }
+
+  // The same over HTTP: an answer with status 200 that is of no use may have cost something, a refusal did not.
+  configure('openrouter');
+  for (const [answer, tokens] of [[{ status: 200, body: '<html>' }, true], [{ status: 503, body: '{}' }, false]] as const) {
+    reply = answer;
+    limited = withRunBudget(createDirectLanguageModel('openrouter', 'm', 'chat'), { maxRequests: 9, maxTokens: 10_000 }, (usage) => { seen.push(usage); });
+    await assert.rejects(run());
+    assert.equal(seen.at(-1)!.requests, 1);
+    assert.equal(seen.at(-1)!.inputTokens > 0, tokens, `HTTP ${answer.status}`);
   }
 
   // Cost, with and without prices for the cache.

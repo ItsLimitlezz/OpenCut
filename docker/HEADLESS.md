@@ -243,11 +243,16 @@ To use another model, set `ASR_MODEL` in `.env` to `tiny`, `base`, `medium` or `
 
 ## Model providers
 
-By default the service reaches no language model. To let it call one, write the keys into a file **outside the checkout** that user id 1000 can read, and name it in `.env`:
+By default the service reaches no language model. To let it call one, make a file **outside the checkout** that user id 1000 can read, and write the keys into it, such as `LLM_ANTHROPIC_API_KEY=...`:
 
 ```sh
 sudo install -o 1000 -m 600 /dev/null /srv/occ-provider-keys.env
-sudo tee /srv/occ-provider-keys.env > /dev/null # Type LLM_ANTHROPIC_API_KEY=..., then Enter and Ctrl+D.
+sudoedit /srv/occ-provider-keys.env
+```
+
+Then name the file in `.env` and open the network:
+
+```sh
 echo OCC_PROVIDER_KEYS_FILE=/srv/occ-provider-keys.env >> .env
 ./docker/install-headless.sh --agent
 ```
