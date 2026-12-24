@@ -4,8 +4,12 @@ import { contextFor, createTestProject, principal } from './test-library.ts';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout } from 'node:timers/promises';
 import type { ProjectDoc } from '../../src/editor/types.ts';
 import { getStoredEntry, setStoredEntry, withAtomicProjectStore } from '../plugins/project-store.ts';
+import { runtimeProfile } from '../runtime-profile.ts';
 import { DELETED_PROJECTS_KV_KEY } from '../storage/sqlite-migration.ts';
 import { ApiError, OPERATOR, type ErrorCode, type JsonObject } from './contract.ts';
 import { createDispatcher } from './dispatch.ts';
@@ -143,5 +147,19 @@ for (const exit of exits) assert.deepEqual(await exit, [0, null]);
 const { projects } = await call('list_projects');
 assert.equal(projects.length, before + PROCESSES * CREATES_PER_PROCESS, 'no created project was lost');
 for (const { id: projectId } of projects) await call('read_timeline', { projectId, limit: 1 });
+
+// A command that starts while another process writes for longer than SQLite waits for the lock.
+{
+  const db = new DatabaseSync(join(runtimeProfile().rootDir, 'project-store-v1.sqlite3'));
+  const late = spawn(process.execPath, [...process.execArgv, '--input-type=module', '--eval', script], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const exit = once(late, 'exit');
+  await once(late.stdout, 'data');
+  db.exec('BEGIN IMMEDIATE');
+  late.stdin.write('go');
+  await setTimeout(7000);
+  db.exec('COMMIT');
+  db.close();
+  assert.deepEqual(await exit, [0, null]);
+}
 
 console.log('headless projects.verify: ok');

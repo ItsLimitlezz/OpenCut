@@ -390,7 +390,7 @@ for (const leftover of [0, 1000, 200_001]) {
     ...client,
     call: (...args) => client.call(...args).finally(() => { answered += 1; }),
     async getArtifact(...args) {
-      while (answered < 2) await new Promise((done) => { setTimeout(done, 5); });
+      while (answered < 2) await new Promise((done) => { realSetTimeout(done, 5); });
       return client.getArtifact(...args);
     },
   };
