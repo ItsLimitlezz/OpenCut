@@ -8,6 +8,7 @@ import type {
 } from '../agent/external-edit-session';
 import type { Operation, Proposal } from '../agent/proposal';
 import type { AnyAction } from '../editor/store';
+import { onOwnMachine } from '../hosted/availability';
 import { parseProposal } from './proposalStore';
 import { migrateProjectDoc } from './projectStore';
 import { kvGet, kvSet } from './sharedKv';
@@ -133,6 +134,8 @@ function parseStoredExternalProposal(raw: unknown): StoredExternalProposal | nul
 }
 
 export async function loadExternalProposal(projectId: string): Promise<StoredExternalProposal | null> {
+  // External agents work with the server itself, not with somebody's window, and have their own proposals there.
+  if (!onOwnMachine()) return null;
   return parseStoredExternalProposal(await kvGet<unknown>(externalProposalKey(projectId)));
 }
 

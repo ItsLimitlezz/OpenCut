@@ -420,8 +420,7 @@ export function MediaPoolPanel({
         onSetSelected={(ids) => setSelected(new Set(ids))}
         onSetFavorite={onSetFavorite}
         onTranscribe={mayUseProviders() ? (id) => {
-          const target = assets.find((asset) => asset.id === id);
-          if (target) onTranscribe(target);
+          const target = assets.find((asset) => asset.id === id); if (target) onTranscribe(target);
         } : undefined}
         onOpenTranscript={openTranscriptViewer}
       />

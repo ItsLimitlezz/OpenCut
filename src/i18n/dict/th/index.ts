@@ -23,8 +23,8 @@ import topbar from './topbar';
 import transcript from './transcript';
 
 export const TH: Record<string, string> = Object.assign(
-  {}, hostedSession, hostedTransfer,
+  {}, hostedSession,
   audio, captions, chat, components, editor, exportPanel, fx, generate,
   library, media, progress, review, script, settings, timeline, topbar, transcript,
-  localModels, mcpGuide,
+  localModels, mcpGuide, hostedTransfer,
 );

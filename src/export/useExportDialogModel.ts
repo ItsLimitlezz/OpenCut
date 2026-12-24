@@ -209,9 +209,9 @@ export function useExportDialogModel({ state, project, projectId, projectName, e
   const video = useVideoSettings(state, qualityMode);
   const subtitles = useSubtitleSettings(state);
   const [nleFormat, setNleFormat] = useState<'fcp_xml' | 'fcp_xml_resolve'>('fcp_xml');
-  const [includeMg, setIncludeMg] = useState(() => DEFAULT_INCLUDE_MG && onOwnMachine());
+  const [includeMg, setIncludeMg] = useState(DEFAULT_INCLUDE_MG);
   const mgItems = useMemo(() => state.items.filter((item) => item.kind === 'motion-graphic'), [state.items]);
-  const includeAvailableMg = effectiveIncludeMg(includeMg, mgItems);
+  const includeAvailableMg = onOwnMachine() && effectiveIncludeMg(includeMg, mgItems);
   const base = sanitizeFileName(projectName, 'export');
   const workflow = useExportWorkflow({
     state, project, timelineId: project.activeTimelineId, projectId, projectName, base, tab, codec: video.codec, resolution: video.resolution,

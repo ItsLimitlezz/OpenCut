@@ -1,5 +1,7 @@
 import { ProductLibrary } from '../../products/ProductLibrary';
 import { Suspense, useEffect } from 'react';
+import { HostedAccount } from '../../hosted/HostedAccount';
+import { mayUseProviders, onOwnMachine } from '../../hosted/availability';
 import type { ProjectMeta } from '../../persist/projectStoreCoordinators';
 import { theme } from '../../theme';
 import { useT } from '../../i18n/locale';
@@ -13,8 +15,6 @@ import {
 import { useDashboardDialogPrefetch } from './dashboardDialogLoaders';
 import { SkinPicker } from '../settings/SkinPicker';
 import { LocaleToggle } from '../TopBar';
-import { HostedAccount } from '../../hosted/HostedAccount';
-import { mayUseProviders, onOwnMachine } from '../../hosted/availability';
 import { hostedPage } from '../../hosted/hostedMode';
 import {
   card, importBtn, miniBtn, modelSetupButton, modelSetupCard, modelSetupIcon,
@@ -90,9 +90,9 @@ function ProjectToolbar({ projects, model }: { projects: ProjectMeta[]; model: D
       <span style={{ marginLeft: 'auto', display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, maxWidth: '100%' }}>
         {mayUseProviders() && <ProductLibrary triggerStyle={importBtn} />}
         <ProjectSearch value={model.query} onChange={model.setQuery} />
-        {/* The media of a server belongs to projects this person may not see, and a package would bring its media into this browser only. */}
-        {onOwnMachine() && <><button onClick={() => model.setDialog('cleanup', true)} style={importBtn} title={t('清理所有工程都不引用的上传素材(测试/已删工程残留)')}><Icon name="trash" size={13} /> {t('清理素材')}</button>
-        <button onClick={() => model.transfer.fileRef.current?.click()} disabled={model.transfer.busy} style={importBtn} title={t('导入 .ccproj 工程文件(兼容旧 .ccproj.json)')}><Icon name="upload" size={13} /> {t('导入工程')}</button></>}
+        {/* The media of a server also belongs to projects that this person cannot see. */}
+        {onOwnMachine() && <button onClick={() => model.setDialog('cleanup', true)} style={importBtn} title={t('清理所有工程都不引用的上传素材(测试/已删工程残留)')}><Icon name="trash" size={13} /> {t('清理素材')}</button>}
+        <button onClick={() => model.transfer.fileRef.current?.click()} disabled={model.transfer.busy} style={importBtn} title={t('导入 .ccproj 工程文件(兼容旧 .ccproj.json)')}><Icon name="upload" size={13} /> {t('导入工程')}</button>
         <input ref={model.transfer.fileRef} type="file" accept=".ccproj,.json,application/json,application/x-openchatcut-project" onChange={model.transfer.pickImport} style={{ display: 'none' }} />
         <span style={{ color: theme.textDim, fontSize: 12.5 }}>
           {model.normalizedQuery

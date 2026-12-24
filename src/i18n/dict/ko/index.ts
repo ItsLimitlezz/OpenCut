@@ -18,7 +18,7 @@ import topbar from './topbar';
 import transcript from './transcript';
 
 export const KO: Record<string, string> = Object.assign(
-  {}, hostedSession, hostedTransfer,
+  {}, hostedSession,
   audio, captions, chat, components, editor, exportPanel, fx,
-  library, media, review, settings, timeline, topbar, transcript,
+  library, media, review, settings, timeline, topbar, transcript, hostedTransfer,
 );

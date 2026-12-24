@@ -11,7 +11,6 @@ import { listPacks } from '../plugins/store';
 import { listProjectDocIds, listProjects, loadProject, loadRawProject, purgeProject } from './projectStore';
 import { listVersions, loadRawVersions } from './versionStore';
 import { collectUploadSrcs, rawUploadSrcs } from './projectTransfer';
-import { onOwnMachine } from '../hosted/availability';
 
 const MEDIA_PREFIX = '/media/uploads/';
 

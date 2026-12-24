@@ -24,4 +24,5 @@ export default {
   '导出历史': 'Cronologia esportazioni',
   '还没有导出记录': 'Nessuna esportazione',
   '选择文件': 'Scegli file',
+  '此轨道还没有文字稿。请管理员转写，或导入 SRT 字幕。': 'Questa traccia non ha una trascrizione. Chiedi a un amministratore di trascriverla oppure importa sottotitoli SRT.',
 };

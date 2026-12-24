@@ -1,6 +1,7 @@
 import { startUiLocaleSync } from '../i18n/localeSync';
 import { t } from '../i18n/locale';
 import { useCallback, useEffect, useState } from 'react';
+import { mayUseProviders, onOwnMachine } from '../hosted/availability';
 import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels, applyLocalTranscriptionReady } from '../agent/capabilities';
 import { fetchCodexModels, fetchCodexStatus } from '../agent/codex/client';
 import { fetchCopilotModels, fetchCopilotStatus } from '../agent/copilot/client';
@@ -19,7 +20,6 @@ import { kvRemoteMode } from '../persist/sharedKv';
 import { projectStoreWriteCredential } from '../persist/projectStoreTransport';
 import { hostedPage } from '../hosted/hostedMode';
 import { useHostedProjects } from '../hosted/useHostedProjects';
-import { mayUseProviders, onOwnMachine } from '../hosted/availability';
 
 export type AppRoute = { name: 'dashboard' } | { name: 'editor'; id: string };
 

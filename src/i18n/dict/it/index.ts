@@ -12,6 +12,6 @@ import topbar from './topbar';
 import transcript from './transcript';
 
 export const IT: Record<string, string> = Object.assign(
-  {}, hostedSession, hostedTransfer,
-  captions, components, localModels, media, settings, mcpGuide, topbar, transcript,
+  {}, hostedSession,
+  captions, components, localModels, media, settings, mcpGuide, topbar, transcript, hostedTransfer,
 );
