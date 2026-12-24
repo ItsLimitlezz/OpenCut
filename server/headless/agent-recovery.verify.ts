@@ -53,13 +53,13 @@ const REQUEST = 'const { id } = await requestAction(asked);';
 const APPROVE = `${REQUEST} await approveAction(asked.projectId, id, caller, signal);`;
 
 /** What the next service makes of it, and how often the request was sent in the end. */
-async function recovered(asked: Request, use: (action: ActionRecord) => Promise<ActionRecord>): Promise<readonly [ActionRecord, number]> {
+async function recovered(asked: Request, then: (action: ActionRecord) => Promise<ActionRecord>): Promise<readonly [ActionRecord, number]> {
   fake.provider = asked.input.provider;
   const service = createHeadlessApi();
   await service.start();
   try {
     // The run goes on and makes its call again.
-    const action = await use(await requestAction(asked));
+    const action = await then(await requestAction(asked));
     assert.deepEqual(await approveAction(projectId, action.id, caller, never).then(({ status }) => status, () => 'refused'), action.status);
     return [action, requestsTo(asked.input.provider).length];
   } finally {
