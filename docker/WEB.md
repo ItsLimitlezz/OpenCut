@@ -151,7 +151,7 @@ occ_server user grant ben "Summer trip" --role editor
 
 | Role | What the person can do in this project |
 | --- | --- |
-| `viewer` | Watch it, look around and download finished exports. |
+| `viewer` | Watch it, look around, and download its media and finished exports. |
 | `editor` | Also edit, upload, export, rename and delete. |
 | `owner` | Also approve or reject what an agent proposes. |
 
@@ -164,22 +164,22 @@ An **admin** (`user add ... --admin`) opens every project and uses everything th
 | take a project away | `occ_server user revoke ben "Summer trip"` |
 | lock somebody out, and let them in again | `occ_server user disable ben`, `occ_server user enable ben` |
 
-What you take away ends at once, also in a window that is open. Accounts can only be changed here on the server, not in the editor. This is on purpose: see the next section.
+What you take away ends within seconds, also in a window that is open. Only an export or an agent that is already at work still finishes. Accounts can only be changed here on the server, not in the editor. This is on purpose: see the next section.
 
 ### Share only with people you trust
 
-Titles, effects and templates in a project are small programs. They run in the browser of everybody who opens the project, with the rights of that person. So somebody who can edit a project with you can, with enough skill, run a program in your session: open your other projects, change them, or use your keys if you are an admin. The program also runs on the server when it exports the project, and can reach your network from there.
+Titles, effects and templates in a project are small programs. They run in the browser of everybody who opens the project, with the rights of that person. So somebody who can edit a project with you can, with enough skill, run a program in your session: open your other projects, change them, or use your keys if you are an admin. The program also runs on the server when it exports the project. From there it can reach your network, and media of other projects if it knows their file names, for example from a project that the person could open before.
 
-People who share no project with each other stay apart: they see neither the projects nor the media of the others. But the person who runs the server can see everything.
+Otherwise people who share no project with each other stay apart: they see neither the projects nor the media of the others. This does not hold for an admin, who sees the projects of everybody in the list: opening one runs its programs with everything that an admin may do. And the person who runs the server can see everything.
 
-So this is made for you, your friends or your team. It is not made for strangers who sign up. If you want to work with somebody you do not know well, open the shared project from an account without `--admin` that has no other projects.
+So this is made for you, your friends or your team. It is not made for strangers who sign up. If you want to look at the project of somebody you do not know well, do it from an account without `--admin` that has no other projects.
 
 ## Passwords and lost devices
 
 - **Somebody forgot their password:** `occ_server user reset ben` prints a new link. The old password stops working at once, and Ben is logged out everywhere.
 - **You forgot your own:** the same command with your login. Whoever has the terminal of the server always gets in.
 - **A device was lost or stolen:** `occ_server user sessions revoke ben` logs Ben out everywhere. His password stays. If the device knew it, use `reset`.
-- **Too many wrong passwords:** after ten, that login has to wait 15 minutes. Windows that are open go on working.
+- **Too many wrong passwords:** after ten, that login has to wait 15 minutes, and after thirty, everybody behind the same internet connection. Windows that are open go on working. Whoever can see the login page can keep somebody out in this way, but not get in.
 - **On a device that is not yours,** log out when you are done. Otherwise you stay logged in until you have not used it for 14 days, and for at most 30.
 
 ## Update
