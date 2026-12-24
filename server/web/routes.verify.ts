@@ -1,9 +1,11 @@
 // Every route that the editor's own server registers, asked for through the web listener: each is in
 // the table or closed, members and viewers get nothing that is for admins, and no answer has a secret.
-import { OPERATOR_TOKEN } from '../headless/test-library.ts';
+import { OPERATOR_TOKEN, TEST_ROOT } from '../headless/test-library.ts';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import type { ViteDevServer } from 'vite';
 import { createHeadlessApi } from '../headless/http.ts';
 import { getKey, KEY_NAMES, seedKeystore } from '../keystore.ts';
@@ -117,6 +119,12 @@ for (const name of ['AGENT_IMPORT_ROOTS', 'MEDIA_DIR', 'OPENCHATCUT_DATA_DIR', '
   assert.deepEqual([status, json.code], [403, 'forbidden'], name);
 }
 assert.equal(getKey('LLM_ANTHROPIC_API_KEY'), `${PROVIDER_KEY}-new`);
+// Testing a folder makes it, unless the environment says where the library is.
+delete process.env.OPENCHATCUT_DATA_DIR;
+const folder = join(TEST_ROOT, 'made-by-a-test');
+const tested = await call('/api/keys/test', { token: admin, body: { page: 'storage/projects', overrides: { OPENCHATCUT_DATA_DIR: folder } } });
+assert.deepEqual([tested.status, existsSync(folder)], [403, false], tested.text);
+assert.equal((await call('/api/keys/test', { token: admin, body: { page: 'llm/anthropic', overrides: { LLM_ANTHROPIC_API_KEY: '' } } })).status, 200);
 
 // A path that the table and the routes behind it could read in two ways.
 for (const path of [

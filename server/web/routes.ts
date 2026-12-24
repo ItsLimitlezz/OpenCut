@@ -74,9 +74,9 @@ function headlessRoutes({ api, sessionToken }: RouteParts): readonly RoutePolicy
 }
 
 /** Where the server keeps its files, and what it may read, is up to whoever starts it. */
-function requireOwnSettings(call: WebCall): readonly string[] {
+function requireOwnSettings(call: WebCall, settings: unknown = call.body): readonly string[] {
   requireAdmin(call);
-  const place = Object.keys(call.body ?? {}).find((name) => !isProviderSetting(name));
+  const place = Object.keys(Object(settings)).find((name) => !isProviderSetting(name));
   if (place) throw new ApiError('forbidden', `${place} can only be changed in the configuration of the server.`);
   return [];
 }
@@ -84,8 +84,8 @@ function requireOwnSettings(call: WebCall): readonly string[] {
 /** Of the editor's own server. All of it either spends money, or takes files without saying of which project. */
 const ADMIN_ROUTES: readonly RoutePolicy[] = [
   { methods: READ, path: /^\/api\/keys$/, authorize: requireAdmin },
-  { methods: ['POST'], path: /^\/api\/keys$/, json: true, authorize: requireOwnSettings },
-  { methods: ['POST'], path: /^\/api\/keys\/test$/, authorize: requireAdmin },
+  { methods: ['POST'], path: /^\/api\/keys$/, json: true, authorize: (call) => requireOwnSettings(call) },
+  { methods: ['POST'], path: /^\/api\/keys\/test$/, json: true, authorize: (call) => requireOwnSettings(call, call.body?.overrides) },
   { methods: READ, path: under('/media/uploads'), authorize: requireAdmin },
   // Without DELETE and /upload/list: the cleanup of the editor deletes whatever it finds in no project that it can see.
   { methods: ['POST', 'PUT'], path: /^\/upload$/, authorize: requireAdmin },
