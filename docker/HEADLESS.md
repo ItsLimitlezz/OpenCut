@@ -79,6 +79,8 @@ Update the checkout to the release you want, then run:
 ./docker/upgrade-headless.sh
 ```
 
+If you installed with `--agent`, add it here and to `--rollback` as well. The script refuses to run without it, because the [agent](#the-built-in-agent) would be off afterwards.
+
 The script builds the new image and makes a [backup](#backup-and-restore) while the service goes on. Then it stops the service, adds what is new to the backup, and starts the new version. It says which version runs in the end, and exits nonzero unless that is the new one.
 
 - **If the build or the backup fails,** the installed version stays as it was.
@@ -273,7 +275,7 @@ echo OCC_PROVIDER_KEYS_FILE=/srv/occ-provider-keys.env >> .env
 ./docker/install-headless.sh --agent
 ```
 
-Use this option every time you run the installer. Without it, the container has no network again.
+Use this option every time you run the installer or the [upgrade script](#upgrade-and-go-back). After the installer ran without it, the container has no network again.
 
 - **The file** has one `NAME=value` per line, with the names of the settings in `.env.example`, such as `LLM_OPENAI_API_KEY` or, for another address, `LLM_OPENAI_BASE_URL`. `PROXY_URL` sends the requests through a proxy. Settings that say where media is kept are ignored. The service does not start if it cannot read the file or finds none of these settings in it. After a change to the file, run `occ_compose restart server`. A native `occ serve` reads the file that `OPENCHATCUT_PROVIDER_KEYS_FILE` names.
 - **The network.** The container still publishes no ports, and clients still connect [through the socket](REMOTE.md#3-connect). But everything in it can now reach the internet and your local network, also the pages that Chromium renders. Use a firewall on the host if it should reach only the provider.

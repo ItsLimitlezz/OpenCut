@@ -1,6 +1,6 @@
 // A paid video from its request to the media pool, against a provider on this machine that counts what
 // it is asked for. Whatever happens, one approval never sends more than one request.
-import { contextFor, createTestProject, principal, refused, TEST_ROOT } from '../test-library.ts';
+import { contextFor, createTestProject, principal, refused, storeKeyOfPrincipal, TEST_ROOT } from '../test-library.ts';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -83,7 +83,9 @@ seedKeystore({});
 registerVideoAction();
 assert.deepEqual(externalActions().map(({ name }) => name), ['generate_video']);
 
-const caller = principal(['read', 'upload', 'edit', 'review']);
+const RIGHTS = ['read', 'upload', 'edit', 'review', 'agent'] as const;
+const caller = principal(RIGHTS);
+await storeKeyOfPrincipal(RIGHTS);
 const { id: projectId, revision } = await createTestProject();
 const never = new AbortController().signal;
 
