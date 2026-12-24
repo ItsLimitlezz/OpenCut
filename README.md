@@ -202,6 +202,8 @@ Describe the goal → Agent reads the project → Produces verifiable edits → 
 
 [Review an edit plan, move projects and use studio tools](STUDIO-TOOLS.md)
 
+[Use OpenChatCut on a ROG Ally or Steam Deck](HANDHELD.md)
+
 | Area | Implemented capabilities |
 |---|---|
 | Timeline | Multitrack editing, move, trim, split, ripple edits, snapping, keyframes, markers, undo, and redo |

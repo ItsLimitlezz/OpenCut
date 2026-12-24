@@ -29,6 +29,8 @@ export function currentUserUiScale(): number {
     return 1;
   }
 }
+/** The handheld layout is drawn on this many CSS pixels whatever the screen and Windows scaling. */
+export const HANDHELD_CANVAS_WIDTH = 1280;
 export const DESKTOP_INITIAL_WINDOW_RATIO = 0.7;
 export const DESKTOP_INITIAL_WINDOW_ASPECT_RATIO = 3 / 2;
 export const DESKTOP_INITIAL_WINDOW_MAX_HEIGHT_RATIO = 0.9;
@@ -134,12 +136,17 @@ export function resolveDesktopWindowScale({
   };
 }
 
+export function resolveHandheldZoomFactor(contentWidth: number, userScale = 1): number {
+  return validDimension(contentWidth) / HANDHELD_CANVAS_WIDTH * userScale;
+}
+
 /**
  * Scale the complete renderer when the native window becomes smaller than its
  * startup canvas. This keeps panels, dialogs, and timeline controls in the same
  * proportions instead of clipping individual regions.
  */
 const windowScaleState = new WeakMap<BrowserWindow, DesktopWindowScaleInput>();
+const handheldWindows = new WeakSet<BrowserWindow>();
 
 /** Re-apply the composed scale (user scale × shrink-to-fit). Called on
  *  resize and after the saved UI scale changes (settings / shortcuts). */
@@ -148,6 +155,12 @@ export function applyResponsiveWindowScale(win: BrowserWindow): void {
   const state = windowScaleState.get(win);
   if (!state) return;
   const [contentWidth, contentHeight] = win.getContentSize();
+  if (handheldWindows.has(win)) {
+    // parseUserUiScale reads an unset scale ('') as its 0.8 minimum; this canvas needs 1.
+    const userScale = getKey(DESKTOP_UI_SCALE_KEY as never) ? currentUserUiScale() : 1;
+    win.webContents.setZoomFactor(resolveHandheldZoomFactor(contentWidth, userScale));
+    return;
+  }
   const resolution = resolveDesktopWindowScale({
     ...state,
     contentWidth,
@@ -155,6 +168,20 @@ export function applyResponsiveWindowScale(win: BrowserWindow): void {
     userScale: currentUserUiScale(),
   });
   win.webContents.setZoomFactor(resolution.zoomFactor);
+}
+
+export function isHandheldWindow(win: BrowserWindow): boolean {
+  return handheldWindows.has(win);
+}
+
+/** Full screen and the handheld zoom go together. The page reports its mode on every load,
+ *  so a desktop page must not end a full screen the user turned on. */
+export function setHandheldWindow(win: BrowserWindow, handheld: boolean): void {
+  if (!windowScaleState.has(win) || (!handheld && !handheldWindows.has(win))) return;
+  if (handheld) handheldWindows.add(win);
+  else handheldWindows.delete(win);
+  win.setFullScreen(handheld);
+  applyResponsiveWindowScale(win);
 }
 
 export function installResponsiveWindowScale(win: BrowserWindow): void {

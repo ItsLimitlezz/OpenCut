@@ -1,5 +1,5 @@
 import './chdir-first.ts';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -22,26 +22,18 @@ import {
   LOCAL_MEDIA_IMPORT_CHANNEL,
 } from './local-media-bridge.ts';
 import { installProjectStoreIpc } from './project-store-ipc.ts';
+import { trustedDesktopHandler } from './trusted-ipc.ts';
 import { installEditorAuthIpc } from './editor-auth-ipc.ts';
 import { installDesktopUpdateIpc } from './update-ipc.ts';
 import { supportsDirectDesktopUpdates } from './update-service.ts';
 import { installDesktopInferenceIpc } from './native-inference-ipc.ts';
 import { detectDesktopHardwareProfile } from './native-hardware-profile.ts';
 import { installDirectoryWatchIpc } from './directory-watch-ipc.ts';
-import {
-  AGENT_IMPORT_ROOTS_KEY,
-  importAgentPathsWithGrant,
-} from '../server/local-path-import.ts';
 import { getKey, setKeys } from '../server/keystore.ts';
-import { AGENT_PATH_IMPORT_CHANNEL } from '../shared/directory-import.ts';
-import { AGENT_LOCAL_MEDIA_CHANNEL } from '../shared/agent-local-media.ts';
-import { AGENT_LOCAL_TEXT_CHANNEL } from '../shared/agent-local-text.ts';
-import { readLocalTextFile } from '../server/agent-local-text.ts';
-import { browseLocalMedia } from '../server/agent-local-media.ts';
+import { installAgentImportIpc } from './agent-import-ipc.ts';
 import { modelCachePath } from '../shared/model-cache-path.ts';
 import { isTranscriptWindowPayload, TRANSCRIPT_WINDOW_CHANNELS, type TranscriptWindowPayload } from '../shared/transcript-window.ts';
 import {
-  assertTrustedDesktopSenderUrl,
   resolveDesktopDevOrigin,
   resolveDesktopPageUrlDecision,
 } from './page-origin.ts';
@@ -55,9 +47,10 @@ import {
 } from './runtime-preflight.ts';
 import { ffmpegBin } from '../server/media-binaries.ts';
 import { focusExistingWindow } from './single-instance.ts';
+import { handheldPageUrl, resolveHandheldLaunch } from './handheld-launch.ts';
 import { requestProfileScopedSingleInstanceLock } from './runtime-profile.ts';
 import { applyDesktopWindowFrame, desktopWindowFrameOptions } from './window-frame.ts';
-import { applyResponsiveWindowScale, DESKTOP_UI_SCALE_MAX, DESKTOP_UI_SCALE_MIN, installResponsiveWindowScale, parseUserUiScale } from './window-scale.ts';
+import { applyResponsiveWindowScale, DESKTOP_UI_SCALE_MAX, DESKTOP_UI_SCALE_MIN, installResponsiveWindowScale, isHandheldWindow, parseUserUiScale, setHandheldWindow } from './window-scale.ts';
 import { migrateUiScaleBase } from './ui-scale-migration.ts';
 import { resolveInitialDesktopWindowBounds } from './window-scale.ts';
 import {
@@ -98,35 +91,15 @@ const SMOKE = process.env.CC_SMOKE === '1';
 const SMOKE_RENDER = process.env.CC_SMOKE_RENDER === '1';
 const SMOKE_TIMEOUT_MS = SMOKE_RENDER ? 240_000 : 90_000;
 let mainWindow: BrowserWindow | null = null;
+let firstLoad: Promise<void> | undefined;
+let handheldLaunch = resolveHandheldLaunch(process.argv, process.env).handheld;
 let directoryWatchForRestart: ReturnType<typeof installDirectoryWatchIpc> | undefined;
-
-type DesktopIpcHandler = Parameters<typeof ipcMain.handle>[1];
-
-function trustedDesktopHandler(
-  trustedOrigin: string,
-  handler: DesktopIpcHandler,
-): DesktopIpcHandler {
-  return (event, ...args) => {
-    assertTrustedDesktopSenderUrl(event.senderFrame?.url ?? '', trustedOrigin);
-    return handler(event, ...args);
-  };
-}
 
 function handOffExternalUrl(decision: DesktopPageUrlDecision): void {
   if (decision.action !== 'open-external') return;
   void shell.openExternal(decision.url).catch((error: unknown) => {
     console.error('[desktop] failed to open external URL:', error);
   });
-}
-
-function agentImportPickerDefaultPath(requestedPath: string): string {
-  try {
-    return existsSync(requestedPath) && statSync(requestedPath).isDirectory()
-      ? requestedPath
-      : dirname(requestedPath);
-  } catch {
-    return dirname(requestedPath);
-  }
 }
 
 function installDesktopPageGuards(win: BrowserWindow, trustedOrigin: string): void {
@@ -299,6 +272,8 @@ function registerDesktopHandlers(trustedOrigin: string): void {
       else win.maximize();
     } else if (action === 'apply-ui-scale') {
       applyResponsiveWindowScale(win);
+    } else if (action === 'enter-handheld' || action === 'leave-handheld') {
+      setHandheldWindow(win, action === 'enter-handheld');
     }
   }));
   // Zoom accelerators (issue #85): step the saved UI scale and re-apply.
@@ -389,39 +364,7 @@ async function boot(): Promise<void> {
     }),
   });
   directoryWatchForRestart = installDirectoryWatchIpc(origin);
-  ipcMain.handle(AGENT_LOCAL_MEDIA_CHANNEL, trustedDesktopHandler(origin,
-    async (_event, request: unknown) => browseLocalMedia(request)));
-  ipcMain.handle(AGENT_LOCAL_TEXT_CHANNEL, trustedDesktopHandler(origin,
-    async (_event, request: unknown) => readLocalTextFile(request)));
-  ipcMain.handle(AGENT_PATH_IMPORT_CHANNEL, trustedDesktopHandler(origin, async (event, request: unknown) => {
-    const value = request as { paths?: unknown; projectId?: unknown; knownHashes?: unknown };
-    const paths = Array.isArray(value?.paths)
-      ? value.paths.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0 && entry.length < 4096)
-      : [];
-    const knownHashes = Array.isArray(value?.knownHashes)
-      ? value.knownHashes.filter((entry): entry is string => typeof entry === 'string' && entry.length <= 128)
-      : [];
-    if (!paths.length || paths.length > 100 || paths.length !== (value.paths as unknown[]).length
-      || typeof value?.projectId !== 'string') {
-      throw new Error('invalid agent path import request');
-    }
-    return importAgentPathsWithGrant({ paths, projectId: value.projectId, knownHashes }, {
-      chooseRoot: async (requestedPath) => {
-        const parent = BrowserWindow.fromWebContents(event.sender);
-        const options: OpenDialogOptions = {
-          title: '选择允许 Agent 访问的素材文件夹',
-          defaultPath: agentImportPickerDefaultPath(requestedPath),
-          properties: ['openDirectory'],
-        };
-        const selected = parent
-          ? await dialog.showOpenDialog(parent, options)
-          : await dialog.showOpenDialog(options);
-        return selected.canceled ? null : (selected.filePaths[0] ?? null);
-      },
-      readRoots: () => getKey(AGENT_IMPORT_ROOTS_KEY as never),
-      writeRoots: (roots) => setKeys({ [AGENT_IMPORT_ROOTS_KEY]: roots }),
-    });
-  }));
+  installAgentImportIpc(origin);
   const hardware = await detectDesktopHardwareProfile(app);
   const desktopInference = installDesktopInferenceIpc(
     origin,
@@ -470,13 +413,31 @@ async function boot(): Promise<void> {
     if (!template.length) return;
     Menu.buildFromTemplate(template).popup({ window: win });
   });
-  await win.loadURL(`${origin}/`);
+  if (handheldLaunch) setHandheldWindow(win, true);
+  firstLoad = win.loadURL(handheldLaunch ? handheldPageUrl(`${origin}/`) : `${origin}/`);
+  await firstLoad;
 
   if (SMOKE) {
     await runDesktopSmokeProbe(origin, win, SMOKE_RENDER);
     console.log('SMOKE-OK');
     exitSmoke(0);
   }
+}
+
+/** A handheld launch while the desktop editor is open reloads the open project in handheld mode. */
+async function switchToHandheld(win: BrowserWindow): Promise<void> {
+  if (!isHandheldWindow(win)) {
+    try {
+      // Replacing the first load would reject it, and boot() treats that as a failed start.
+      await firstLoad;
+      await win.loadURL(handheldPageUrl(win.webContents.getURL()));
+    } catch (error) {
+      // The page refuses to unload while a save is pending. Leave it as it is.
+      console.warn('[desktop] handheld switch skipped:', error);
+      return;
+    }
+  }
+  setHandheldWindow(win, true);
 }
 
 app.on('window-all-closed', () => app.quit());
@@ -488,8 +449,14 @@ if (!hasSingleInstanceLock) {
 } else {
   applyWindowsGpuCrashFallback(app);
   installWindowsGpuCrashRecovery(app, () => BrowserWindow.getAllWindows());
-  app.on('second-instance', () => {
-    if (mainWindow) focusExistingWindow(mainWindow);
+  app.on('second-instance', (_event, argv) => {
+    const { handheld } = resolveHandheldLaunch(argv, {});
+    // Still booting: the window about to open takes the mode of the newest launch.
+    if (!mainWindow) handheldLaunch ||= handheld;
+    else {
+      focusExistingWindow(mainWindow);
+      if (handheld) void switchToHandheld(mainWindow);
+    }
   });
 }
 

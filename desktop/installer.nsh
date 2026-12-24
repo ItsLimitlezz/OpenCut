@@ -1,0 +1,16 @@
+# Start menu entry that opens the handheld editor. electron-builder owns the normal
+# shortcuts and calls these two hooks from its install and uninstall sections.
+!define HANDHELD_LINK "$SMPROGRAMS\OpenChatCut Handheld.lnk"
+
+!macro customInstall
+  # Written on updates too: an install made before this entry existed has none to keep.
+  CreateShortCut "${HANDHELD_LINK}" "$appExe" "--handheld" "$appExe" 0 "" "" "OpenChatCut for controller and touch"
+  ClearErrors
+!macroend
+
+!macro customUnInstall
+  # An update runs the old uninstaller first and asks it to keep shortcuts.
+  ${ifNot} ${isKeepShortcuts}
+    Delete "${HANDHELD_LINK}"
+  ${endIf}
+!macroend
