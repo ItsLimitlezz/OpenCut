@@ -116,7 +116,7 @@ for (const entry of OPERATIONS) {
   assert.match(entry.name, /^[a-z]+(?:_[a-z]+)*$/);
   assert(entry.description.length > 20, `${entry.name} needs a description`);
   assert(SCOPES.includes(entry.scope));
-  assert.equal(entry.mutates, !/^(?:list|get|read|inspect|describe)(?:_|$)/.test(entry.name), `${entry.name}: check mutates`);
+  assert.equal(entry.mutates, !/^(?:list|get|read|inspect|describe|render)(?:_|$)/.test(entry.name), `${entry.name}: check mutates`);
   assert.equal(schema.type, 'object');
   assert.equal(schema.additionalProperties, false, `${entry.name} must refuse unknown arguments`);
   for (const [name, property] of Object.entries(schema.properties ?? {})) {

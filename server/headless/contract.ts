@@ -8,7 +8,7 @@ export const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
 
 /** What a machine key may do. Each operation needs one of these. */
 export const SCOPES = [
-  'read', // Read projects, timelines, versions, proposals, jobs; download artifacts.
+  'read', // Read projects, timelines, versions, proposals, jobs; render still images; download artifacts.
   'create', // Create projects.
   'import', // Browse the approved media roots and import files from them.
   'upload', // Upload media and import it.
@@ -41,6 +41,14 @@ export interface OperationContext {
   readonly principal: Principal;
   /** Aborts when the caller disconnects. Stop waiting on it; never abandon a write halfway. */
   readonly signal: AbortSignal;
+}
+
+/** An entry of `images` in a result. MCP sends it as image content, and `occ remote` saves it as a file. */
+export interface ResultImage {
+  readonly frame: number;
+  readonly mediaType: 'image/jpeg';
+  /** Base64. */
+  readonly data: string;
 }
 
 export interface Operation<Args = JsonObject> {

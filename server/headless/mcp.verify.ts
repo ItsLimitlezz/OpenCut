@@ -44,6 +44,10 @@ const dispatcher = createDispatcher([
     throw new ApiError('stale_revision', 'Read it again.', { currentRevision: 'r2' });
   }),
   operation('read_missing', async () => { throw new ApiError('not_found', 'No such thing.'); }),
+  operation('render_two', async () => ({
+    revision: 'r1',
+    images: [{ frame: 7, mediaType: 'image/jpeg', data: 'c2V2ZW4=' }, { frame: 2, mediaType: 'image/jpeg', data: 'dHdv' }],
+  })),
   operation('read_broken', async () => { throw new Error('/secret/path exploded'); }),
   operation('read_wait', (_args, { signal }) => new Promise((resolve) => {
     signal.addEventListener('abort', () => resolve({}), { once: true });
@@ -103,6 +107,17 @@ await handled;
 assert.equal(seen?.principal, caller);
 assert.equal(seen?.signal.aborted, false, 'a normal end is not a disconnect');
 assert.deepEqual((await client.callTool({ name: 'read_echo' })).structuredContent, { echo: null }, 'arguments are optional');
+
+// Images are for looking at, so their bytes come as images and nowhere as text.
+const listed = { revision: 'r1', images: [{ frame: 7, mediaType: 'image/jpeg' }, { frame: 2, mediaType: 'image/jpeg' }] };
+assert.deepEqual(await client.callTool({ name: 'render_two' }), {
+  content: [
+    { type: 'text', text: JSON.stringify(listed) },
+    { type: 'image', data: 'c2V2ZW4=', mimeType: 'image/jpeg' },
+    { type: 'image', data: 'dHdv', mimeType: 'image/jpeg' },
+  ],
+  structuredContent: listed,
+});
 
 async function failure(name: string, args: JsonObject = {}): Promise<{ code: string; message: string; details?: JsonObject }> {
   const result = await client.callTool({ name, arguments: args });

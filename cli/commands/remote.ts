@@ -7,7 +7,7 @@ import { flagBoolean, flagText, GLOBAL_FLAGS, positional, rejectUnknownFlags, ty
 import { CliError, EXIT_UNREACHABLE, EXIT_USAGE, failure, UsageError } from '../errors.ts';
 import { printJson, renderTable, writeStderr, writeStdout } from '../output.ts';
 import { createRemoteClient, remoteTarget, type RemoteClient } from '../remote-client.ts';
-import { downloadArtifact, uploadFile, waitForJob, type OnProgress } from '../remote-transfer.ts';
+import { downloadArtifact, saveFrames, uploadFile, waitForJob, type OnProgress } from '../remote-transfer.ts';
 
 /** GET operations, as far as this command shows it. */
 interface Discovery {
@@ -233,6 +233,13 @@ async function runWait(line: CommandLine, json: boolean, onProgress: OnProgress)
   return waitForJob(client, input);
 }
 
+/** An operation like the others, but its images would be megabytes of text on stdout. */
+async function runRenderFrames(line: CommandLine): Promise<JsonObject> {
+  expectUsage(line, 1, ['args', 'out', 'force']);
+  const input = { args: await operationArguments(line), out: requiredFlag(line, 'out'), force: flagBoolean(line, 'force') };
+  return saveFrames(await connect(line), input);
+}
+
 /** `line.positionals` starts after `remote`. Never opens the local library. */
 export async function runRemoteCommand(line: CommandLine, json: boolean): Promise<void> {
   const command = positional(line, 0, 'remote operation; `occ remote ops` lists them');
@@ -249,6 +256,8 @@ export async function runRemoteCommand(line: CommandLine, json: boolean): Promis
       return printJson(await runDownload(line, json, onProgress));
     case 'wait':
       return printJson(await runWait(line, json, onProgress));
+    case 'render_frames':
+      return printJson(await runRenderFrames(line));
     default:
       return printJson(await runOperation(line, command));
   }

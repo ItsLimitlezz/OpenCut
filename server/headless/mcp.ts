@@ -7,12 +7,14 @@ import {
   CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import { readJsonBody } from './body.ts';
-import { ApiError, type JsonObject, type Principal } from './contract.ts';
+import { ApiError, type JsonObject, type Principal, type ResultImage } from './contract.ts';
 import { toApiError, type Dispatcher } from './dispatch.ts';
 
 const INSTRUCTIONS = `Edit OpenChatCut video projects on this server. You see only the tools your key may use.
 
 Editing: call read_timeline first, then apply_edit with the revision it returned as expectedRevision. describe_tools lists the edit steps. Every change returns the new revision; use that one for the next change. On stale_revision somebody else changed the project and nothing was written: read the timeline again and redo the edit against what is there now. Never repeat the old edit with only the revision replaced.
+
+Looking: after an edit that changes the picture, call render_frames with the frames it touched and check them before you export.
 
 Files: tools carry no file bytes. Send and fetch them over HTTP on this same server, with the same Authorization header.
 - Upload: create_upload, then PUT the file to uploadPath?offset=N in chunks of at most chunkBytes (Content-Type: application/octet-stream), then complete_upload and import_upload.
@@ -20,9 +22,15 @@ Files: tools carry no file bytes. Send and fetch them over HTTP on this same ser
 
 Exports run in the background: start_export returns a job, and get_job with waitSeconds waits for it.`;
 
-function toolResult(value: JsonObject, isError = false): CallToolResult {
+function toolResult(result: JsonObject, isError = false): CallToolResult {
+  // The text names the images in the order in which they follow it, without their bytes.
+  const images = (result.images ?? []) as readonly ResultImage[];
+  const value = result.images ? { ...result, images: images.map(({ data: _data, ...image }) => image) } : result;
   return {
-    content: [{ type: 'text', text: JSON.stringify(value) }],
+    content: [
+      { type: 'text', text: JSON.stringify(value) },
+      ...images.map(({ data, mediaType }) => ({ type: 'image' as const, data, mimeType: mediaType })),
+    ],
     structuredContent: value,
     ...(isError ? { isError } : {}),
   };

@@ -77,6 +77,8 @@ function run(name: string, args: JsonObject): JsonObject | [status: number, code
       return { upload: { ...upload(), status: 'ready' } };
     case 'get_artifact':
       return { artifact: ARTIFACT };
+    case 'render_frames':
+      return { given: args, images: [7, 1200].map((frame) => ({ frame, mediaType: 'image/jpeg', data: Buffer.from(`picture ${frame}`).toString('base64') })) };
     case 'get_job':
       return { job: jobs.length > 1 ? jobs.shift() : jobs[0] };
     default:
@@ -188,6 +190,9 @@ const misuse: readonly (readonly [RegExp, ...string[]])[] = [
   [/missing file to upload/, 'upload', '--project', 'p1'],
   [/missing --project/, 'upload', argsFile],
   [/missing --out/, 'download', 'a1', '--project', 'p1'],
+  [/missing --out/, 'render_frames', '--project', 'p1'],
+  [/folder that exists/, 'render_frames', '--project', 'p1', '--out', join(DIR, 'nowhere')],
+  [/folder that exists/, 'render_frames', '--project', 'p1', '--out', argsFile],
   [/missing job id/, 'wait', '--project', 'p1'],
   [/--timeout expects/, 'wait', 'j1', '--project', 'p1', '--timeout', '0'],
   [/--timeout expects/, 'upload', argsFile, '--project', 'p1', '--timeout', '1.5'],
@@ -235,6 +240,28 @@ const unexplained = await occ(['read_timeline', '--project', 'gone', '--json']);
 lookupFails = false;
 assert.equal(unexplained.status, 1);
 assert.equal((jsonLines(unexplained.stderr)[0].error as JsonObject).code, 'not_found');
+
+// Images become files, and stdout says which. One that is there already is not replaced without --force.
+{
+  const folder = join(DIR, 'frames');
+  mkdirSync(folder);
+  const command = ['render_frames', '--project', 'p1', '--out', folder, '--args', '{"frames":[7,1200]}'];
+  const paths = ['frame-000007.jpg', 'frame-001200.jpg'].map((name) => join(folder, name));
+  const answer = {
+    given: { frames: [7, 1200], projectId: 'p1' },
+    images: [{ frame: 7, mediaType: 'image/jpeg', path: paths[0] }, { frame: 1200, mediaType: 'image/jpeg', path: paths[1] }],
+  };
+  assert.deepEqual(await resultOf(command), answer);
+  assert.deepEqual(paths.map((path) => readFileSync(path, 'utf8')), ['picture 7', 'picture 1200']);
+  rmSync(paths[0]!);
+  writeFileSync(paths[1]!, 'mine');
+  const taken = await occ([...command, '--json']);
+  assert.equal(taken.status, 1);
+  assert.equal((jsonLines(taken.stderr)[0].error as JsonObject).code, 'target_exists');
+  assert.deepEqual(readdirSync(folder).map((name) => readFileSync(join(folder, name), 'utf8')), ['mine'], 'all of them or none');
+  assert.deepEqual(await resultOf([...command, '--force']), answer);
+  assert.equal(readFileSync(paths[1]!, 'utf8'), 'picture 1200');
+}
 
 // --- ops, upload, download, wait -----------------------------------------------
 

@@ -2,9 +2,9 @@
 // fetching an artifact, following a job. Every request repeated here is safe to
 // repeat, so a lost connection only costs time.
 import { constants, statSync } from 'node:fs';
-import { open, rename, rm, stat, type FileHandle } from 'node:fs/promises';
+import { open, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import { UPLOAD_CHUNK_BYTES, type JsonObject } from '../server/headless/contract.ts';
+import { UPLOAD_CHUNK_BYTES, type JsonObject, type ResultImage } from '../server/headless/contract.ts';
 import { sha256File } from '../shared/node-content-hash.ts';
 import { CliError, EXIT_FAILURE, EXIT_JOB_FAILED, EXIT_UNREACHABLE, EXIT_USAGE, failure } from './errors.ts';
 import type { RemoteClient } from './remote-client.ts';
@@ -277,6 +277,27 @@ export function downloadArtifact(client: RemoteClient, { projectId, artifactId, 
       await handle.close();
     }
     return { artifactId, path: resolve(target), sizeBytes, sha256 };
+  });
+}
+
+/** Run render_frames and save its images in the folder `out`. Resolves with the answer, with a path in place of each image. */
+export function saveFrames(client: RemoteClient, { args, out, force }: {
+  readonly args: JsonObject;
+  readonly out: string;
+  readonly force: boolean;
+}): Promise<JsonObject> {
+  return withLocalFile(out, async () => {
+    if (!statSync(out, { throwIfNoEntry: false })?.isDirectory()) {
+      throw failure(EXIT_USAGE, 'invalid_request', `--out must be a folder that exists, for the images. ${out} is none.`);
+    }
+    const { images, ...answer } = await client.call('render_frames', args);
+    const files = (images as ResultImage[]).map(({ data, ...image }) => (
+      // Number(): the answer comes from another machine and must not choose the place.
+      { image: { ...image, path: resolve(out, `frame-${String(Number(image.frame)).padStart(6, '0')}.jpg`) }, data }
+    ));
+    for (const { image } of files) requireFree(image.path, force);
+    for (const { image, data } of files) await writeFile(image.path, data, 'base64');
+    return { ...answer, images: files.map(({ image }) => image) };
   });
 }
 

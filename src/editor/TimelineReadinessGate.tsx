@@ -18,7 +18,8 @@ function prepareTimelineTemplates(state: TimelineState): Promise<void> {
       await prepareTemplate(item.code as string);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      throw new Error(`${item.name} — compile error:\n${message}`);
+      // On one line: the server render passes on only the first.
+      throw new Error(`${item.name} — compile error: ${message}`);
     }
   })).then(() => undefined);
 }

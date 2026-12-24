@@ -145,6 +145,26 @@ Clean first and then do the captions. `edit_captions` with `"action": "enable"` 
 
 The API does not translate, isolate people or voices, or generate media.
 
+### Look at the result
+
+`render_frames` draws pictures of a timeline, the way an export would. The client saves them in a folder and prints their paths:
+
+```sh
+mkdir -p frames
+occ remote render_frames --project "$project" --out frames
+occ remote render_frames --project "$project" --out frames --force --args '{"seconds":[0,1],"longEdge":1024}'
+occ remote render_frames --project "$project" --out frames --force --args "{\"assetId\":\"$asset\",\"frames\":[18,53]}"
+```
+
+The files are named after their frame, such as `frame-000018.jpg`. `--force` replaces files that are already there.
+
+- **What.** The active timeline, another one with `timelineId`, or one file of the project with `assetId`. The frames of a file are the ones that `sourceStartFrame` counts. With `expectedRevision`, the call fails with `stale_revision` if the project is no longer the one you read. The answer names the revision that was drawn.
+- **Which frames.** Up to 12, as `frames` or `seconds`. Without either you get 4 spread over the whole length.
+- **Size.** JPEG with a long side of 640 pixels. `longEdge` takes 160 to 1024. An image is never larger than the original.
+- **Time.** Usually some seconds. The service draws for one call at a time, in the order they came, and next to a running export. A call may draw for 5 minutes. A key can have 8 calls open. If you stop the command, the service stops drawing.
+
+A call fails with `export_rejected`, and says why, if there is nothing to see, for example on a timeline with only sound, if a media file is missing, or if a motion graphic has an error. A timeline with sound and captions does work. Where nothing covers the picture you see a dark checkerboard, which the export also has. Of an animated GIF on a timeline you see the first picture. The export plays it.
+
 ## 5. When the project has changed
 
 Send the same edit again. Its revision is now old, so it fails with exit code 3 and changes nothing:
@@ -231,7 +251,7 @@ An agent gets the same operations as tools at `http://127.0.0.1:15199/api/headle
 export OCC_AGENT_TOKEN="$(cat ~/.config/occ/agent-token)"
 ```
 
-Start the agent from this shell, so that it finds the token.
+Start the agent from this shell, so that it finds the token. It gets the images of `render_frames` as pictures that it can look at.
 
 For Claude Code, save this as `.mcp.json` in the folder where you start it:
 
@@ -267,7 +287,7 @@ printf 'Authorization: Bearer %s' "$(cat "$OCC_TOKEN_FILE")" |
     --data "{\"projectId\":\"$project\"}" "$OCC_URL/api/headless/v1/read_timeline"
 ```
 
-A success is `{"ok":true,"result":{...}}`. A failure has an HTTP error status and `{"ok":false,"error":{"code":"...","message":"..."}}`. File bytes use two other routes:
+A success is `{"ok":true,"result":{...}}`. A failure has an HTTP error status and `{"ok":false,"error":{"code":"...","message":"..."}}`. The images of `render_frames` are in the answer, as base64 in `images[].data`. File bytes use two other routes:
 
 | Request | Meaning |
 | --- | --- |
@@ -294,7 +314,7 @@ With `--json`, errors are JSON too, one object per line on stderr, with the erro
 
 | Scope | Allows |
 | --- | --- |
-| `read` | Read projects, timelines, versions, proposals and jobs, and download exports |
+| `read` | Read projects, timelines, versions, proposals and jobs, look at frames, and download exports |
 | `create` | Create projects |
 | `import` | List the approved media roots and import files from them |
 | `upload` | Upload files and import them |
@@ -308,7 +328,7 @@ What a key does not protect against:
 - **SSH access.** Anyone who can open a shell on the server as the service's account, or use Docker there, has the whole library without a key. A key limits what goes through the API and nothing else. For anyone else, use a [separate account](#an-account-for-the-api-only).
 - **Files in the media roots.** `import` shows everything in the approved roots, also with a key for one project. Keep other files out of them.
 - **Bad edits.** `edit` can empty a timeline, and enough edits push out the automatic versions. A revision is a short checksum: it catches every normal change, but a client with `edit` could build a cut on purpose that has the same revision as an older one. Use `propose` for anyone you want to check, and `save_version` before large changes.
-- **Load.** `upload` and `export` can fill the disk and keep the processor busy.
+- **Load.** `upload` and `export` can fill the disk and keep the processor busy. `read` can keep it busy too, with `render_frames`.
 - **A copied token.** It works for whoever has it until it expires or is revoked.
 
 No key can delete a project, make other keys or reach files outside the media roots.

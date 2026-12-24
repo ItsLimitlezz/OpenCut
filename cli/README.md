@@ -35,6 +35,7 @@ export OCC_URL=http://127.0.0.1:15199
 export OCC_TOKEN_FILE=~/laptop.token
 occ remote ops
 occ remote read_timeline --project <id>
+occ remote render_frames --project <id> --out ./frames
 occ remote upload clip.mp4 --project <id>
 occ remote wait <job id> --project <id>
 occ remote download <artifact id> --project <id> --out ./

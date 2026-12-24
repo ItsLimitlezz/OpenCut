@@ -43,7 +43,7 @@ function publicMessage(error: { readonly message: string }): string {
 
 const MEDIA_MISSING = 'Media on this timeline is missing or cannot be read. Import or replace it, then export again.';
 
-export function refusal(error: unknown): ApiError {
+export function exportRefusal(error: unknown): ApiError {
   // The exporter says RangeError when the frames do not fit the timeline.
   if (error instanceof ExportRequestError || error instanceof RangeError) {
     return new ApiError('invalid_request', publicMessage(error));
@@ -95,7 +95,7 @@ export const exportKind: JobKind<ExportArguments, ExportInput, ExportResult> = {
     if (!timeline.items.length) throw new ApiError('export_rejected', 'This timeline is empty. Add a clip before exporting it.');
     const input = { ...settings, project: doc, timelineId: timeline.id };
     const { plan, materializedPaths } = await acceptExportSubmission({ ...input, state: timeline }, { signal })
-      .catch((error: unknown) => { throw refusal(error); });
+      .catch((error: unknown) => { throw exportRefusal(error); });
     return {
       // With local copies of remote media, so that every attempt shows the same.
       input: { ...input, project: plan.project },

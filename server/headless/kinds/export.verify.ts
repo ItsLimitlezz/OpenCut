@@ -23,7 +23,7 @@ import { createDispatcher } from '../dispatch.ts';
 import { killProcesses } from '../job-processes.ts';
 import { type Job, jobStore } from '../job-record.ts';
 import { jobOperations } from '../operations/jobs.ts';
-import { exportKind, refusal, removeStaleRenders } from './export.ts';
+import { exportKind, exportRefusal, removeStaleRenders } from './export.ts';
 // @ts-expect-error — plain .mjs render pipeline has no .d.ts
 import { disposeServeBundle } from '../../../remotion/serve-bundle.mjs';
 
@@ -40,7 +40,7 @@ mkdirSync(uploadDir(), { recursive: true });
     createExportFailure({ stage: 'preflight', code, retryable: false, message }),
   );
   const words = (error: unknown) => {
-    const { code, message } = refusal(error);
+    const { code, message } = exportRefusal(error);
     return `${code}: ${message}`;
   };
   assert.equal(words(preflight('insufficient_disk_space', 'Not enough free disk space.')), 'storage_full: Not enough free disk space.');

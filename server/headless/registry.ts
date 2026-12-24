@@ -3,6 +3,7 @@ import type { Operation } from './contract.ts';
 import { artifactOperations } from './operations/artifacts.ts';
 import { captionPresetOperations } from './operations/caption-presets.ts';
 import { editOperations } from './operations/edits.ts';
+import { frameOperations } from './operations/frames.ts';
 import { jobOperations } from './operations/jobs.ts';
 import { mediaOperations } from './operations/media.ts';
 import { projectOperations } from './operations/projects.ts';
@@ -18,6 +19,7 @@ export const OPERATIONS: readonly Operation[] = [
   ...captionPresetOperations,
   ...proposalOperations,
   ...versionOperations,
+  ...frameOperations,
   ...jobOperations,
   ...artifactOperations,
 ];
