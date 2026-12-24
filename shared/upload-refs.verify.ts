@@ -22,6 +22,11 @@ assert.deepEqual(names('/media/uploads/a.mp4 and /media/uploads/b.mp4'), ['a.mp4
 assert.deepEqual(names(JSON.stringify({ src: '/media/uploads/a.mp4' })), ['a.mp4']);
 assert.deepEqual(names('See [it](/media/uploads/a.mp4) or http://localhost/media/uploads/b.mp4?x'), ['a.mp4', 'b.mp4']);
 
+// Punctuation around a source in text is not part of its name, and code may put a name together.
+assert.deepEqual(names('Saved /media/uploads/a.mp4, `/media/uploads/b.mp4`; then /media/uploads/c.mp4.'), ['a.mp4', 'b.mp4', 'c.mp4']);
+const code = { src: '/media/uploads/a.mp4', code: 'const url = `/media/uploads/${name}.png`;' };
+assert.deepEqual([...uploadNamesIn(code, 'sources')], ['a.mp4']);
+
 // Nothing outside the media folder.
 assert.deepEqual(names(['/media/uploads/../secret', '/media/uploads/%2e%2e%2fsecret', '/media/uploads/.hidden']), []);
 

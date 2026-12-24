@@ -32,7 +32,9 @@ const asset = (name: string) => ({ id: name, name, kind: 'video', src: src(name)
 mkdirSync(uploadDir(), { recursive: true });
 
 // Used by the project, a version of it, a pending proposal, a frozen job and a plugin, or made from such a file.
-await setStoredEntry(key, { ...doc, assets: ['cut.mp4', 'far.mp4', 'my clip.mp4'].map(asset) });
+// The code only makes names out of others, so it is no reason to miss a file.
+const code = 'const url = `/media/uploads/${name}.png`;';
+await setStoredEntry(key, { ...doc, code, assets: ['cut.mp4', 'far.mp4', 'my clip.mp4'].map(asset) });
 await setStoredEntry(`versions:${projectId}`, [{ id: 'v1', doc: { version: 999, clip: src('old-version.mp4') } }]);
 const original = join(TEST_ROOT, 'original.mp4');
 writeFileSync(original, 'far away');

@@ -114,7 +114,7 @@ function checkProjects(rows: ReadonlyMap<string, unknown>, problems: LibraryProb
     if (doc !== undefined && !runProjectMigrations(doc)) {
       problems.push({ code: 'project_unreadable', message: `The project "${name ?? projectId}" cannot be opened. It is damaged or from a newer version.`, projectId });
     }
-    for (const file of uploadNamesIn(doc)) {
+    for (const file of uploadNamesIn(doc, 'sources')) {
       if (resolveUploadFile(file)) continue;
       const original = uploadReadDirs().map((directory) => recordedMediaReferenceSource(directory, file)).find(Boolean);
       problems.push({

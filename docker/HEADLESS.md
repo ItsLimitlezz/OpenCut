@@ -82,7 +82,7 @@ Update the checkout to the release you want, then run:
 The script builds the new image and makes a backup while the service goes on. Then it stops the service, adds what is new to the backup, and starts the new version. It says which version runs in the end, and exits nonzero unless that is the new one.
 
 - **If the build or the backup fails,** the installed version stays as it was.
-- **If the new version does not become ready,** the script shows its log and starts the previous image again. If the new version had changed the format of the library, it also restores the backup.
+- **If the new version does not become ready,** the script shows its log and starts the previous image again. If the new version had changed the format of the library, it also restores the backup. If the previous version is not ready either, for example because the disk is full, the script says so and leaves it installed.
 - **If it is interrupted,** for example by a lost connection or a restart of the server, run it again. It first settles what was left: it keeps a new version that is ready, and goes back otherwise. The service can be stopped until then. Over SSH, run it in `tmux` or `screen`.
 
 To go back later, for example because the new version has a bug, run this from the same checkout:

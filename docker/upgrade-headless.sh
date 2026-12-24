@@ -24,8 +24,10 @@ occ() {
 health() {
   compose ps --format '{{.Health}}' server
 }
+# Empty if the library cannot be read. Fails if nobody could look.
 library_format() {
-  occ where --json | sed -n 's/.*"libraryFormat": *\([0-9][0-9]*\).*/\1/p'
+  report=$(occ where --json) || return
+  printf '%s\n' "$report" | sed -n 's/.*"libraryFormat": *\([0-9][0-9]*\).*/\1/p'
 }
 back_up() {
   report=$(occ backup create --to /backup --json) || return
@@ -36,6 +38,14 @@ remember() {
   printf '%s\n' "$1 $previous $backup $format" > "$state.new"
   sync "$state.new"
   mv "$state.new" "$state"
+  sync "${state%/*}" # The new name of the file, too.
+}
+# Not those of `compose run`, which an interruption can leave behind.
+installed_container() {
+  compose ps --all --format '{{.Name}}' server | grep -v -e '-server-run-' | head -n 1
+}
+image_of() {
+  docker inspect --format '{{.Image}}' "$1"
 }
 
 go_back() {
@@ -44,20 +54,30 @@ go_back() {
   trap 'say "$unfinished"' EXIT
   if [ "$phase" != returning ]; then
     compose stop server
-    if [ "$phase" != restoring ] && [ "$(library_format)" = "$format" ]; then
+    now=
+    [ "$phase" = restoring ] || now=$(library_format)
+    if [ "$now" = "$format" ]; then
       say 'The previous version can read the library as it is, so nothing in it changes.'
     else
       remember restoring
-      say "The new version changed the format of the library. Putting back the backup $backup from before the upgrade." \
+      say "The previous version cannot read the library as it is now. Putting back the backup $backup from before the upgrade." \
         'Later changes are not in it. They stay in a folder "replaced-..." in the library.'
       occ backup restore "$backup" --from /backup --replace --keep-keys >&2
     fi
     remember returning
   fi
   docker tag "$previous" "$image"
-  ./docker/install-headless.sh --reuse-image
+  ready=yes
+  ./docker/install-headless.sh --reuse-image || ready=no
+  # Once it is installed, going back is done. If it had to be ready, it could stand in the way of every later upgrade.
+  [ "$(image_of "$(installed_container)")" = "$previous" ] || exit 1
   rm "$state"
   trap - EXIT
+  if [ "$ready" = no ]; then
+    say 'The previous version is installed again, but it is not ready either. Its log is above.' \
+      'Solve that and run ./docker/install-headless.sh --reuse-image, or upgrade to a version that works.'
+    exit 1
+  fi
   say 'The previous version is running again.'
 }
 
@@ -65,12 +85,14 @@ go_back() {
 keep_installed() {
   docker tag "$previous" "$image"
   docker start "$container" > /dev/null
+  trap - EXIT
   say "$1 The installed version stays as it was."
   exit 1
 }
 
 compose version > /dev/null
 exec 9< docker-compose.headless.yml
+trap 'exit 1' HUP INT TERM # Otherwise the traps for EXIT would say nothing after Ctrl-C.
 flock -n 9 || { say 'Another upgrade is running.'; exit 1; }
 image=$(compose config --images server)
 
@@ -95,10 +117,9 @@ if [ -f "$state" ]; then
   fi
 fi
 
-# Not those of `compose run`, which an interruption can leave behind.
-container=$(compose ps --all --format '{{.Name}}' server | grep -v -e '-server-run-' | head -n 1)
+container=$(installed_container)
 [ -n "$container" ] || { say 'No version is installed. Run ./docker/install-headless.sh instead.'; exit 1; }
-previous=$(docker inspect --format '{{.Image}}' "$container")
+previous=$(image_of "$container")
 
 compose build server || keep_installed 'The build failed.'
 if [ "$(docker image inspect --format '{{.Id}}' "$image")" = "$previous" ]; then
@@ -107,13 +128,13 @@ if [ "$(docker image inspect --format '{{.Id}}' "$image")" = "$previous" ]; then
 fi
 say 'Making a backup. The service goes on meanwhile.'
 back_up || keep_installed 'The backup failed.'
+trap 'say "$unfinished"' EXIT
 compose stop server || keep_installed 'The service did not stop.'
 # Again, now that nothing changes any more. Only what is new since the first one takes time.
 back_up || keep_installed 'The backup failed.'
-format=$(library_format)
+format=$(library_format) || format=
 [ -n "$format" ] || keep_installed 'The library cannot be read.'
 
-trap 'say "$unfinished"' EXIT
 remember switching
 # Only so that `docker image prune` spares it.
 docker tag "$previous" "${image%:*}:previous"

@@ -4,7 +4,7 @@ import { createTestProject, TEST_ROOT } from '../headless/test-library.ts';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { CURRENT_PROJECT_VERSION } from '../../shared/project-version.js';
@@ -23,6 +23,13 @@ if (role === 'upgrade') {
   db.exec('PRAGMA busy_timeout = 5000');
   await upgradeLibrary(db, target!, [add('once')]);
   db.close();
+  process.exit();
+}
+if (role === 'killed') {
+  const db = new DatabaseSync(target!);
+  const folder = join(dirname(target!), 'pre-upgrade');
+  setInterval(() => { if (existsSync(folder) && readdirSync(folder, { recursive: true }).length > 1) process.kill(process.pid, 'SIGKILL'); }, 1);
+  await upgradeLibrary(db, target!, [add('never')]);
   process.exit();
 }
 if (role === 'newer-version') {
@@ -46,7 +53,7 @@ function oldLibrary(name: string): { db: DatabaseSync; path: string; rows(): str
     db,
     path,
     rows: () => db.prepare('SELECT k FROM kv ORDER BY rowid').all().map(({ k }) => String(k)),
-    copies: () => readdirSync(dirname(path), { recursive: true }).map(String).filter((name) => /^pre-upgrade.*(?:sqlite3|tmp)$/.test(name)).sort(),
+    copies: () => readdirSync(dirname(path), { recursive: true }).map(String).filter((name) => /^pre-upgrade\/.*(?<!-shm|-wal)$/.test(name)).sort(),
   };
 }
 const version = (db: DatabaseSync) => (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
@@ -103,6 +110,17 @@ assert.deepEqual({ LIBRARY_FORMAT, CURRENT_PROJECT_VERSION }, { LIBRARY_FORMAT: 
   writeFileSync(join(dirname(full.path), 'pre-upgrade'), 'in the way');
   await assert.rejects(upgradeLibrary(full.db, full.path, [add('two')]), LibraryFormatError);
   assert.deepEqual([libraryFormatAt(full.path), full.rows()], [1, ['old']]);
+}
+
+// One that is killed while it makes the copy leaves half of it. The next one removes that.
+{
+  const { db, path, rows, copies } = oldLibrary('killed');
+  db.exec("INSERT INTO kv VALUES ('large', hex(zeroblob(20000000)))");
+  assert.equal((await once(child('killed', path), 'exit'))[1], 'SIGKILL');
+  assert.equal(libraryFormatAt(path), 1);
+  assert.notDeepEqual(copies(), []);
+  await upgradeLibrary(db, path, [add('two')]);
+  assert.deepEqual([rows(), copies().length], [['old', 'large', 'two'], 1]);
 }
 
 // Several processes start at once: one upgrades, the others wait for it.

@@ -61,6 +61,7 @@ const start = () => {
 };
 const occ = (image, [command, sub, ...rest]) => {
   if (!images[image].tools) fail('unknown command ' + command);
+  if (command === 'where' && world.failWhere) fail('no space left on device');
   if (command === 'where') return console.log(JSON.stringify({ rootDir: '/library', libraryFormat: library.format }, null, 2));
   if (command === 'backup' && sub === 'create') {
     if (world.failBackup && !--world.failBackup) fail('the backup disk is full');
@@ -80,12 +81,12 @@ const occ = (image, [command, sub, ...rest]) => {
   }
   fail('unexpected occ ' + command);
 };
-/** Dies here together with the script that called it, as in a power cut. */
+/** Dies here together with the script that called it, as in a power cut or after Ctrl-C. */
 const step = (name) => {
   if (world.killAt !== name) return;
   delete world.killAt;
   save();
-  process.kill(0, 'SIGKILL');
+  process.kill(0, world.signal ?? 'SIGKILL');
 };
 const line = args.join(' ').replace('compose -f docker-compose.headless.yml', 'compose');
 appendFileSync(file + '.log', line + '\\n');
@@ -111,6 +112,7 @@ else if (line.startsWith('compose run --rm --no-deps -T server')) occ(imageOf(TA
 else if (line.startsWith('compose up')) {
   if (!line.includes('--no-build')) fail('this would build again');
   const image = imageOf(TAG);
+  if (world.failUp) fail('no space left on device');
   world.container = { image, running: false, health: '' };
   save();
   step('up');
@@ -247,14 +249,15 @@ for (const [what, changes] of Object.entries({
   'The build failed': { failBuild: true },
   'The backup failed': { failBackup: 1 },
   'The backup failed.': { failBackup: 2 },
+  'The library cannot be read': { failWhere: true },
 })) {
   const host = serverWith(changes);
   const { code, output } = await host.run();
   assert.equal(code, 1);
-  assert(output.includes(what) && output.includes('stays as it was'), output);
+  assert(output.includes(what) && output.includes('stays as it was') && !output.includes('not finished'), output);
   assert.deepEqual(outcome(host), ON_OLD);
   assert(!host.log().some((line) => line.startsWith('compose up')), 'its container was replaced');
-  if (changes.failBackup !== 2) assert(!host.log().includes('compose stop server'), 'it was stopped');
+  if (changes.failBuild || changes.failBackup === 1) assert(!host.log().includes('compose stop server'), 'it was stopped');
 }
 
 // ── Killed in the middle, then run again ──
@@ -297,13 +300,51 @@ for (const [killAt, broken] of [
 {
   const host = serverWith();
   await host.run();
-  host.change({ images: { ...host.world().images, [OLD.id]: { ...OLD, broken: true } } });
+  host.change({ failUp: true });
   const { code, output } = await host.run('--rollback');
   assert.equal(code, 1);
   assert.match(output, /not finished.*run this again/);
-  host.change({ images: { ...host.world().images, [OLD.id]: OLD } });
+  host.change({ failUp: false });
   assert.equal((await host.run('--rollback')).code, 0);
   assert.deepEqual(outcome(host), ON_OLD);
+}
+
+// If nobody can look at the format, that is no reason to put back an old library.
+{
+  const host = serverWith({ checkout: { ...NEW, format: 1 } });
+  await host.run();
+  host.edit('later');
+  host.change({ failWhere: true });
+  const { code, output } = await host.run('--rollback');
+  assert.equal(code, 1);
+  assert.match(output, /not finished.*run this again/);
+  host.change({ failWhere: false });
+  assert.equal((await host.run('--rollback')).code, 0);
+  assert.deepEqual(outcome(host), [OLD.id, 'healthy', 1, 'first,later']);
+}
+
+// A previous version that did not work either is no obstacle to one that does.
+{
+  const host = serverWith({
+    images: { [OLD.id]: { ...OLD, broken: true } }, container: { image: OLD.id, running: true, health: 'unhealthy' }, checkout: { ...NEW, broken: true },
+  });
+  const { code, output } = await host.run();
+  assert.equal(code, 1);
+  assert.match(output, /installed again, but it is not ready either/);
+  assert.deepEqual(outcome(host), [OLD.id, 'unhealthy', 1, 'first']);
+  host.change({ checkout: { ...NEW, id: 'sha256:fixed' } });
+  assert.equal((await host.run()).code, 0);
+  assert.deepEqual(outcome(host), ['sha256:fixed', ...ON_NEW.slice(1)]);
+}
+
+// Ctrl-C while the service is stopped, before and after the switch, says so.
+for (const killAt of ['stop', 'started']) {
+  const host = serverWith({ killAt, signal: 'SIGINT' });
+  const { code, output } = await host.run();
+  assert.equal(code, 1, killAt);
+  assert.match(output, /not finished.*run this again/);
+  assert.equal((await host.run()).code, 0);
+  assert.deepEqual(outcome(host), ON_NEW);
 }
 
 // ── Nothing to upgrade, and wrong arguments ──

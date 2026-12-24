@@ -60,17 +60,18 @@ async function copyBeforeUpgrade(path: string, format: number): Promise<void> {
   const folder = join(dirname(path), 'pre-upgrade');
   await mkdir(folder, { recursive: true, mode: 0o700 });
   const copy = join(folder, `${new Date().toISOString().replaceAll(':', '-')}-format-${format}.sqlite3`);
-  const unfinished = `${copy}.tmp`;
+  // A folder, because SQLite puts a journal beside the copy.
+  const unfinished = join(folder, 'unfinished');
   const source = new DatabaseSync(path, { readOnly: true });
   try {
-    await backup(source, unfinished);
-    await rename(unfinished, copy);
+    await rm(unfinished, { recursive: true, force: true }); // Of an upgrade that was killed.
+    await mkdir(unfinished, { mode: 0o700 });
+    await backup(source, join(unfinished, 'copy'));
+    await rename(join(unfinished, 'copy'), copy);
     await syncDirectory(folder);
-  } catch (error) {
-    await rm(unfinished, { force: true });
-    throw error;
   } finally {
     source.close();
+    await rm(unfinished, { recursive: true, force: true });
   }
   // The names begin with the time.
   const copies = (await readdir(folder)).filter((name) => name.endsWith('.sqlite3')).sort();

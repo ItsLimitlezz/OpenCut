@@ -14,8 +14,11 @@ function nameIn(source: string): string | null {
   return name && !name.startsWith('.') && !/[/\\\p{Cc}]/u.test(name) ? name : null;
 }
 
-/** The names of all uploads that `value`, parsed JSON, mentions anywhere: in fields, in keys and inside text. */
-export function uploadNamesIn(value: unknown): Set<string> {
+/**
+ * The names of all uploads that `value`, parsed JSON, mentions anywhere: in fields, in keys and inside text.
+ * With 'sources' only those that are a whole text of their own. Others can be wrong, for example in code.
+ */
+export function uploadNamesIn(value: unknown, which: 'all' | 'sources' = 'all'): Set<string> {
   const names = new Set<string>();
   const add = (source: string): boolean => {
     const name = nameIn(source);
@@ -25,7 +28,8 @@ export function uploadNamesIn(value: unknown): Set<string> {
   const scan = (text: string): void => {
     // A source of its own may have spaces and quotes in its name. Inside other text they end it.
     if (text.startsWith(PREFIX) && add(text)) return;
-    for (const [source] of text.matchAll(/\/media\/uploads\/[^"'\\/\s?#<>()]+/g)) add(source);
+    if (which === 'sources') return;
+    for (const [source] of text.matchAll(/\/media\/uploads\/[^"'`\\/\s?#<>()]+/g)) add(source.replace(/[.,;:!]+$/, ''));
   };
   const values = [value];
   for (const next of values) { // Also reaches what the loop adds.
