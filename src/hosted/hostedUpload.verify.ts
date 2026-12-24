@@ -174,4 +174,12 @@ const pausedAt = async (offset: number, file = clip()) => {
   assert.deepEqual(await stored(), []);
 }
 
+// A file that the server cannot read is not offered to be sent again.
+{
+  setNetwork(({ name }, answer) => (name === 'publish_upload'
+    ? Promise.resolve(Response.json({ ok: false, error: { code: 'import_failed', message: 'ffprobe exited with 1' } }, { status: 422 })) : answer()));
+  await assert.rejects(send(clip()), (error) => error instanceof HostedUploadError && !/ffprobe|100%/.test(error.message));
+  assert.deepEqual([await stored(), await interruptedUploads(projectId)], [[], []]);
+}
+
 console.log('hostedUpload.verify: ok');

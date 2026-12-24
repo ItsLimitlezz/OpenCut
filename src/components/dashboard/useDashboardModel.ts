@@ -6,6 +6,7 @@ import type { ProjectMeta } from '../../persist/projectStoreCoordinators';
 import { onOwnMachine } from '../../hosted/availability';
 import { callOperation } from '../../hosted/headlessClient';
 import { loadHostedProject } from '../../hosted/hostedProjects';
+import { messageOf } from '../../hosted/retry';
 
 export interface DashboardProps {
   projects: ProjectMeta[];
@@ -164,7 +165,7 @@ function useProjectTransfer(onImport: DashboardProps['onImport']): TransferModel
     setBusy(true);
     setNote(translate('处理中…'));
     try { setNote(await work); }
-    catch (error) { setNote(translate('失败:{error}', { error: error instanceof Error ? error.message : String(error) })); }
+    catch (error) { setNote(translate('失败:{error}', { error: messageOf(error) })); }
     finally { setBusy(false); }
   };
   const pickImport = (event: ChangeEvent<HTMLInputElement>) => {

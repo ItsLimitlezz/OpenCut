@@ -235,6 +235,7 @@ export default {
   '删除该序列': 'Delete this sequence',
   '＋序列': '＋ Sequence',
   '复制当前序列': 'Duplicate current sequence',
+  '竖屏': 'Vertical',
   '竖屏副本': 'Vertical copy',
   '把当前序列复制为 9:16 竖屏（长转短）': 'Duplicate the current sequence as a 9:16 vertical (long-to-short)',
   // ── libraryDropActions.ts ──

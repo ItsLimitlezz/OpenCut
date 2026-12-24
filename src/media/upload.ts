@@ -1,6 +1,7 @@
 import type { MediaAsset, MediaAssetKind } from '../editor/types';
 import { mayUseProviders, onOwnMachine } from '../hosted/availability';
 import { mayChangeProject } from '../hosted/activeSession';
+import { HostedUploadError } from '../hosted/hostedUpload';
 import { t } from '../i18n/locale';
 import { putMediaBlob } from '../persist/mediaBlobStore';
 import { extractAudioForAsr } from '../transcript/provider';
@@ -440,7 +441,7 @@ export async function importMedia(
   onProgressOrHooks?: UploadProgress | ImportMediaHooks,
 ): Promise<MediaAsset> {
   // Dropped or pasted: the buttons are hidden.
-  if (!mayChangeProject()) throw new Error(t('你现在只能查看此工程，因此无法添加素材。'));
+  if (!mayChangeProject()) throw new HostedUploadError(t('你现在只能查看此工程，因此无法添加素材。'));
   const hooks = hooksOf(onProgressOrHooks);
   const prepared = await prepareMediaImport(file, fps);
   const blobUrl = URL.createObjectURL(file);

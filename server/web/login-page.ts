@@ -41,6 +41,7 @@ if (at('invite')) {
     if (code) { at('code').value = code; at('login').value = login; }
     at('invite').hidden = !at('code').value;
     at('missing').hidden = !at('invite').hidden;
+    at('password').focus();
   };
   addEventListener('hashchange', read);
   read();

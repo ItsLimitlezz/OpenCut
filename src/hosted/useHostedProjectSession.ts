@@ -75,7 +75,6 @@ export type HostedProjectLoad =
 
 function failureText(error: unknown): string {
   const code = codeOf(error);
-  if (code === 'offline') return t('服务器没有响应。请检查网络连接后重试。');
   if (code === 'not_found' || code === 'forbidden') return t('你已无法访问此工程。');
   return messageOf(error);
 }

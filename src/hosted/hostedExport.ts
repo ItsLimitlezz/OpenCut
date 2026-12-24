@@ -85,16 +85,22 @@ async function follow(
   const patience = createPatience(signal, (waiting) => {
     if (waiting) setters.setProgress((current) => current && { ...current, detail: t('连接已断开。服务器仍在导出，恢复连接后会继续显示进度。') });
   });
-  let waitSeconds = 0; // The first answer at once.
-  for (;;) {
-    const { job } = await patience.until(() => (
-      callOperation<{ job: ExportJob }>('get_job', { projectId, jobId, waitSeconds }, within(30_000, signal))
-    ));
-    if (job.status === 'completed') return job;
-    if (job.status === 'cancelled') throw new DOMException('Export cancelled', 'AbortError');
-    if (job.status === 'failed') throw new Error(job.error?.message ?? t('导出失败'));
-    show(job);
-    waitSeconds = 2;
+  // For the time that has passed and the time that is left.
+  const clock = setInterval(() => setters.setClock(Date.now()), 1000);
+  try {
+    let waitSeconds = 0; // The first answer at once.
+    for (;;) {
+      const { job } = await patience.until(() => (
+        callOperation<{ job: ExportJob }>('get_job', { projectId, jobId, waitSeconds }, within(30_000, signal))
+      ));
+      if (job.status === 'completed') return job;
+      if (job.status === 'cancelled') throw new DOMException('Export cancelled', 'AbortError');
+      if (job.status === 'failed') throw new Error(job.error?.message ?? t('导出失败'));
+      show(job);
+      waitSeconds = 2;
+    }
+  } finally {
+    clearInterval(clock);
   }
 }
 

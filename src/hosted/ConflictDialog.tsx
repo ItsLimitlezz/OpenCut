@@ -6,6 +6,7 @@ import { useT } from '../i18n/locale';
 import { theme, themeAlpha } from '../theme';
 import { showAppToast } from '../ui/appToast';
 import { activeSession } from './activeSession';
+import { useDialogKeyboard } from './dialogKeyboard';
 import { NoteButton } from './notes';
 import { reported } from './reported';
 import type { Conflict } from './sessionState';
@@ -24,6 +25,7 @@ export function ConflictDialog({ conflict, projectName, refresh }: {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const session = activeSession()!;
+  const dialogRef = useDialogKeyboard(() => session.hideConflict());
   const run = async (work: Promise<unknown>) => {
     setBusy(true);
     await reported(work);
@@ -38,19 +40,18 @@ export function ConflictDialog({ conflict, projectName, refresh }: {
   };
   return (
     <div style={{
-      position: 'fixed', inset: 0, zIndex: 190, display: 'grid', placeItems: 'center', padding: 20,
+      position: 'fixed', inset: 0, zIndex: 190, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
       background: themeAlpha.shadow(0.55), fontFamily: 'Geist, system-ui, sans-serif',
     }}>
       <div
+        ref={dialogRef}
         role="dialog"
+        className="cc-hosted-touch"
         aria-modal
         aria-labelledby="cc-conflict-title"
-        onKeyDown={(event) => {
-          event.stopPropagation(); // The shortcuts of the editor.
-          if (event.key === 'Escape') session.hideConflict();
-        }}
+        tabIndex={-1}
         style={{
-          width: 460, maxWidth: '100%', padding: 20, display: 'grid', gap: 12, borderRadius: 6,
+          outline: 'none', width: 460, maxWidth: '100%', padding: 20, display: 'grid', gap: 12, borderRadius: 6,
           background: theme.panel, color: theme.text, border: `0.5px solid ${theme.border}`,
           boxShadow: `0 20px 60px ${themeAlpha.shadow(0.5)}`,
         }}

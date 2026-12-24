@@ -72,6 +72,10 @@ let finished: string;
   await until(() => shown(finished).progress.percent === 50);
   assert.deepEqual([shown(finished).progress.phase, shown(finished).progress.processedFrames], ['rendering', 25]);
 
+  // The time goes on while the server has nothing new to say.
+  const { clock } = shown(finished);
+  await until(() => shown(finished).clock > clock + 900);
+
   // The network goes: the person hears that the export goes on, and then it does.
   setNetwork(lost);
   await until(() => shown(finished).progress.detail);

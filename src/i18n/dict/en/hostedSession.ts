@@ -1,6 +1,7 @@
 // A project that is open on a server: src/hosted.
 export default {
   '服务器没有响应。请检查网络连接后重试。': 'The server does not answer. Check your connection, then try again.',
+  '你的权限不允许此操作。': 'Your role does not allow this.',
   '你已无法访问此工程。': 'You no longer have access to this project.',
   '服务器没有响应，正在重试…': 'The server does not answer. Trying again…',
   '仅可查看。其他人的改动会实时显示。': 'View only. Changes by others appear as they happen.',

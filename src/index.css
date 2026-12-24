@@ -215,6 +215,19 @@ button, input, select { font: inherit; }
 @media (max-width:800px) {
   .cc-topbar-title { display:none !important; }
 }
+/* On a phone the way out of the account has to fit, so what a phone has no use for makes room. */
+.cc-spare { display:contents; }
+@media (max-width:480px) {
+  .cc-spare { display:none; }
+  .cc-topbar-actions { gap:0; }
+  .cc-dashboard-titlebar { padding:0 12px !important; gap:6px !important; }
+}
+/* Fingers need more room than a mouse. */
+@media (pointer:coarse) {
+  .cc-hosted-touch button, .cc-hosted-touch a { min-width:40px !important; min-height:40px !important; justify-content:center; }
+  .cc-hosted-avatar { min-width:32px; min-height:32px; }
+  .cc-project-actions button { min-width:36px; min-height:36px; }
+}
 
 /* Vendor marks have mixed source viewBoxes; normalize both the host and its inline SVG. */
 .cc-vendor-icon { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; line-height:0; overflow:hidden; }

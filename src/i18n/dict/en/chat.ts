@@ -333,6 +333,10 @@ export default {
 
   // ── Creation skill summary (the skill name is in the catalog and comes with its own English name, not in the dictionary) ──
   '把一条长播客、访谈、课程或直播剪成适合社媒发布的短视频和高光。': 'Cut one long podcast, interview, course, or livestream into social-ready shorts and highlights.',
+  '把带货、游戏、访谈、教学、娱乐、体育、音乐或混合直播录屏剪成有证据、可发布的高光切片。': 'Cut a recorded livestream of any kind, from sales and gaming to interviews and music, into highlight clips that are backed by evidence and ready to publish.',
+  '把新闻素材粗剪为一条内容完整、逻辑清晰、节奏紧凑的新闻短视频，不加任何外部声音。': 'Rough-cut news footage into one complete, clear and tight news short, without adding any outside sound.',
+  '把重复流程或想法做成可复用的自定义技能（SKILL.md），并安装到本机技能目录。': 'Turn a repeated process or an idea into a reusable skill of your own (SKILL.md) and install it with the others.',
+  '对当前时间线成片做有证据的审片：技术 QA、画面抽帧、音频试听与结构化问题清单，可一键修复后复验。': 'Review the finished timeline with evidence: technical checks, sampled frames, listening to the audio, and a list of issues that can be fixed and checked again.',
   '把产品、活动、旅行或游戏素材剪成适合社媒发布的 Reels。': 'Turn product, event, travel, or gameplay footage into social-ready reels.',
   '规划并制作 AI 电影感短片，覆盖故事、镜头、提示词、连续性和最终检查。': 'Plan and produce AI cinematic shorts — story, shots, prompts, continuity, and final checks.',
   '把产品或页面转成广告角度、开头钩子、分镜、字幕、CTA 和视觉方向。': 'Turn a product or page into ad angles, hooks, storyboards, captions, CTAs, and visual direction.',

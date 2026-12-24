@@ -45,7 +45,7 @@ export function HostedListNotes({ problem }: { problem?: string }) {
           <NoteButton onClick={() => navigateTo(`#/editor/${draft.projectId}`)}>{t('打开工程')}</NoteButton>
         </Note>
       )}
-      <AppToastHost />
+      <div style={{ fontFamily: 'Geist, system-ui, sans-serif' }}><AppToastHost /></div>
     </>
   );
 }

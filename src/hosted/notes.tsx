@@ -12,7 +12,6 @@ export function NoteButton({ children, onClick, isMain, disabled }: {
   return (
     <button
       type="button"
-      autoFocus={isMain}
       disabled={disabled}
       onClick={onClick}
       style={isMain ? { ...button, background: theme.accent, color: theme.onAccent } : button}
@@ -27,8 +26,9 @@ export function Note({ text, children }: { text: string; children?: ReactNode })
   return (
     <div
       role="status"
+      className="cc-hosted-touch"
       style={{
-        position: 'fixed', bottom: 14, left: '50%', transform: 'translateX(-50%)', zIndex: 150,
+        position: 'fixed', bottom: 8, left: '50%', width: 'max-content', transform: 'translateX(-50%)', zIndex: 150,
         display: 'flex', alignItems: 'center', gap: 12, maxWidth: 'min(720px, 92vw)', padding: '8px 14px',
         borderRadius: 6, background: theme.panelAlt, color: theme.text, border: `0.5px solid ${theme.border}`,
         boxShadow: `0 8px 28px ${themeAlpha.shadow(0.35)}`, fontSize: 12.5, lineHeight: 1.4,

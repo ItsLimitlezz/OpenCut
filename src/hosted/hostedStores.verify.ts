@@ -37,6 +37,7 @@ const { callOperation, OperationError } = await import('./headlessClient');
 const { readHostedDocument } = await import('./hostedProjects');
 const { ProjectSession } = await import('./projectSession');
 const { hydrateProjectPosters } = await import('../components/dashboard/useDashboardModel');
+const { messageOf } = await import('./retry');
 
 const isOperationError = (code: string) => (error: unknown) => error instanceof OperationError && error.code === code;
 const titled = (name: string) => ({ ...transferVerifyDoc, timelines: transferVerifyDoc.timelines.map((timeline) => ({ ...timeline, name })) });
@@ -57,6 +58,11 @@ loggedIn = 'bob';
 await assert.rejects(store.listProjects(), isOperationError('unauthenticated'));
 await assert.rejects(store.renameProject(created.id, 'Stolen'), isOperationError('unauthenticated'));
 loggedIn = 'ada';
+
+// What went wrong is said in the words of the page, not of the server or of fetch.
+assert.match(messageOf(new OperationError('offline', 'Failed to fetch')), /服务器没有响应/);
+assert.match(messageOf(new OperationError('forbidden', 'update_project needs a key with the "edit" scope.')), /权限/);
+assert.equal(messageOf(new OperationError('forbidden', 'a.mp4 is not yours.', { media: ['a.mp4'] })), 'a.mp4 is not yours.');
 
 // Only the open project can be saved, and only through its session.
 assert.equal((await store.saveProject(created.id, titled('nowhere'))).status, 'failed');

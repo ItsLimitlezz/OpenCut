@@ -224,6 +224,7 @@ function explained(error: unknown): unknown {
   }
   if (error.code === 'forbidden') return new HostedUploadError(t('你没有向此项目上传素材的权限。'));
   if (error.code === 'storage_full') return new HostedUploadError(t('服务器磁盘空间不足，无法存放此文件。'));
+  if (error.code === 'import_failed') return new HostedUploadError(t('服务器无法读取此文件。它可能已损坏、编码格式不受支持，或服务器磁盘空间不足。'));
   if (error.code === 'unsupported_media_type') return new HostedUploadError(t('服务器不支持此文件类型。请选择常见的视频、音频或图片文件。'));
   return new HostedUploadError(error.message);
 }
@@ -268,7 +269,9 @@ export async function uploadHostedFile(
     claim = await patience.until(() => claimUpload(sending));
     return await send(sending, claim);
   } catch (error) {
-    if (cancelled && claim) await discardUpload(projectId, claim.id).catch(() => undefined);
+    // A file that the server cannot read stays unreadable: to choose it again would not help.
+    const isUnreadable = error instanceof OperationError && error.code === 'import_failed';
+    if ((cancelled || isUnreadable) && claim) await discardUpload(projectId, claim.id).catch(() => undefined);
     throw explained(error);
   } finally {
     claim?.release();

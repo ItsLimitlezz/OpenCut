@@ -5,6 +5,7 @@ export default {
   '你现在只能查看此工程，因此无法添加素材。': 'Ora puoi solo visualizzare questo progetto, quindi non puoi aggiungere media.',
   '服务器磁盘空间不足，无法存放此文件。': 'Sul server non c’è spazio sufficiente per questo file.',
   '服务器不支持此文件类型。请选择常见的视频、音频或图片文件。': 'Il server non accetta questo tipo di file. Scegli un formato video, audio o immagine comune.',
+  '服务器无法读取此文件。它可能已损坏、编码格式不受支持，或服务器磁盘空间不足。': 'Il server non riesce a leggere questo file. Potrebbe essere danneggiato o in un formato sconosciuto al server, oppure il server non ha più spazio su disco.',
   '已离开项目，上传已暂停。返回项目后再次选择同一文件即可继续。': 'Hai lasciato il progetto e il caricamento è in pausa. Torna al progetto e scegli di nuovo lo stesso file per riprendere.',
   '连接已断开，恢复后自动继续 · {percent}': 'Connessione persa, riprenderà da solo · {percent}',
   '服务器正在处理…': 'Il server sta preparando il file…',

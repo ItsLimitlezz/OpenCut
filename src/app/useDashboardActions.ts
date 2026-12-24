@@ -1,4 +1,5 @@
 import { reported } from '../hosted/reported';
+import { messageOf } from '../hosted/retry';
 import { useT } from '../i18n/locale';
 import { purgeProjectCascade } from '../persist/mediaCleanup';
 import {
@@ -59,7 +60,7 @@ async function importProject(t: Translate, file: File, refresh: () => Promise<vo
         b: result.mediaTotal,
       });
   } catch (error) {
-    return t('导入失败:{error}', { error: error instanceof Error ? error.message : String(error) });
+    return t('导入失败:{error}', { error: messageOf(error) });
   }
 }
 

@@ -86,7 +86,7 @@ function StructuredExportFailure({ model }: { model: ExportDialogModel }) {
   return (
     <div className="cc-export-error" role="alert">
       {advice && <p>{advice}</p>}
-      <strong>{failure.message}</strong>
+      <strong>{t(failure.message)}</strong>
       <div>{failure.stage} · {failure.code} · {failure.retryable ? 'retryable' : 'not retryable'}</div>
       <div>cleanup: {failure.cleanupStatus}</div>
       {failure.targetPath && <div>{failure.targetPath}</div>}

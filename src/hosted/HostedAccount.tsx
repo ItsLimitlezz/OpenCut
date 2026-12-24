@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useState, type FormEvent } from 'react';
 import { useT } from '../i18n/locale';
 import { flushBeforeStorageRelocation } from '../persist/storageRelocation';
 import { theme, themeAlpha } from '../theme';
 import type { HostedPage } from '../../shared/hosted-editor';
+import { useDialogKeyboard } from './dialogKeyboard';
 
 const SAVE_WAIT_MS = 5000;
 
@@ -12,11 +12,8 @@ export function HostedAccount({ user }: { user: HostedPage['user'] }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const close = () => { setOpen(false); buttonRef.current?.focus(); };
-  useEscapeKey(close, open);
-  useEffect(() => { if (open) menuRef.current?.querySelector('button')?.focus(); }, [open]);
+  const close = () => setOpen(false);
+  const menuRef = useDialogKeyboard(close, open);
   const logOut = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -31,14 +28,14 @@ export function HostedAccount({ user }: { user: HostedPage['user'] }) {
   };
   return (
     <div style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
-      <button ref={buttonRef} type="button" className="cc-tip cc-tip-r" data-tip={t('账户')} aria-label={t('账户')}
+      <button type="button" className="cc-hosted-avatar cc-tip cc-tip-r" data-tip={t('账户')} aria-label={t('账户')}
         aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((value) => !value)} style={avatar}>
         {(user.name || user.login).trim().slice(0, 1).toUpperCase()}
       </button>
       {open && (
         <>
           <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 120 }} />
-          <div ref={menuRef} role="dialog" aria-label={t('账户')} style={menu}>
+          <div ref={menuRef} className="cc-hosted-touch" role="dialog" aria-label={t('账户')} tabIndex={-1} style={menu}>
             <strong style={line}>{user.name || user.login}</strong>
             <span style={{ ...line, color: theme.textDim }}>
               {user.login}{user.isAdmin ? ` · ${t('管理员')}` : ''}
@@ -59,7 +56,7 @@ const avatar: React.CSSProperties = {
   background: theme.panelAlt, color: theme.text, border: `0.5px solid ${theme.borderLight}`,
 };
 const menu: React.CSSProperties = {
-  position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 121, width: 200, padding: 12,
+  outline: 'none', position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 121, width: 200, padding: 12,
   display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: theme.text,
   background: theme.panelAlt, border: `0.5px solid ${theme.borderLight}`, borderRadius: 4,
   boxShadow: `0 12px 36px ${themeAlpha.shadow(0.45)}`,

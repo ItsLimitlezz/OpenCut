@@ -11,7 +11,7 @@ import { HOSTED_META } from '../../shared/hosted-editor';
 import { isolateVerifyHome } from '../../shared/verify-home';
 import type { ProjectDoc } from '../editor/types';
 import { transferVerifyDoc } from '../persist/projectTransferVerifyFixtures';
-import { offlineBrowser, openTestBrowser, pageBuild, until } from './testBrowser';
+import { type BrowserWindow, offlineBrowser, openTestBrowser, pageBuild, until } from './testBrowser';
 import { TestServer } from './testServer';
 
 const root = await mkdtemp(join(tmpdir(), 'occ-hosted-page-'));
@@ -97,6 +97,23 @@ function watchStorage(): void {
 
 const browser = await openTestBrowser(await offlineBrowser(root), origin, watchStorage);
 const { newWindow } = browser;
+/** Presses a key as a keyboard does, and says what has the focus then. */
+async function press(window: BrowserWindow, key: string, shift = false): Promise<string> {
+  const init = { key, code: key, windowsVirtualKeyCode: key === 'Tab' ? 9 : 27, modifiers: shift ? 8 : 0 };
+  await window.send('Input.dispatchKeyEvent', { type: 'keyDown', ...init });
+  await window.send('Input.dispatchKeyEvent', { type: 'keyUp', ...init });
+  return window.run(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? '');
+}
+const PHONE = { width: 390, height: 844, deviceScaleFactor: 1, mobile: true };
+const DESK = { ...PHONE, width: 1920, height: 1080, mobile: false };
+const resize = (window: BrowserWindow, size: object) => window.send('Emulation.setDeviceMetricsOverride', size);
+/** Nothing cuts it off, and nothing lies on it. */
+const isReachable = (window: BrowserWindow, name: string) => window.run((label) => {
+  const button = [...document.querySelectorAll('button')].find((each) => [each.textContent, each.getAttribute('aria-label')].includes(label));
+  const box = button?.getBoundingClientRect();
+  return box !== undefined && box.left >= 0 && box.right <= innerWidth
+    && [box.left + 2, box.right - 2].every((x) => button!.contains(document.elementFromPoint(x, box.top + box.height / 2)));
+}, name);
 const serverHas = (id: string, count: number) => until(() => namesOf(id).length === count, () => `The server has ${namesOf(id).join()}.`);
 
 try {
@@ -118,10 +135,22 @@ try {
   await ada.shows('Harbour');
   assert.doesNotMatch(await ada.text(), /Old film|Garden/);
   assert.equal(await ada.run(() => navigator.language), 'en-US');
+  // On a phone too there is a way out, with fingers and with a keyboard.
+  await resize(ada, PHONE);
+  assert(await isReachable(ada, 'Account'));
   await ada.run((id) => { location.hash = `#/editor/${id}`; }, filmId);
   await ada.shows('Teaser');
+  assert(await isReachable(ada, 'Account'));
+  await ada.run(() => document.querySelector<HTMLElement>('[aria-label=Account]')!.focus());
+  await ada.click('Account');
+  await ada.shows('Log out');
+  assert.equal(await press(ada, 'Tab'), 'Log out');
+  assert.equal(await press(ada, 'Escape'), 'Account');
+  assert.equal(await ada.offers('Log out'), false);
+  await resize(ada, DESK);
   await ada.click('＋ Sequence');
   await serverHas(filmId, 3);
+  await ada.shows('Sequence 3');
 
   // The next machine, here a new page, opens where she was.
   await until(() => server.projects.get(filmId)!.views.get('ada') !== undefined, () => 'The view did not arrive.');
@@ -155,6 +184,9 @@ try {
   await bob.click('＋ Sequence');
   await sleep(1_500);
   assert.equal(namesOf(filmId).length, 4);
+  await bob.click('Comments');
+  await bob.shows('No review comments yet');
+  assert.equal(await bob.offers('Add comment'), false, 'the server would refuse it');
   const project = server.projects.get(filmId)!;
   project.doc = { ...project.doc, timelines: project.doc.timelines.map((timeline, index) => (index ? timeline : { ...timeline, name: 'Recut' })) };
   server.notify();
@@ -172,6 +204,15 @@ try {
   isDown = false;
   await bob.shows('This project was changed elsewhere');
   assert.equal(namesOf(filmId).length, 2);
+  // Every answer fits a phone, and the keyboard stays with the question.
+  await resize(bob, PHONE);
+  const answers = ['Decide later', 'Discard my changes', 'Save mine as a copy'];
+  for (const answer of answers) assert(await isReachable(bob, answer), answer);
+  for (const answer of [...answers, answers[0]!]) assert.equal(await press(bob, 'Tab'), answer);
+  assert.equal(await press(bob, 'Tab', true), answers[2]);
+  await press(bob, 'Escape');
+  await resize(bob, DESK);
+  await bob.click('Decide…');
   await bob.click('Save mine as a copy');
   await bob.shows('Harbour (my copy)');
   const [copy] = [...server.projects].find(([, { name }]) => name === 'Harbour (my copy)')!;

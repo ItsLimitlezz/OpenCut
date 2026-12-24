@@ -4,10 +4,11 @@ import {
 } from '../components/exportHistoryView';
 import { Icon } from '../components/icons';
 import { TopBarIconButton } from '../components/TopBarIconButton';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useT } from '../i18n/locale';
 import { theme } from '../theme';
+import { useDialogKeyboard } from './dialogKeyboard';
 import { deleteHostedExport, listHostedExports, type HostedArtifact } from './hostedExport';
+import { messageOf } from './retry';
 import { useSessionState } from './useHostedProjectSession';
 
 /** The finished exports of a project. They are on the server, so every browser and every member sees them. */
@@ -19,14 +20,14 @@ export function HostedExports({ projectId }: { projectId: string }) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const close = () => setOpen(false);
-  useEscapeKey(close, open);
+  const dialogRef = useDialogKeyboard(close, open);
 
   const load = useCallback(async () => {
     setError(null);
     try {
       setExports(await listHostedExports(projectId));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(messageOf(reason));
     }
   }, [projectId]);
   useEffect(() => { if (open) void load(); }, [load, open]);
@@ -38,7 +39,7 @@ export function HostedExports({ projectId }: { projectId: string }) {
       await deleteHostedExport(projectId, artifactId);
       await load();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(messageOf(reason));
     }
   };
 
@@ -47,7 +48,7 @@ export function HostedExports({ projectId }: { projectId: string }) {
       <TopBarIconButton icon="download" label={t('导出历史')} onClick={() => setOpen(true)} />
       {open && (
         <div onClick={close} style={backdrop}>
-          <div role="dialog" aria-modal="true" aria-label={t('导出历史')} onClick={(event) => event.stopPropagation()} style={card}>
+          <div ref={dialogRef} className="cc-hosted-touch" role="dialog" aria-modal="true" aria-label={t('导出历史')} tabIndex={-1} onClick={(event) => event.stopPropagation()} style={{ ...card, outline: 'none' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '13px 16px', borderBottom: `0.5px solid ${theme.border}` }}>
               <span style={{ color: theme.accent, lineHeight: 0 }}><Icon name="download" size={17} /></span>
               <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{t('导出历史')}</span>
