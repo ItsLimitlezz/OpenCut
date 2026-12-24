@@ -1,5 +1,7 @@
 // Leaves the page on purpose, with the unsaved changes kept in this browser.
+import { t } from '../i18n/locale';
 import { flushBeforeStorageRelocation } from '../persist/storageRelocation';
+import { showAppToast } from '../ui/appToast';
 import { activeSession } from './activeSession';
 import { rememberPlace } from './ownStorage';
 
@@ -16,6 +18,19 @@ export async function goToLogin(): Promise<void> {
 }
 
 const SAVE_WAIT_MS = 5000;
+
+/** Whether this page can go without losing work. If not, it says so. */
+export async function readyToLeave(): Promise<boolean> {
+  const session = activeSession();
+  // What the server does not take now stays in the storage of this window, which offers it at the next visit.
+  if (session && !await session.flush(SAVE_WAIT_MS)) await session.keepDraft();
+  if (session && !session.isKept) {
+    showAppToast(t('工程仍未保存，已阻止离开。请继续编辑以重试保存。'), { error: true });
+    return false;
+  }
+  leaving.now = true;
+  return true;
+}
 
 /** Ends the login, after the last changes are saved. */
 export async function logOut(): Promise<void> {
