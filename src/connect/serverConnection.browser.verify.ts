@@ -48,6 +48,8 @@ async function connect(input: 'pad' | 'touch'): Promise<void> {
   if (input === 'touch') await hands.choose('192.168.1.20', dialog);
   await until(`document.querySelector('.hh-osk')`, 'the on-screen keyboard');
   await hands.type('192.168.1.20');
+  await app.shoot(process.env.HH_SHOTS, `connect-address-${input}`);
+  assert.equal(await run(`Math.round(document.querySelector('${dialog}').getBoundingClientRect().width / innerWidth * 100)`), 41, 'as large as everything around it');
   assert(await run(`(() => {
     const field = document.querySelector('${dialog} input').getBoundingClientRect();
     return field.bottom <= document.querySelector('.hh-osk').getBoundingClientRect().top;
@@ -55,6 +57,7 @@ async function connect(input: 'pad' | 'touch'): Promise<void> {
   await hands.closeKeyboard();
   await hands.choose('Connect', dialog);
   await says('The server does not answer.');
+  await app.shoot(process.env.HH_SHOTS, `connect-problem-${input}`);
   await hands.choose('Retry', dialog);
   await says('This device does not know 192.168.1.20 yet.');
   await says(FINGERPRINT);

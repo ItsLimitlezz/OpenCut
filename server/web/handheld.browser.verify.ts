@@ -102,6 +102,13 @@ async function edit(login: string, input: 'pad' | 'touch'): Promise<void> {
     await hands.split();
     await shows(`${NOTE}?.innerText.includes('kept in this browser')`, 'the note about the connection');
     assert.equal(clips((await loadOfflineStoredProject(projectId))!.doc), 1);
+    if (input === 'touch') {
+      await hands.choose('Menu', '.hh-topbar');
+      await hands.choose('Log out', '.hh-sheet-menu');
+      await hands.choose('OK', '.hh-dialog');
+      await shows(`document.body.innerText.includes('The project is still unsaved')`, 'why it stays');
+      await app.shoot(process.env.HH_SHOTS, 'hosted-unsaved');
+    }
     await setNetwork(false);
     await saved(2);
     await shows(`!${NOTE}`, 'the end of the note');
@@ -127,6 +134,7 @@ async function edit(login: string, input: 'pad' | 'touch'): Promise<void> {
     await (input === 'pad' ? app.press('b') : hands.choose('Close', '.cc-export-panel'));
     await shows(`!document.querySelector('.cc-export-panel')`, 'the editor while the export goes on');
     await app.until(`document.querySelector('.hh-export').innerText === 'Export'`, 'the end of the export', 300);
+    await shows(`document.body.innerText.includes('The download has started')`, 'the news about it');
     const file = join(downloads, `${name}.mp4`);
     /** What arrived, which makes room for the next. */
     const take = async () => {

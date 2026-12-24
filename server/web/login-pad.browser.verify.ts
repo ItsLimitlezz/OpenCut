@@ -13,7 +13,7 @@ import { startWebService } from './test-service.ts';
 // A capital letter, a space, a sign and an accent, each of which needs another part of the keyboard.
 const PASSWORD = 'Blue tram & él';
 /** For a folder with pictures of every step. */
-const SHOTS = process.env.LOGIN_PAD_SHOTS;
+const SHOTS = process.env.HH_SHOTS;
 
 const { origin: ORIGIN, launcher, stop } = await startWebService({ canExport: false });
 

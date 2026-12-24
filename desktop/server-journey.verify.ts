@@ -97,8 +97,8 @@ interface Target { readonly type: string; readonly url: string; readonly webSock
 const targets = async () => ((await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((response) => response.json(), () => [])) as Target[]).filter(({ type }) => type === 'page');
 const appOrigin = `http://127.0.0.1:${appPort}`;
 
-/** The window with a page of this address, with a controller in its hands. */
-async function windowAt(origin: string): Promise<HandheldPage> {
+/** The window with a page of this address, once it shows what it should, and with a controller in its hands. */
+async function windowAt(origin: string, shows: string, what: string): Promise<HandheldPage> {
   let target: Target | undefined;
   await until(async () => !!(target = (await targets()).find(({ url }) => url.startsWith(origin))), async () => `No window at ${origin}, but at ${(await targets()).map(({ url }) => url).join()}`, 60);
   const socket = new WebSocket(target!.webSocketDebuggerUrl);
@@ -127,16 +127,15 @@ async function windowAt(origin: string): Promise<HandheldPage> {
   await send('Page.enable');
   await send('Emulation.setFocusEmulationEnabled', { enabled: true }); // There is no screen, so no window is in front.
   const window = await handheldPage(page as never, origin, { pad: true, log: () => log });
-  await window.until(`document.readyState === 'complete'`, `the page at ${origin}`);
+  await window.until(shows, what, 60);
   await window.run(FAKE_PAD); // The page was there before this test.
   await window.run('fakePad.plug()');
   return window;
 }
 
 const shoot = (window: HandheldPage, name: string) => window.shoot(process.env.HH_SHOTS, `journey-${name}`);
-const main = await windowAt(appOrigin);
 const list = `document.body.innerText.includes('New Project')`;
-await main.until(list, 'the projects of the device', 60);
+const main = await windowAt(appOrigin, list, 'the projects of the device');
 const device = padHands(main);
 let latest = main;
 try {
@@ -149,8 +148,7 @@ try {
   await device.choose('Trust this server', '[role=dialog]');
   step('trusted the server');
 
-  const server = latest = await windowAt(address);
-  await server.until(`location.search === '?ui=handheld' && document.querySelector('#login')`, 'the login page');
+  const server = latest = await windowAt(address, `location.search === '?ui=handheld' && document.querySelector('#login')`, 'the login page');
   const press = (button: PadButton) => server.press(button);
   const write = (text: string) => typeWithPad(text, press, (letter) => server.run(`(${wayToKey})(${JSON.stringify(letter)})`));
   await server.run('fakePad.polls(2)'); // What is held when the page first looks has to be let go first.
@@ -196,8 +194,7 @@ try {
   // The next time there is nothing to ask, and nothing to log in to.
   await device.choose('Connect to a server');
   await device.choose('Connect', '[role=dialog]');
-  const again = await windowAt(`${address}/?ui=handheld`);
-  await again.until(`document.body.innerText.includes('${name}')`, 'the project on the server', 60);
+  await windowAt(`${address}/?ui=handheld`, `document.body.innerText.includes('${name}')`, 'the project on the server');
   step('found the project again');
 } catch (error) {
   await shoot(latest, 'failed');
