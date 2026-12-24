@@ -30,7 +30,7 @@ export const HandheldCaptionLane = memo(function HandheldCaptionLane({
   })), [captions, fps, items]);
   const targets = useMemo(() => manualCueTargets(captions), [captions]);
   const selectedKeys = selectedCaptions.map(captionSelectionKey);
-  if (!cues.length) return <span className="cc-caption-track-empty" style={{ left: '3.75rem', fontSize: '.875rem' }}>{t('字幕轨道为空')}</span>;
+  if (!cues.length) return <span className="cc-caption-track-empty" style={{ left: '3.75rem', fontSize: '.875rem', whiteSpace: 'nowrap' }}>{t('字幕轨道为空')}</span>;
   const { wide, runs } = foldSlivers(
     cues.filter((cue) => intersectFrameRange(cue.startFrame, cue.durationInFrames, visibleWindow)), px,
   );

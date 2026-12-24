@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openBrowser } from '@remotion/renderer';
 import type { PadButton } from './gamepad/stepPad';
@@ -44,7 +44,8 @@ const FAKE_PAD = `(() => {
 
 /**
  * Chrome drops its requests when any network interface of the machine comes or goes (a container starts), and an app that
- * misses one module never starts. So its code is fetched out here.
+ * misses one module never starts. So its code is fetched out here, and the questions about a running export, which ends
+ * with the first one that gets no answer.
  */
 export async function fetchCodeFor(page: Page, origin: string): Promise<void> {
   const client = page._client();
@@ -67,7 +68,10 @@ export async function fetchCodeFor(page: Page, origin: string): Promise<void> {
     const lane = turn++ % lanes.length;
     lanes[lane] = lanes[lane]!.then(() => answer(event)).catch(() => undefined); // The page went elsewhere.
   }) as never);
-  await send('Fetch.enable', { patterns: ['Document', 'Script', 'Stylesheet'].map((resourceType) => ({ urlPattern: `${origin}/*`, resourceType })) });
+  await send('Fetch.enable', { patterns: [
+    ...['Document', 'Script', 'Stylesheet'].map((resourceType) => ({ urlPattern: `${origin}/*`, resourceType })),
+    { urlPattern: `${origin}/export/job/*` },
+  ] });
 }
 
 export type HandheldApp = Awaited<ReturnType<typeof startHandheldApp>>;
@@ -84,7 +88,8 @@ export async function startHandheldApp({ env = {}, pad = false, server = ['node_
   let log = '';
   const app = spawn(process.execPath, [...server, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
     cwd: fileURLToPath(new URL('../../', import.meta.url)), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, TMPDIR: home, LANG: 'C.UTF-8', BROWSER: 'none', VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true', AGENT_IMPORT_ROOTS: home, ...env },
+    // Not the whole PATH: an installed Codex or Claude would take over as the agent.
+    env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, USERPROFILE: home, TMPDIR: home, LANG: 'C.UTF-8', BROWSER: 'none', VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true', AGENT_IMPORT_ROOTS: home, ...env },
   });
   for (const stream of [app.stdout, app.stderr]) stream.on('data', (chunk: Buffer) => { log = (log + chunk).slice(-4000); });
   let browser: Awaited<ReturnType<typeof openBrowser>> | undefined;

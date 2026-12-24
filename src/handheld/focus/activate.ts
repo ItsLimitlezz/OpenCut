@@ -51,8 +51,9 @@ export function activateFocused(): void {
 
 function afterActivation(opener: HTMLElement): void {
   const active = document.activeElement;
-  // A rename or value editor that focused itself wants typing next.
-  if (active !== opener && isTextField(active)) return openOsk(active);
+  // A rename or value editor that focused itself wants typing next. The agent's panel
+  // starts on its message field too, but is as often opened to read the answer.
+  if (active !== opener && isTextField(active) && !active.matches('.hh-sheet [data-hh-autofocus]')) return openOsk(active);
   if (hasOverlay() || !focusedIn(focusRoot())) settleFocus(opener);
 }
 

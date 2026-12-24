@@ -129,9 +129,10 @@ function escape(overlay: HTMLElement): void {
   const watcher = new MutationObserver(() => { reacted = true; });
   watcher.observe(overlay, { subtree: true, childList: true, characterData: true, attributes: true });
   const target = focusedIn(overlay) ?? overlay;
-  reacted = !target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   setTimeout(() => {
-    if (!reacted && isVisible(overlay)) closeWithoutEscape(overlay);
+    // A panel around a menu may use up the key for something else, such as clearing its selection.
+    if (!reacted && isVisible(overlay) && topLayer().root === overlay) closeWithoutEscape(overlay);
     watcher.disconnect();
     setTimeout(() => {
       if (isVisible(overlay)) return;

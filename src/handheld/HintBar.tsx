@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { useT } from '../i18n/locale';
 import { padInputLabel, type PadContext } from './gamepad/padActions';
 import { effectivePadMap, padInputFor, subscribePadmap } from './gamepad/padmap';
+import { isOskOpen, subscribeOsk } from './osk/oskStore';
 
 type Hint = readonly [actions: readonly string[], label: string];
 
@@ -21,16 +22,18 @@ const HINTS: Record<PadContext, readonly Hint[]> = {
     [['trim-back', 'trim-fwd'], '修剪一帧'], [['trim-commit'], '应用'], [['trim-cancel'], '取消'],
     [['play-pause'], '播放/暂停'], [['zoom'], '缩放'],
   ],
+  // The keyboard prints its buttons on its keys.
   osk: [],
 };
 
 /** What the controller does right now. Follows the user's own button layout. */
 export function HintBar({ context, overlay }: { context: PadContext; overlay: boolean }) {
   const t = useT();
+  const typing = useSyncExternalStore(subscribeOsk, isOskOpen);
   const { swapSticks } = useSyncExternalStore(subscribePadmap, effectivePadMap);
   return (
     <footer className="hh-hints" aria-hidden="true">
-      {(overlay ? OVERLAY_HINTS : HINTS[context]).map(([actions, label]) => {
+      {(typing ? HINTS.osk : overlay ? OVERLAY_HINTS : HINTS[context]).map(([actions, label]) => {
         const inputs = actions.flatMap((action) => padInputFor(context, action) ?? []);
         return inputs.length > 0 && (
           <span key={label} className="hh-hint">

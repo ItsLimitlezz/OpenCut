@@ -107,7 +107,10 @@ function Keyboard({ field }: { field: TextField }) {
       case 'right': return moveCaret(field, action);
       case 'enter':
         setShift(false);
-        return pressEnter(field, shift);
+        pressEnter(field, shift);
+        // A message that was sent leaves its field empty, and the answer is behind the keyboard.
+        setTimeout(() => { if (!field.value) closeOsk(); });
+        return;
       case 'close': return closeOsk();
     }
   };

@@ -9,6 +9,7 @@ import type { DisplayMessage } from '../../agent/agent-session';
 import type { AgentController } from '../../agent/useAgent';
 import { resolveChatScrollTarget, type ChatScrollTarget } from './chatScrollNavigation';
 import { selectChatMessageContents, shouldHandleChatTextSelection } from './chatTextSelection';
+import { getUiMode } from '../../handheld/uiMode';
 
 const CHAT_SCROLL_NAV_IDLE_MS = 900;
 /** Scrolling out of this many px from the bottom means the user left the latest
@@ -115,6 +116,8 @@ export function useChatAutoScroll(
   useEffect(() => {
     const node = scrollRef.current;
     if (!node) return;
+    // A pad scrolls wherever its focus goes, so a sent message starts following again.
+    if (getUiMode() === 'handheld' && messages.at(-1)?.role === 'user') autoFollowRef.current = true;
     // Only keep following the newest reply if the user hasn't scrolled up to read
     // history. If they have (autoFollowRef === false), leave the view where it is.
     if (!autoFollowRef.current) return;
@@ -129,4 +132,16 @@ export function useChatAutoScroll(
   useEffect(() => () => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
   }, [timerRef]);
+}
+
+/** The handheld panel starts at the newest message each time it opens, and stays there when it shrinks above the on-screen keyboard. */
+export function useHandheldChatFollow({ scrollRef, autoFollowRef }: ChatScrollController): void {
+  useEffect(() => {
+    const node = scrollRef.current;
+    if (!node || getUiMode() !== 'handheld') return;
+    autoFollowRef.current = true;
+    const observer = new ResizeObserver(() => { if (autoFollowRef.current) node.scrollTo({ top: node.scrollHeight }); });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [autoFollowRef, scrollRef]);
 }

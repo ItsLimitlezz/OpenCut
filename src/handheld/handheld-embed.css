@@ -25,6 +25,9 @@ html[data-cc-ui='handheld'] .cc-export-panel { display:flex; flex-direction:colu
 html[data-cc-ui='handheld'] .cc-export-layout { flex:1; min-height:0; grid-template-rows:minmax(0, 1fr); }
 html[data-cc-ui='handheld'] .cc-export-main { min-height:0; }
 html[data-cc-ui='handheld'] .cc-export-sidebar { overflow-y:auto; }
+/* Why an export failed would otherwise wait below the settings, out of sight. */
+html[data-cc-ui='handheld'] .cc-export-error { position:sticky; bottom:0; z-index:1; }
+html[data-cc-ui='handheld'] .cc-export-content:has(.cc-export-error) { scroll-padding-bottom:8rem; }
 html[data-cc-ui='handheld'] :is(
   .cc-library-panel, .cc-inspector, .cc-chat-panel, .cc-export-panel, .cc-window-titlebar, main:not(.hh-viewer),
   .cc-modal, .cc-caption-style-menu, .cc-media-popover, .cc-chat-popover, .cc-track-create-menu, .cc-asset-menu-portal, .cc-media-blank-menu,
@@ -33,7 +36,7 @@ html[data-cc-ui='handheld'] :is(
   & :is(button, span, small, label, p, div, li, a, input, select, textarea, summary, strong, b, em, i, h3, h4, code, pre, td, th, output, figcaption, kbd):not(
     .cc-preview-canvas *, [style*='font-size: 15'], [style*='font-size: 16'], [style*='font-size: 17'], [style*='font-size: 18'], [style*='font-size: 2']
   ) { font-size:calc(14px * var(--hh-unit)) !important; line-height:1.4 !important; }
-  & :is(button, select, summary, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'])):not(.cc-preview-canvas *) {
+  & :is(button, select, summary, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'])):not(.cc-preview-canvas *) {
     min-width:calc(44px * var(--hh-unit)) !important; min-height:calc(44px * var(--hh-unit)) !important;
   }
   & input:is([type='checkbox'], [type='radio']) { flex:none; width:calc(24px * var(--hh-unit)) !important; height:calc(24px * var(--hh-unit)) !important; }
@@ -67,14 +70,23 @@ html[data-cc-ui='handheld'] .cc-media-search { height:2.75rem; padding-left:.75r
 html[data-cc-ui='handheld'] .cc-media-search input { height:100%; min-height:0 !important; font-size:.9375rem !important; }
 html[data-cc-ui='handheld'] .cc-media-grid { padding:.25rem; }
 html[data-cc-ui='handheld'] .cc-media-grid.grid :is(.cc-asset-card, .cc-folder-card, .cc-add-solid-canvas-card) { max-width:none; height:auto; }
-html[data-cc-ui='handheld'] :is(.cc-asset-name, .cc-media-entry-name) { min-height:0 !important; padding:.375rem .25rem 0 !important; }
+html[data-cc-ui='handheld'] :is(.cc-asset-name, .cc-media-entry-name) { min-height:0 !important; padding:.375rem .25rem 0 !important; align-content:start; }
 html[data-cc-ui='handheld'] :is(.cc-asset-favorite, .cc-asset-more, .cc-folder-more, .cc-asset-transcribe, .cc-template-favorite, .cc-template-more) {
   top:0; opacity:1; background:none; color:#fff; filter:drop-shadow(0 0 .125rem #000);
 }
 html[data-cc-ui='handheld'] :is(.cc-asset-favorite, .cc-template-favorite) { left:0; }
 html[data-cc-ui='handheld'] :is(.cc-asset-more, .cc-folder-more, .cc-template-more) { right:0; }
 html[data-cc-ui='handheld'] .cc-asset-transcribe { right:2.75rem; }
+/* Placed for a menu of small rows, it would run off the screen; adding to the timeline is what it is opened for. */
+html[data-cc-ui='handheld'] .cc-asset-menu-portal {
+  top:auto !important; bottom:4rem !important; left:auto !important; right:.75rem; width:20rem; max-height:calc(100vh - 9rem); overflow-y:auto; padding:.5rem;
+}
+html[data-cc-ui='handheld'] .cc-asset-menu-destinations { order:-1; margin:0 0 .25rem; border-top:0; border-bottom:1px solid var(--cc-border); padding-bottom:.5rem; }
 html[data-cc-ui='handheld'] :is(.cc-asset-duration, .cc-asset-ratio) { padding:0 .25rem; border:0; font-size:.8125rem !important; }
+
+/* Captions */
+html[data-cc-ui='handheld'] .cc-captions-sourcebar { grid-template-columns:auto minmax(0, 1fr) auto; }
+html[data-cc-ui='handheld'] .cc-cap-styles { grid-template-columns:repeat(auto-fill, minmax(10rem, 1fr)); max-height:none; }
 
 /* Inspector */
 html[data-cc-ui='handheld'] .cc-insp-body { padding:.75rem 1rem 1.25rem; }
@@ -82,7 +94,13 @@ html[data-cc-ui='handheld'] .cc-insp-row { grid-template-columns:7rem minmax(3re
 
 html[data-cc-ui='handheld'] .cc-inspector button { text-align:center; justify-content:center; }
 
-/* Agent */
+/* Agent. The message field grows with its text instead of by a thin handle; the buttons share a row as in a narrow desktop panel. */
+html[data-cc-ui='handheld'] .cc-chat-composer { height:auto !important; max-height:none !important; }
+html[data-cc-ui='handheld'] .cc-chat-composer > textarea { flex:none !important; field-sizing:content; max-height:8rem; padding:.5rem; }
+html[data-cc-ui='handheld'] :is(.cc-chat-composer-resize, .cc-composer-secondary) { display:none; }
+html[data-cc-ui='handheld'] .cc-composer-more-btn { display:flex !important; }
+html[data-cc-ui='handheld'] .cc-chat-popover div > button { flex:1 1 auto !important; }
+html[data-cc-ui='handheld'] .cc-chat-model-btn { flex:1 1 auto !important; max-width:none !important; }
 html[data-cc-ui='handheld'] .cc-chat-onboarding h2 { font-size:1.125rem; line-height:1.35; }
 html[data-cc-ui='handheld'] .cc-chat-header { min-height:3.25rem; }
 html[data-cc-ui='handheld'] .cc-chat-onboarding { max-width:36rem; transform:none; }
@@ -110,3 +128,10 @@ html[data-cc-ui='handheld'] .cc-track-head-controls { gap:0; }
 html[data-cc-ui='handheld'] .cc-track-name { flex:1; font-size:.8125rem; }
 html[data-cc-ui='handheld'] .cc-track-head-controls > button { flex:none; width:2.75rem !important; height:2.75rem !important; }
 html[data-cc-ui='handheld'] .cc-track-head-controls > button > svg { width:1.125rem; height:1.125rem; }
+
+/* The agent's change log puts its button in the top bar. */
+#cc-agent-change-log-slot > button { flex:0 0 2.75rem !important; width:2.75rem !important; height:2.75rem !important; }
+#cc-agent-change-log-slot svg { width:1.25rem; height:1.25rem; }
+#cc-agent-change-log-slot > button > span { top:.375rem !important; right:.25rem !important; min-width:1rem !important; height:1rem !important; font-size:.75rem !important; line-height:1rem !important; }
+/* A status dot in the corner of a small icon button would float off in a large one. */
+html[data-cc-ui='handheld'] .cc-chat-header .cc-header-btn > span[aria-hidden] { right:.625rem !important; bottom:.625rem !important; width:.5rem !important; height:.5rem !important; }

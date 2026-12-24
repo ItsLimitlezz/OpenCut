@@ -15,7 +15,7 @@ const TOO_SMALL = `(() => {
     const size = parseFloat(getComputedStyle(e).fontSize) * (e.currentCSSZoom ?? 1) / scale;
     // Badges on top of a thumbnail may be a step smaller.
     if (text && size < 12.99) found.push('text ' + size.toFixed(1) + ' ' + name(e));
-    if (!e.matches('button, select, summary, a[href], input:not([type=hidden])')) continue;
+    if (!e.matches('button, select, summary, textarea, a[href], input:not([type=hidden])')) continue;
     // A finger may also land on the label of a check box, or on the room around one without.
     const check = e.matches('[type=checkbox], [type=radio]'), label = check && e.closest('label'), room = check && !label ? 20 * scale : 0;
     const box = (label || e).getBoundingClientRect(), r = { width: box.width + room, height: box.height + room };
