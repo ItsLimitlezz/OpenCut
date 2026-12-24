@@ -27,7 +27,7 @@ import { waitForChange } from './agent-requests.ts';
 import {
   type AgentRun, type AgentRunRequest, agentRuns, changeAgentRun, isOver, type Limits, requireAgentRun, type RunStep, runView, type ShownRun,
 } from './agent-run-record.ts';
-import { actorOf, ApiError, type JsonObject, OPERATOR, type Principal, serviceStopping } from './contract.ts';
+import { actorOf, ApiError, type JsonObject, OPERATOR, type Principal, serviceStopping, webUserId } from './contract.ts';
 import { toApiError } from './dispatch.ts';
 import { withLock } from './lock.ts';
 import { isKeyActive } from './machine-keys.ts';
@@ -345,6 +345,8 @@ export function startAgentRun(
     }
     if (existing) return runView(existing);
     if (!accepting) throw serviceStopping();
+    // Its rights are looked up again at each step, and those of a login end with the login.
+    if (webUserId(principal)) throw new ApiError('forbidden', 'Only a machine key can start a run on the server. In the web editor, use the agent of the editor.');
     const policy = { ...DEFAULT_POLICY, ...request.policy };
     const budget = { ...DEFAULT_BUDGET, ...request.budget };
     checkRights(policy, principal);
