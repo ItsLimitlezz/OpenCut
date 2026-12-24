@@ -19,7 +19,7 @@ function describe({ ok, version, uptimeSeconds, checks, freeDiskBytes, jobs, wai
     ...jobs.unfinished.map(({ id, projectId, kind, status, progress }) => (
       `      ${id}  ${kind}  ${status}  ${Math.floor(progress * 100)}%  project ${projectId}`
     )),
-    `wait  ${waiting.approvals} approvals, ${waiting.questions} questions`,
+    `wait  ${waiting ? `${waiting.approvals} approvals, ${waiting.questions} questions` : 'unknown, because the library cannot be read: see occ logs'}`,
   ].join('\n');
 }
 

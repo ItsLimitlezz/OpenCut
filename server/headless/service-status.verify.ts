@@ -7,6 +7,7 @@ import files from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { uploadDir } from '../media-dir.ts';
+import { getStoredEntry, setStoredEntry } from '../plugins/project-store.ts';
 import { closeSqliteProjectStore, storePath } from '../storage/sqlite-store.ts';
 import { rejectAction, requestAction } from './agent-actions.ts';
 import { answerQuestion, askQuestion } from './agent-questions.ts';
@@ -75,6 +76,27 @@ const project = await createTestProject();
     edits: [{ tool: 'move_item', args: { itemId: 'item-1', startFrame: 90 } }],
   });
   assert.deepEqual((await status()).waiting, { approvals: 3, questions: 1 });
+
+  // Nobody can decide about a project in the trash.
+  const listed = (await getStoredEntry('projects')).value as Array<{ readonly id: string }>;
+  await setStoredEntry('projects', listed.map((meta) => (meta.id === other.id ? { ...meta, deletedAt: 1 } : meta)));
+  assert.deepEqual((await status()).waiting, { approvals: 1, questions: 0 });
+  await setStoredEntry('projects', listed);
+
+  // Whoever asks because something is broken still gets an answer.
+  if (process.getuid?.() !== 0) {
+    const folder = `${LIBRARY}/headless/questions/${other.id}`;
+    const { error: print } = console;
+    const logged: string[] = [];
+    console.error = (what: string) => { logged.push(what); };
+    chmodSync(folder, 0);
+    const [{ ok, waiting }] = [await status(), await status()];
+    chmodSync(folder, 0o700);
+    console.error = print;
+    assert.deepEqual([ok, waiting], [true, null]);
+    assert.deepEqual(logged, ['[headless] could not count what waits for somebody:'], 'the log has the reason, once');
+  }
+
   for (const { projectId, id } of requests) await rejectAction(projectId, id, caller);
   await rejectProposal(other.id, proposal.id, caller);
   await answerQuestion(other.id, question.id, { message: 'Calm' }, caller);

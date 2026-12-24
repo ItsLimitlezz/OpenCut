@@ -128,7 +128,7 @@ occ_server logs --lines 50
 occ_server logs --level error
 ```
 
-`occ status` asks the running service. It shows whether the service is ready, its version, free disk space, the unfinished jobs of all projects, and how many approvals and questions of agents wait for you. The exit code is 1 if the service is not ready and 6 if it does not answer. With `--json` it also shows the limits for jobs. A service on another port needs `OPENCHATCUT_PORT`. If `OCC_URL` and `OCC_TOKEN_FILE` are set, it asks the service there, with a key that has the scope `operate`.
+`occ status` asks the running service. It shows whether the service is ready, its version, free disk space, the unfinished jobs of all projects, and how many approvals and questions of agents wait for you. Projects in the trash do not count. The exit code is 1 if the service is not ready and 6 if it does not answer. With `--json` it also shows the limits for jobs. A service on another port needs `OPENCHATCUT_PORT`. If `OCC_URL` and `OCC_TOKEN_FILE` are set, it asks the service there, with a key that has the scope `operate`.
 
 Monitoring can use two addresses, which need no key:
 

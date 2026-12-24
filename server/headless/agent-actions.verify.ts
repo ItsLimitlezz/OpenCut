@@ -184,6 +184,7 @@ const move = (project: string, expectedRevision: string, startFrame: number) => 
 {
   const failed = await approve(await requestAction(request({ act: 'refuse' })));
   assert.deepEqual([failed.status, failed.message], ['failed', 'The provider refused the prompt.']);
+  await refused(reject(failed), 'conflict', /already approved/);
 
   const lost = await requestAction(request({ act: 'lose' }));
   assert.deepEqual([(await approve(lost)).status, sent(lost)], ['submitted', 1], 'it had arrived');

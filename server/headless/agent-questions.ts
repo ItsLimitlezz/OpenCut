@@ -138,8 +138,7 @@ async function requireQuestion(projectId: string, id: string): Promise<QuestionR
   return question;
 }
 
-/** Of all projects. */
-export const countPendingQuestions = () => countPending(store);
+export const countPendingQuestions = (projectIds: readonly string[]) => countPending(store, projectIds);
 
 /** Newest first. */
 export function listQuestions(projectId: string): Promise<QuestionRecord[]> {

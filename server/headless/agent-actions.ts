@@ -127,8 +127,7 @@ async function requireAction(projectId: string, id: string): Promise<ActionRecor
   return action;
 }
 
-/** Of all projects. */
-export const countPendingActions = () => countPending(store);
+export const countPendingActions = (projectIds: readonly string[]) => countPending(store, projectIds);
 
 /** Newest first. stale: true marks a pending one that can no longer be approved. */
 export async function listActions(projectId: string): Promise<Array<ActionRecord & { readonly stale?: true }>> {
@@ -244,6 +243,8 @@ const REFUSALS: Partial<Record<ActionStatus, string>> = {
   withdrawn: 'The run that asked for this action has ended, so it is no longer needed.',
   stale: 'The project changed before this action was approved. The run has to request it again.',
 };
+/** Why nobody can decide about it any more. A restore says more about the ones it has withdrawn. */
+const refusalOf = ({ status, message }: ActionRecord) => (status === 'withdrawn' ? message : undefined) ?? REFUSALS[status];
 
 async function submitApproved(action: ActionRecord, principal: Principal): Promise<void> {
   const { projectId, tool, revision } = action;
@@ -267,8 +268,8 @@ async function submitApproved(action: ActionRecord, principal: Principal): Promi
 export async function approveAction(projectId: string, id: string, principal: Principal, signal: AbortSignal): Promise<ActionRecord> {
   await withLock(`action:${id}`, async () => {
     const action = await requireAction(projectId, id);
-    const refusal = REFUSALS[action.status];
-    if (refusal) throw new ApiError('conflict', action.message ?? refusal);
+    const refusal = refusalOf(action);
+    if (refusal) throw new ApiError('conflict', refusal);
     if (action.status === 'pending') return submitApproved(action, principal);
     if ((action.status !== 'outcome_unknown' && action.status !== 'submitting') || underway.has(id)) return;
     if (!accepting) throw serviceStopping();
@@ -283,7 +284,7 @@ export function rejectAction(projectId: string, id: string, principal: Principal
     const action = await requireAction(projectId, id);
     if (action.status === 'rejected') return action;
     if (action.status !== 'pending') {
-      throw new ApiError('conflict', action.message ?? REFUSALS[action.status] ?? 'This action was already approved, so it can no longer be rejected.');
+      throw new ApiError('conflict', refusalOf(action) ?? 'This action was already approved, so it can no longer be rejected.');
     }
     return change(action, { status: 'rejected', decidedAt: Date.now(), decidedBy: actorOf(principal), ...(reason ? { reason } : {}) });
   });

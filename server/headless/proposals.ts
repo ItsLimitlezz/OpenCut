@@ -204,8 +204,7 @@ export async function createProposal({ projectId, expectedRevision, edits, summa
   });
 }
 
-/** Of all projects. */
-export const countPendingProposals = () => countPending(proposals);
+export const countPendingProposals = (projectIds: readonly string[]) => countPending(proposals, projectIds);
 
 /** Newest first. */
 export async function listProposals(projectId: string): Promise<ShownProposal[]> {
