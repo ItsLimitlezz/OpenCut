@@ -4,7 +4,7 @@ The service runs the offline editing tools and the renderer on a CPU-only Linux 
 
 ## Install and check
 
-Use an x86-64 Linux host with Docker Engine, Compose v2.24 or newer and a checkout of the desired release. Run these commands from the repository root. The build needs internet access to fetch the base image, system packages, locked npm dependencies and runtime assets. The host needs no Node.js installation or display server.
+Use an x86-64 Linux host with Docker Engine, Compose v2.24 or newer and a checkout of the desired release. Run these commands from the repository root. The build needs internet access to fetch the base image, system packages, locked npm dependencies, runtime assets and [fonts](REMOTE.md#fonts-without-internet). The host needs no Node.js installation or display server.
 
 ```sh
 ./docker/install-headless.sh
@@ -99,4 +99,4 @@ docker run --rm --network none --shm-size=1g --entrypoint node \
   openchatcut-headless:0.2.18 docker/speech-smoke.mjs
 ```
 
-The first creates a temporary video and token, checks access controls, imports and trims through MCP, restarts the service, renders through the CLI and decodes the video and audio. The second acts as a remote client through the Unix socket: it imports, uploads, edits, checks that a stale edit is refused, exports, downloads and revokes its key. The third transcribes a short recording and checks at which frames its words are found. None of them touches the installed library.
+The first creates a temporary video and token, checks access controls, imports and trims through MCP, restarts the service, renders through the CLI and decodes the video and audio. The second acts as a remote client through the Unix socket: it imports, uploads, edits, checks that a stale edit is refused, exports, downloads, draws a title in a Google font and revokes its key. The third transcribes a short recording and checks at which frames its words are found. None of them touches the installed library.

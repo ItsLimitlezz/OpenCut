@@ -6,7 +6,7 @@ import { bundle } from '@remotion/bundler';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { cp, mkdir, mkdtemp, readlink, rm, symlink } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, readlink, rm, symlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
@@ -96,6 +96,11 @@ export async function buildBundle(outDir) {
   // Remotion copies publicDir under serveUrl/public; app uses root-absolute
   // paths (/fonts, /audio, …) like Vite — overlay product assets at serve root.
   await cp(ASSETS_DIR, serveUrl, { recursive: true });
+  // The list of the Google fonts beside the bundle (src/fonts/googleFonts.ts). An empty one if
+  // there is none, because a missing file would put an error into the log of every render.
+  const googleFonts = path.join(serveUrl, 'fonts', 'google');
+  await mkdir(googleFonts, { recursive: true });
+  await appendFile(path.join(googleFonts, 'SHA256SUMS'), '');
   // User uploads live separately under public/media/uploads (or MEDIA_DIR);
   // relinkUploads() points serveUrl/media/uploads at the live upload dir.
   return serveUrl;

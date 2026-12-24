@@ -135,6 +135,15 @@ try {
   const [lastRed, lastGreen, lastBlue] = pixels.subarray(-3);
   assert(lastBlue > 180 && lastRed < 60 && lastGreen < 60, 'expected the blue upload last');
 
+  // Everybody else gets this font from Google. An image without it refuses to draw the title.
+  const editItem = async (args) => call('apply_edit', {
+    expectedRevision: (await remote('read_timeline', ...inProject)).revision, edits: [{ tool: 'edit_item', args }],
+  });
+  await editItem({ adds: [{ type: 'text', text: 'Title', fromFrame: 0 }] });
+  const { items } = await remote('read_timeline', ...inProject);
+  await editItem({ updates: [{ type: 'text', itemId: items.find(({ kind }) => kind === 'text').id, props: { fontFamily: 'Bowlby One' } }] });
+  await remote('render_frames', ...inProject, '--out', clientHome, '--args', '{"frames":[0]}');
+
   execFileSync(process.execPath, [cli, 'key', 'revoke', key.id], { env: serverEnv, stdio: 'ignore' });
   await assert.rejects(remote('list_projects'), { code: 4 });
   await stop();

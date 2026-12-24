@@ -153,7 +153,21 @@ The files are named after their frame, such as `frame-000018.jpg`. `--force` rep
 - **Size.** JPEG with a long side of 640 pixels. `longEdge` takes 160 to 1024. An image is never larger than the original.
 - **Time.** Usually some seconds. The service draws for one call at a time, in the order they came, and next to a running export. A call may draw for 5 minutes. A key can have 8 calls open. If you stop the command, the service stops drawing.
 
-A call fails with `export_rejected`, and says why, if there is nothing to see, for example on a timeline with only sound, if a media file is missing, if a motion graphic has an error, or if a font cannot be loaded. Most caption styles and fonts come from Google Fonts, which the container cannot reach, so exports fail there too. The default caption style `black-bar`, `bili`, `tiktok` and the font Noto Sans SC work without internet. A timeline with sound and captions does work. Where nothing covers the picture you see a dark checkerboard, which the export also has. Of an animated GIF on a timeline you see the first picture. The export plays it.
+A call fails with `export_rejected`, and says why, if there is nothing to see, for example on a timeline with only sound, if a media file is missing, if a motion graphic has an error, or if a font cannot be loaded. A timeline with sound and captions does work. Where nothing covers the picture you see a dark checkerboard, which the export also has. Of an animated GIF on a timeline you see the first picture. The export plays it.
+
+### Fonts without internet
+
+The container cannot reach Google Fonts, but it holds the fonts of every built-in caption style and template. Titles, captions and graphics can also use them by name, in every weight:
+
+> Anton, Archivo Black, Bangers, Barlow Condensed, Bowlby One, Caveat, Cormorant Garamond, DM Sans, Dancing Script, Fraunces, Fredoka, Inter, Inter Tight, Libre Baskerville, Montserrat, Mulish, Newsreader, Nunito, Oswald, Pinyon Script, Playfair Display, Roboto, Sora, Space Mono, Special Elite, Unbounded, VT323
+
+For Chinese there are Noto Sans SC and the display fonts that come with the app, such as Smiley Sans. A few templates name fonts that OpenChatCut has nowhere, such as Lora, and look the same here as in the editor. The four large Chinese fonts LXGW WenKai TC, Noto Serif SC, Noto Serif TC and ZCOOL QingKe HuangYou still come from Google. In the container, frames and exports with one of them fail with `export_rejected` or a failed job that names the font.
+
+A service that runs directly on the server loads fonts from Google when it can. If that server has no internet, run this in the checkout while it has, and restart the service:
+
+```sh
+node scripts/sync-google-fonts.mjs assets/fonts/google
+```
 
 ### Cut a recording by its words
 

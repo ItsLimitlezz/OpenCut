@@ -190,8 +190,9 @@ try {
   writeFileSync(process.env.CC_BROWSER_EXECUTABLE,
     `#!/bin/sh\nexec '${chrome.path}' --host-resolver-rules='MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1' "$@"\n`, { mode: 0o700 });
   const spokenAt = { projectId: spoken, seconds: [(page.start + page.end) / 2000] };
-  await refused(look(spokenAt), 'export_rejected', /font "Inter Tight" could not be loaded .* such as "Noto Sans SC"/);
-  await edit({ action: 'enable', preset: 'black-bar' });
+  await edit({ action: 'style', json: '{"fontFamily":"Noto Serif SC"}' });
+  await refused(look(spokenAt), 'export_rejected', /font "Noto Serif SC" could not be loaded .* such as "Noto Sans SC"/);
+  await edit({ action: 'style', json: '{"fontFamily":"Noto Sans SC"}' });
   assert(await brightest((await look(spokenAt))[0]!) > 200, 'a caption without internet');
   if (configured === undefined) delete process.env.CC_BROWSER_EXECUTABLE;
   else process.env.CC_BROWSER_EXECUTABLE = configured;

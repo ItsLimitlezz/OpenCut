@@ -48,6 +48,12 @@ COPY shared/asr-models.ts shared/asr-ggml-cache.ts shared/
 COPY scripts/sync-asr-model.mjs scripts/sync-whisper-cli.mjs scripts/whisper-darwin.mjs scripts/
 RUN node scripts/sync-asr-model.mjs "$ASR_MODEL" /asr-models
 
+# The Google fonts of the built-in caption styles and templates, which the server cannot fetch.
+FROM ${NODE_IMAGE} AS google-fonts
+WORKDIR /sync
+COPY scripts/sync-google-fonts.mjs scripts/google-fonts.sha256 scripts/sync-whisper-cli.mjs scripts/whisper-darwin.mjs scripts/
+RUN node scripts/sync-google-fonts.mjs /google-fonts
+
 # The server image has no web listener or desktop process. Prepare every
 # renderer dependency while the builder still has network access.
 FROM dependencies AS headless
@@ -65,6 +71,7 @@ COPY --chown=node:node desktop/ desktop/
 COPY --chown=node:node server/ server/
 COPY --chown=node:node tsconfig*.json ./
 RUN npm run verify:server-tool-catalog && npm run desktop:prebundle
+COPY --from=google-fonts --chown=node:node /google-fonts/ desktop-dist/remotion-bundle/fonts/google/
 COPY --chown=node:node cli/ cli/
 RUN npm run build:cli
 ARG ASR_MODEL=small
