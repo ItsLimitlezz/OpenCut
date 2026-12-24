@@ -6,7 +6,7 @@ projects as the desktop layout.
 
 - Start it: [Handheld mode](#when-the-app-opens-in-handheld-mode) ·
   [ROG Ally](#rog-ally-windows) · [Steam Deck](#steam-deck-steamos) ·
-  [Browser](#in-a-browser)
+  [Browser](#in-a-browser) · [Your own server](#connect-to-a-server)
 - Use it: [Your first video](#your-first-video) · [Controller](#controller) ·
   [Touch](#touch) · [Panels](#panels) · [Agent](#agent)
 - Know before you start: [Limits](#limits) ·
@@ -96,6 +96,27 @@ appears once the page has seen a touch screen or a controller. **Menu → Switch
 desktop layout** goes back. The page reloads and the choice is remembered on this device.
 
 A browser reports a controller only after you press one of its buttons.
+
+## Connect to a server
+
+The app can also edit the projects on [your own server](docker/WEB.md), in full screen and
+without a browser.
+
+1. Choose **Connect to a server** above the project list. In an open project, choose the
+   house in the top bar first.
+2. Enter the address of the server, such as `192.168.1.20` or `nas.tail1234.ts.net`. The app
+   remembers it.
+3. If the server made its own certificate, the app shows a fingerprint. Compare it with
+   [what the server prints](docker/WEB.md#in-the-desktop-app) and choose
+   **Trust this server** only if both are the same. The app asks this once.
+4. Log in. You stay logged in on this device.
+
+**Back to the app** returns to the projects on the device. It is in the menu of the editor,
+in the account menu of the project list and on the login page. If the server stops
+answering while a page loads, the app comes back by itself and offers **Retry**.
+
+Exports and other downloads go to the **Downloads** folder of the device. Projects on the
+server and projects on the device stay apart.
 
 ## Your first video
 
@@ -265,6 +286,12 @@ on a Linux desktop. These still need a real device:
   允许作为程序运行，再添加为非 Steam 游戏，启动选项填 `--handheld`，控制器布局选择「手柄」。
 - **浏览器**：在地址后加 `?ui=handheld`。高度不超过 864 像素的触屏设备会自动使用掌机界面。在「菜单 → 切换到桌面布局」
   可以切回，桌面版顶栏的手柄按钮可以再切过来。
+
+### 连接到服务器
+
+在工程列表上方选择「连接到服务器」，输入[自己的服务器](docker/WEB.md)的地址，即可全屏编辑服务器上的工程，无需浏览器。
+如果服务器使用自己的证书，应用会显示指纹：请在服务器上运行 `./docker/web-fingerprint.sh`，内容完全相同时才选择「信任此服务器」。
+「返回应用」在编辑器菜单、工程列表的账户菜单和登录页中。下载的文件保存在设备的「下载」文件夹。
 
 ### 手柄
 

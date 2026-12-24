@@ -11,6 +11,7 @@ import { PadRemapPanel } from '../gamepad/PadRemapPanel';
 import { padInputLabel } from '../gamepad/padActions';
 import { effectivePadMap, padInputFor } from '../gamepad/padmap';
 import { renameProject } from '../HandheldTopBar';
+import { backToApp } from '../../hosted/appWindow';
 import { quitApp, setUiMode } from '../uiMode';
 import { editorMenuSections, searchActions, type MenuAction } from './menuActions';
 import { SHEET_TABS, type SheetId } from './sheets';
@@ -102,6 +103,7 @@ export function MenuSheet({ bar, onOpenSheet, onOpenSettings, onOpenMcpGuide, on
     app('controller', 'gamepad', '手柄按键', 'Controller buttons, left-handed', () => setRemapping(true)),
     app('keyboard-shortcuts', 'keyboard', '编辑快捷键', 'Edit keyboard shortcuts', invoke('keyboard-shortcuts')),
     app('desktop-layout', 'layoutPanel', '切换到桌面布局', 'Switch to the desktop layout', () => setUiMode('desktop')),
+    ...(backToApp ? [app('back-to-app', 'x', '返回应用', 'Back to the app, leave the server', () => { void backToApp!(); })] : []),
     ...(quitApp ? [app('quit', 'x', '退出 OpenChatCut', 'Quit, exit, close the app', quitApp)] : []),
   ];
   const panels: AppAction[] = [

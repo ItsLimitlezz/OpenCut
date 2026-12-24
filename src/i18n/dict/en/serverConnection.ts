@@ -1,0 +1,20 @@
+// Opening somebody's own server from the desktop app.
+export default {
+  '连接到服务器': 'Connect to a server',
+  '服务器地址': 'Address of the server',
+  '例如 192.168.1.20 或 edit.example.com。此设备上的工程不会改变。': 'For example 192.168.1.20 or edit.example.com. The projects on this device do not change.',
+  '正在连接…': 'Connecting…',
+  '信任此服务器': 'Trust this server',
+  '返回应用': 'Back to the app',
+  '应用无法打开这个地址。地址需要使用 https，例如 https://192.168.1.20。': 'The app cannot open this address. It has to use https, for example https://192.168.1.20.',
+  '服务器没有响应。请检查地址、服务器是否已开机，以及此设备是否在同一网络中。': 'The server does not answer. Check the address, that the server is on, and that this device is in the same network.',
+  '这个地址上没有 OpenChatCut 服务器。请使用服务器设置中的完整地址。': 'There is no OpenChatCut server at this address. Use the exact address from the settings of the server.',
+  '服务器的证书已过期，或属于另一个地址。请使用服务器设置中的地址，并检查此设备的时间。': 'The certificate of the server has expired or belongs to another address. Use the address from the settings of the server, and check the clock of this device.',
+  '已记住新证书。请关闭应用并重新打开，然后再次连接。': 'The new certificate is saved. Close the app, open it again and connect once more.',
+  '服务器的窗口已停止运行。': 'The window of the server has stopped working.',
+  '警告：{host} 的证书与上次不同。如果你没有重新安装服务器，可能有人冒充它。': 'Warning: {host} shows a different certificate than before. Unless you installed the server again, somebody may be pretending to be it.',
+  '此设备还不认识 {host}。请先确认它确实是你的服务器。': 'This device does not know {host} yet. First make sure that it is your server.',
+  '在服务器的 OpenChatCut 文件夹中运行此命令：': 'Run this on the server, in the OpenChatCut folder:',
+  '它显示的内容必须与这里完全相同：': 'It has to print exactly this:',
+  '如果不同，请不要继续。': 'If anything differs, do not continue.',
+} satisfies Record<string, string>;

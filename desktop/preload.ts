@@ -54,6 +54,7 @@ import {
   type DirectoryWatchProgressEvent,
 } from '../shared/directory-import.ts';
 import { isTranscriptWindowPayload, TRANSCRIPT_WINDOW_CHANNELS, type TranscriptWindowPayload } from '../shared/transcript-window.ts';
+import { SERVER_CHANNELS, type LostServer, type ServerAnswer } from '../shared/server-connection.ts';
 import { AGENT_LOCAL_MEDIA_CHANNEL, type AgentLocalMediaRequest, type AgentLocalMediaResult } from '../shared/agent-local-media.ts';
 import { AGENT_LOCAL_TEXT_CHANNEL, type AgentLocalTextRequest, type AgentLocalTextResult } from '../shared/agent-local-text.ts';
 
@@ -121,6 +122,8 @@ export interface OpenChatCutDesktopApi {
   revealExport(destinationId: string, filename: string): Promise<void>;
   projectStore(request: ProjectStoreRequest): Promise<ProjectStoreResponse>;
   editorCredentials(): Promise<EditorBootstrapInfo>;
+  connectToServer(address: string, acceptedFingerprint?: string): Promise<ServerAnswer>;
+  subscribeLostServer(listener: (lost: LostServer) => void): () => void;
   updates: DesktopUpdateApi;
   inference: DesktopInferenceApi;
 }
@@ -221,6 +224,13 @@ const api: OpenChatCutDesktopApi = {
     ipcRenderer.invoke(PROJECT_STORE_CHANNEL, request) as Promise<ProjectStoreResponse>,
   editorCredentials: () =>
     ipcRenderer.invoke(EDITOR_CREDENTIALS_CHANNEL) as Promise<EditorBootstrapInfo>,
+  connectToServer: (address, acceptedFingerprint) =>
+    ipcRenderer.invoke(SERVER_CHANNELS.connect, address, acceptedFingerprint) as Promise<ServerAnswer>,
+  subscribeLostServer: (listener) => {
+    const handleLost = (_event: IpcRendererEvent, lost: LostServer): void => listener(lost);
+    ipcRenderer.on(SERVER_CHANNELS.lost, handleLost);
+    return () => { ipcRenderer.removeListener(SERVER_CHANNELS.lost, handleLost); };
+  },
   inference: {
     setEnabled: (enabled) =>
       ipcRenderer.invoke(DESKTOP_INFERENCE_CHANNELS.setEnabled, enabled) as Promise<void>,

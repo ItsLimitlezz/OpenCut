@@ -1,6 +1,7 @@
 // The pages before the editor: log in, choose a password, log out. Each is one document without any
 // other file, because everything else on this address needs a session.
 import { createHash } from 'node:crypto';
+import { SERVER_WINDOW } from '../../shared/server-connection.ts';
 import type { LoginText } from './login-text.ts';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './passwords.ts';
 
@@ -21,6 +22,7 @@ input[readonly] { color: #b0b0b0; border-color: #363636; }
 .check input { width: 22px; height: 22px; margin: 0; accent-color: #dc7036; }
 button { width: 100%; min-height: 48px; font: inherit; font-weight: 600; color: #fff; background: #b9541f; border: 0; border-radius: 8px; cursor: pointer; }
 button:hover { background: #a84b1a; }
+#leave { margin-top: 8px; background: #363636; }
 a { display: flex; align-items: center; justify-content: center; min-height: 48px; margin-top: 8px; color: #e2e2e2; }
 :focus-visible { outline: 3px solid #dc7036; outline-offset: 2px; }
 .note { margin: 6px 0 0; color: #b0b0b0; font-size: 14px; }
@@ -35,6 +37,8 @@ form + .note { margin-top: 16px; }
 const SCRIPT = `
 const at = (id) => document.getElementById(id);
 at('show')?.addEventListener('change', (event) => { at('password').type = event.target.checked ? 'text' : 'password'; });
+at('leave').hidden = !navigator.userAgent.includes('${SERVER_WINDOW}');
+at('leave').addEventListener('click', () => window.close());
 if (at('invite')) {
   const read = () => {
     const [, login, code] = /^#(.+)\\.([\\w-]+)$/.exec(location.hash) ?? [];
@@ -76,6 +80,7 @@ function page(text: LoginText, title: string, content: string): string {
 <h1>${title}</h1>
 <noscript><p class="error">${text.needsScript}</p></noscript>
 ${content}
+<button type="button" id="leave" hidden>${text.toApp}</button>
 </main>
 <script>${SCRIPT}</script>
 </body>

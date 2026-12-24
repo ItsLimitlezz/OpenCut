@@ -10,7 +10,7 @@ import { HandheldExits } from '../../handheld/HandheldSwitch';
 import { getUiMode } from '../../handheld/uiMode';
 import { DashboardHeaderLinks } from '../DashboardHeaderLinks';
 import { BrandMark, Icon, OpenChatCutWordmark } from '../icons';
-import { bindAction } from '../../shortcuts/actionRegistry';
+import { bindAction, invokeAction } from '../../shortcuts/actionRegistry';
 // Opened on demand, so they load on demand — see dashboardDialogs.tsx.
 import {
   McpGuideDialog, MediaCleanupDialog, SettingsDialog, ShortcutsDialog,
@@ -96,6 +96,7 @@ function ProjectToolbar({ props: { projects, onRestore }, model }: { props: Dash
         <ProjectSearch value={model.query} onChange={model.setQuery} />
         {/* The media of a server also belongs to projects that this person cannot see. */}
         {onOwnMachine() && <button onClick={() => model.setDialog('cleanup', true)} style={importBtn} title={t('清理所有工程都不引用的上传素材(测试/已删工程残留)')}><Icon name="trash" size={13} /> {t('清理素材')}</button>}
+        {window.openChatCutDesktop && <button onClick={() => invokeAction('connect-to-server')} style={importBtn}><Icon name="plug" size={13} /> {t('连接到服务器')}</button>}
         {hostedPage() && <HostedTrash onRestore={onRestore} style={importBtn} />}
         <button onClick={() => model.transfer.fileRef.current?.click()} disabled={model.transfer.busy} style={importBtn} title={t('导入 .ccproj 工程文件(兼容旧 .ccproj.json)')}><Icon name="upload" size={13} /> {t('导入工程')}</button>
         <input ref={model.transfer.fileRef} type="file" accept=".ccproj,.json,application/json,application/x-openchatcut-project" onChange={model.transfer.pickImport} style={{ display: 'none' }} />

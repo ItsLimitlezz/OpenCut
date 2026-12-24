@@ -7,13 +7,12 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
-  Menu,
   screen,
   shell,
   type OpenDialogOptions,
   type SaveDialogOptions,
 } from 'electron';
-import { buildTextContextMenuTemplate } from './context-menu.ts';
+import { installTextContextMenu } from './text-context-menu.ts';
 import { startEmbeddedServer } from './embedded-server.ts';
 import type { ConfirmSkillExecution } from '../server/plugins/skill-exec.ts';
 import { createTransparentMovProxy, importLocalMedia } from '../server/local-media-import.ts';
@@ -33,11 +32,9 @@ import { getKey, setKeys } from '../server/keystore.ts';
 import { installAgentImportIpc } from './agent-import-ipc.ts';
 import { modelCachePath } from '../shared/model-cache-path.ts';
 import { isTranscriptWindowPayload, TRANSCRIPT_WINDOW_CHANNELS, type TranscriptWindowPayload } from '../shared/transcript-window.ts';
-import {
-  resolveDesktopDevOrigin,
-  resolveDesktopPageUrlDecision,
-} from './page-origin.ts';
-import type { DesktopPageUrlDecision, DesktopPageUrlSurface } from './page-origin.ts';
+import { resolveDesktopDevOrigin } from './page-origin.ts';
+import { installDesktopPageGuards } from './page-guards.ts';
+import { focusHandheldServer, installServerConnection } from './server-window.ts';
 import { preparePackagedRuntime } from './packaged-runtime.ts';
 import {
   describeMissingRuntimeAssets,
@@ -95,33 +92,6 @@ let firstLoad: Promise<void> | undefined;
 let handheldSwitch: Promise<void> | undefined;
 let handheldLaunch = resolveHandheldLaunch(process.argv, process.env).handheld;
 let directoryWatchForRestart: ReturnType<typeof installDirectoryWatchIpc> | undefined;
-
-function handOffExternalUrl(decision: DesktopPageUrlDecision): void {
-  if (decision.action !== 'open-external') return;
-  void shell.openExternal(decision.url).catch((error: unknown) => {
-    console.error('[desktop] failed to open external URL:', error);
-  });
-}
-
-function installDesktopPageGuards(win: BrowserWindow, trustedOrigin: string): void {
-  const guardNavigation = (surface: Extract<DesktopPageUrlSurface, 'navigation' | 'redirect'>) => (
-    event: { preventDefault(): void },
-    requestedUrl: string,
-  ): void => {
-    const decision = resolveDesktopPageUrlDecision(requestedUrl, trustedOrigin, surface);
-    if (decision.action === 'allow') return;
-    event.preventDefault();
-    handOffExternalUrl(decision);
-  };
-
-  win.webContents.on('will-navigate', guardNavigation('navigation'));
-  win.webContents.on('will-redirect', guardNavigation('redirect'));
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    const decision = resolveDesktopPageUrlDecision(url, trustedOrigin, 'popup');
-    handOffExternalUrl(decision);
-    return { action: 'deny' };
-  });
-}
 
 function registerDesktopHandlers(trustedOrigin: string): void {
   ipcMain.handle('openchatcut:select-directory', trustedDesktopHandler(trustedOrigin, async (event, requestedPath: unknown) => {
@@ -366,6 +336,7 @@ async function boot(): Promise<void> {
   });
   directoryWatchForRestart = installDirectoryWatchIpc(origin);
   installAgentImportIpc(origin);
+  installServerConnection(origin);
   const hardware = await detectDesktopHardwareProfile(app);
   const desktopInference = installDesktopInferenceIpc(
     origin,
@@ -409,11 +380,7 @@ async function boot(): Promise<void> {
     mainWindow = null;
   });
   installDesktopPageGuards(win, origin);
-  win.webContents.on('context-menu', (_event, params) => {
-    const template = buildTextContextMenuTemplate(params);
-    if (!template.length) return;
-    Menu.buildFromTemplate(template).popup({ window: win });
-  });
+  installTextContextMenu(win);
   if (handheldLaunch) setHandheldWindow(win, true);
   firstLoad = win.loadURL(handheldLaunch ? handheldPageUrl(`${origin}/`) : `${origin}/`);
   await firstLoad;
@@ -455,7 +422,7 @@ if (!hasSingleInstanceLock) {
     const handheld = (launch as { handheld?: boolean } | null)?.handheld === true;
     // Still booting: the window about to open picks the mode up.
     if (!mainWindow) handheldLaunch ||= handheld;
-    else {
+    else if (!focusHandheldServer()) {
       focusExistingWindow(mainWindow);
       // A double tap on the launcher must not start a second load that aborts the first.
       if (handheld) handheldSwitch ??= switchToHandheld(mainWindow).finally(() => { handheldSwitch = undefined; });

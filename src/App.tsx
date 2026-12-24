@@ -8,6 +8,7 @@ import {
   useProjects,
 } from './app/appShell';
 import { AppSplash, DashboardRoute, EditorRoute } from './app/AppViews';
+import { ServerConnection } from './connect/ServerConnection';
 import { useInferenceWarmup } from './hooks/useInferenceWarmup';
 import { useUiScaleShortcuts } from './hooks/useUiScaleShortcuts';
 
@@ -26,6 +27,12 @@ export default function App() {
   if (!projects) screen = <AppSplash text={problem ?? t('加载中…')} />;
   else if (route.name === 'editor') screen = <EditorRoute route={route} projects={projects} refresh={refresh} />;
   else screen = <DashboardRoute projects={projects} refresh={refresh} problem={problem} />;
-  if (getUiMode() !== 'handheld') return screen;
-  return <>{screen}<Suspense fallback={null}><HandheldRoot /></Suspense></>;
+  return (
+    <>
+      {screen}
+      {/* Only the desktop app opens servers in windows of their own. */}
+      {window.openChatCutDesktop && <ServerConnection />}
+      {getUiMode() === 'handheld' && <Suspense fallback={null}><HandheldRoot /></Suspense>}
+    </>
+  );
 }

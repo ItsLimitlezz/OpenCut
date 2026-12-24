@@ -14,6 +14,13 @@ https://{$OCC_WEB_HOST}:{$OCC_WEB_PORT} {
 	# The program of the editor and a long project are several megabytes, and a third of that or less when compressed.
 	@large path /assets/* /api/headless/*
 	encode @large zstd gzip
+	# With "internal": the certificate that all others of this server lead to. A connection does not show it, and the
+	# desktop app needs it to know this server again after the next renewal. It is no secret; the key beside it is.
+	handle /openchatcut.crt {
+		root /data/caddy/pki/authorities/local
+		rewrite /root.crt
+		file_server
+	}
 	# Caddy adds the address of the browser itself and drops what the browser claims about it.
 	reverse_proxy server:5201
 }

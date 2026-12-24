@@ -120,6 +120,16 @@ Bring `openchatcut.crt` to each device in a way that nobody can change it on: a 
 
 Close the browser and open the address again. There is no warning now.
 
+### In the desktop app
+
+The desktop app needs none of this, also on a [handheld](../HANDHELD.md#connect-to-a-server). Choose *Connect to a server* above its project list and enter the address. The app shows the fingerprint of the server and asks whether you trust it. Print the same on the server:
+
+```sh
+./docker/web-fingerprint.sh
+```
+
+If both are equal, letter by letter, choose *Trust this server*. The app remembers this one certificate for this one address, and asks again only if the server has a new one. That happens after a move to another server, or if you deleted the volumes of Docker. Without such a reason, do not go on: somebody may be pretending to be your server.
+
 Install this file only on devices of people who trust you. Whoever controls your server could use its certificate to pretend to be other websites to these devices. The private part never leaves the server.
 
 ## Work in the editor
@@ -232,6 +242,7 @@ The address is then `https://192.168.1.20:8443`. On a public domain this does no
 | The browser says that the connection is not private | At home and in a private network: step 5. On a public domain, see the next line. |
 | No connection on a public domain | `occ_compose logs --tail 50 web` says why there is no certificate. Usually the name does not lead to this server yet, or port 80 or 443 is closed. |
 | No connection at home | Is the device in the same network, and not in one for guests? Does `hostname -I` still show the number in `.env`? |
+| The desktop app says that the certificate has expired or belongs to another address | Use the address in `.env`, and check the clock of the device. |
 | `502` | The service is starting or has stopped. `occ_server status` says what is wrong, and `occ_compose logs --tail 50 server` shows its last messages. |
 | The link to choose a password has expired or was used | `occ_server user reset <login>` prints a new one. |
 | An empty page, or an error about SSL, at another address of the server | The editor answers only at the address in `.env`. Use that one. |
