@@ -1,19 +1,29 @@
 // `occ where` — which library is this CLI talking to? The single most useful
 // answer when a command seems to edit "nothing": dev profiles, a data-dir
 // override, and the packaged app each point at a different library.
+import { libraryFormatAt } from '../../server/storage/library-format.ts';
+import { storePath } from '../../server/storage/sqlite-store.ts';
 import { rejectUnknownFlags, type CommandLine } from '../args.ts';
 import { printJson, writeStdout } from '../output.ts';
 import { profileReport } from '../profile.ts';
 
 export async function runWhereCommand(commandLine: CommandLine, json: boolean): Promise<void> {
   rejectUnknownFlags(commandLine, ['json', 'data-dir', 'help']);
-  const report = await profileReport();
+  let libraryFormat: number | null = null;
+  try {
+    libraryFormat = libraryFormatAt(storePath());
+  } catch {
+    // Above all, this has to say where a damaged library is. `occ verify` says what is wrong with it.
+  }
+  // docker/upgrade-headless.sh compares the format before and after a new version ran.
+  const report = { ...await profileReport(), libraryFormat };
   if (json) {
     printJson(report);
     return;
   }
   writeStdout(`profile      ${report.profileId} (${report.mode})`);
   writeStdout(`library      ${report.rootDir}`);
+  writeStdout(`format       ${report.libraryFormat ?? '-'}`);
   writeStdout(`projects     ${report.projectStoreIndex}`);
   writeStdout(`media        ${report.mediaDir}`);
   writeStdout(`keystore     ${report.keystorePath}`);

@@ -62,6 +62,10 @@ export async function runCommand(commandLine: CommandLine): Promise<void> {
       return runRenderCommand(subLine(commandLine, positionals), json);
     case 'export':
       return runExportCommand(positionals, commandLine, json);
+    case 'verify': {
+      const { runVerifyCommand } = await import('./commands/verify.ts');
+      return runVerifyCommand(subLine(commandLine, positionals), json);
+    }
     case 'where':
       return runWhereCommand(commandLine, json);
     case undefined:

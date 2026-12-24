@@ -21,7 +21,7 @@ occ_server doctor --json
 occ_server tools ls --all --json > headless-tools.json
 ```
 
-The installer waits for readiness and exits nonzero on failure. Run it again after you update the checkout: it rebuilds the image and reuses the volumes. To start an installed image again without building or pulling, for example after a change to `.env`, use `./docker/install-headless.sh --reuse-image`. This option fails if the image is missing. Do not use it after an update, because the old image may not know the new settings. Keep the same Compose project name across runs. To inspect a failure, use `occ_compose logs --tail 100 server`, or see [Health, status and log](#health-status-and-log) for a service that runs. If the service cannot start, run `occ_compose run --rm --no-deps server doctor --json`.
+The installer waits for readiness and exits nonzero on failure. To install a newer version later, use the [upgrade script](#upgrade-and-go-back). To start an installed image again without building or pulling, for example after a change to `.env`, use `./docker/install-headless.sh --reuse-image`. This option fails if the image is missing. Do not use it after an update, because the old image may not know the new settings. Keep the same Compose project name across runs. To inspect a failure, use `occ_compose logs --tail 100 server`, or see [Health, status and log](#health-status-and-log) for a service that runs. If the service cannot start, run `occ_compose run --rm --no-deps server doctor --json`.
 
 The preflight checks writable storage, FFmpeg, FFprobe, Chromium, the Remotion bundle, a bundled font, whisper.cpp, Silero VAD and MediaPipe assets. A missing dependency blocks startup. It also checks the speech model. Without that one the service starts, and only transcription is off.
 
@@ -65,9 +65,49 @@ For a regular CLI session, replace `occ mcp --no-launch` with a command such as 
 - `server-data` holds the project store, media, uploads, exports, keys, the log and the generated `mcp-token` under `/home/node/.openchatcut`. This token gives full access and is private to the operator.
 - `server-import` holds source files under `/import`. Keep originals available. To use existing server storage, replace that mount with a read-only bind such as `/srv/footage:/import:ro` and skip the copy step. Grant the container's `node` user read access. The image sets `AGENT_IMPORT_ROOTS=/import`. For a native `occ serve` process the default is the library's `import` directory.
 - `server-socket` holds the Unix socket. To let SSH clients reach it, set `OCC_SOCKET_DIR` to a host folder instead: see [Connect](REMOTE.md#3-connect).
+- `server-backup` holds backups under `/backup`. A backup on the same disk is lost with it, so set `OCC_BACKUP_DIR` in `.env` to a folder on another disk that uid 1000 can write.
+- The log of the container is kept in five files of 10 MB. `occ_compose logs server` shows it.
 - For a managed secret, mount a file from **outside the checkout** read-only at `/run/secrets/occ-token` and set `OPENCHATCUT_MCP_TOKEN_FILE=/run/secrets/occ-token` in the service environment. Use a single random token readable by the container's `node` user. Leave `OPENCHATCUT_MCP_TOKEN` unset. An unreadable or invalid file stops startup. Recreate the service and reconnect clients after changing the credential.
 
-Use `occ_compose down` to remove the service while preserving the volumes. Avoid `down -v`, which deletes the library and imported files. Back up `server-data` and `server-import` before upgrading.
+Use `occ_compose down` to remove the service while preserving the volumes. Avoid `down -v`, which deletes the library, the imported files and the backups. A backup of the library does not include originals in `server-import`, so keep a copy of them.
+
+## Upgrade and go back
+
+Update the checkout to the release you want, then run:
+
+```sh
+./docker/upgrade-headless.sh
+```
+
+The script builds the new image and makes a backup while the service goes on. Then it stops the service, adds what is new to the backup, and starts the new version. It says which version runs in the end, and exits nonzero unless that is the new one.
+
+- **If the build or the backup fails,** the installed version stays as it was.
+- **If the new version does not become ready,** the script shows its log and starts the previous image again. If the new version had changed the format of the library, it also restores the backup.
+- **If it is interrupted,** for example by a lost connection or a restart of the server, run it again. It first settles what was left: it keeps a new version that is ready, and goes back otherwise. The service can be stopped until then. Over SSH, run it in `tmux` or `screen`.
+
+To go back later, for example because the new version has a bug, run this from the same checkout:
+
+```sh
+./docker/upgrade-headless.sh --rollback
+```
+
+This returns to the version before the last upgrade, once. Edits since the upgrade stay if both versions write the library in the same format. Otherwise the backup from before the upgrade comes back, without those edits. They stay in a folder `replaced-…` in the library, and only the newer version can read them. The script says which of the two happens.
+
+The previous image keeps the tag `openchatcut-headless:previous`, so `docker image prune` spares it. After the next upgrade, that command frees the space of the one before. The script keeps its notes in `docker/.upgrade-state`. Do not delete this file between an upgrade and its rollback. To give images a tag of your own, set `OCC_IMAGE_TAG` in `.env`, and keep it the same across upgrades.
+
+### The format of the library
+
+The library has a format number, which `occ_server where` shows. A version that writes it differently raises the number the first time it opens the library, in one step that either works completely or changes nothing. Before that it copies the database to the folder `pre-upgrade` in the library, where the last three copies stay. This also happens without the script, for example when `occ` runs directly on the server. The copies have only the database, so restore a backup if there is one.
+
+A version refuses a library with a higher number than it knows, and says so. Otherwise projects from the newer version would look deleted. Versions up to 0.2.18 do not check the number.
+
+### Check the library
+
+```sh
+occ_server verify
+```
+
+This only reads, so it can run at any time. It exits nonzero if the database is damaged, a project cannot be opened, or media or exports are missing. It also lists files in the media folder that no project, saved version, proposal, job, chat or plugin uses. It never deletes them. A file that is being imported at that moment can be among them.
 
 ## Jobs and restarts
 

@@ -35,6 +35,7 @@ Usage
   occ tools call <tool> [--args '<json>' | --args @file.json] [--apply] [--json]
   occ edit --ops '[{"tool":"set_aspect_ratio","args":{"ratio":"9:16"}}]' [--apply] [--json]
   occ mcp [--url <url>] [--launch <command>] [--timeout <ms>] [--no-launch]
+  occ verify [--json]
   occ where [--json]
 
   occ remote ops [--json]
@@ -114,7 +115,7 @@ async function isInLibrary(path: string): Promise<boolean> {
 async function asCliError(error: unknown): Promise<CliError> {
   if (error instanceof Error) {
     if (error.name === 'CliError' || error.name === 'UsageError') return error as CliError;
-    if (error.name === 'ExternalEditorCallError') return new CliError(error.message);
+    if (error.name === 'ExternalEditorCallError' || error.name === 'LibraryFormatError') return new CliError(error.message);
     const { code, syscall, path, message } = error as NodeJS.ErrnoException;
     if (code === 'ERR_SQLITE_ERROR' || (syscall !== undefined && path !== undefined && await isInLibrary(path))) {
       return new CliError(

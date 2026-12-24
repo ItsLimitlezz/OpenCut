@@ -35,7 +35,7 @@ function parseArtifact(value: JsonObject): Artifact | null {
 
 export const artifactStore = recordStore<Artifact>('artifacts', parseArtifact);
 
-function fileOf({ projectId, id, name }: Pick<Artifact, 'projectId' | 'id' | 'name'>): string {
+export function artifactFile({ projectId, id, name }: Pick<Artifact, 'projectId' | 'id' | 'name'>): string {
   return join(artifactStore.directory(projectId), `${id}${extname(name)}`);
 }
 
@@ -64,7 +64,7 @@ export async function storeArtifact({ sourcePath, media, ...input }: {
     mediaType: media.mime,
     sha256,
   };
-  const path = fileOf(draft);
+  const path = artifactFile(draft);
   await mkdir(artifactStore.directory(input.projectId), { recursive: true, mode: 0o700 });
   try {
     // Not a rename: the source stays until the record exists.
@@ -83,7 +83,7 @@ export async function storeArtifact({ sourcePath, media, ...input }: {
 
 async function removeArtifact(artifact: Pick<Artifact, 'projectId' | 'id' | 'name'>): Promise<void> {
   await artifactStore.remove(artifact.projectId, artifact.id);
-  await removeLeftover(fileOf(artifact));
+  await removeLeftover(artifactFile(artifact));
 }
 
 function notFound(artifactId: string): ApiError {
@@ -97,7 +97,7 @@ export async function openArtifact(
 ): Promise<{ readonly artifact: Artifact; readonly path: string }> {
   const artifact = await artifactStore.read(projectId, artifactId);
   if (!artifact) throw notFound(artifactId);
-  const path = fileOf(artifact);
+  const path = artifactFile(artifact);
   try {
     await stat(path);
   } catch (error) {

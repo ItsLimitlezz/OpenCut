@@ -1,7 +1,7 @@
 name: openchatcut-headless
 services:
   server:
-    image: openchatcut-headless:0.2.18
+    image: openchatcut-headless:${OCC_IMAGE_TAG:-0.2.18}
     build:
       context: .
       target: headless
@@ -11,6 +11,11 @@ services:
     command: ["serve", "--socket", "/run/occ/occ.sock"]
     network_mode: none
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
     shm_size: 1gb
     volumes:
       - server-data:/home/node/.openchatcut
@@ -18,8 +23,17 @@ services:
       # Set OCC_SOCKET_DIR to an existing host folder that uid 1000 can write, so
       # that SSH clients of the host can connect to occ.sock in it.
       - ${OCC_SOCKET_DIR:-server-socket}:/run/occ
+      # Set OCC_BACKUP_DIR to such a folder on another disk. A backup on this one is lost with it.
+      - ${OCC_BACKUP_DIR:-server-backup}:/backup
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5199/readyz').then(r => process.exit(r.ok ? 0 : 1))"]
+      # An image from before /readyz, to which an upgrade may have to go back, only has /healthz.
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          const ask = (path) => fetch('http://127.0.0.1:5199' + path);
+          ask('/readyz').then((r) => r.status === 404 ? ask('/healthz') : r).then((r) => process.exit(r.ok ? 0 : 1));
       interval: 15s
       timeout: 5s
       retries: 3
@@ -28,3 +42,4 @@ volumes:
   server-data:
   server-import:
   server-socket:
+  server-backup:
