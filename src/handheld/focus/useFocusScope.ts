@@ -37,7 +37,8 @@ export function useFocusScope(
       if (last && restoreKey) remembered.set(restoreKey, { element: last, index: focusablesIn(root).indexOf(last) });
       pop();
       const lost = last || document.activeElement === document.body;
-      if (lost && before instanceof HTMLElement && before !== document.body && isVisible(before)) focusElement(before);
+      // The main view had focus before it became the scope; there is nowhere to go back to.
+      if (lost && !root.contains(before) && before instanceof HTMLElement && before !== document.body && isVisible(before)) focusElement(before);
     };
   }, [ref, active, restoreKey, overlay]);
 }

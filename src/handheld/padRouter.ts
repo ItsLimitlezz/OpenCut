@@ -1,12 +1,14 @@
 // Controller events reach whatever is on screen: the input package handles
 // focus, overlays and typing; what is left goes to the open editor, if any.
-import {
-  effectivePadMap, padContext, resolvePadAction, runPadAction, type PadContext, type PadEvent,
-} from './deps';
+import { padContext, runPadAction } from './focus/runPadAction';
+import type { PadContext } from './gamepad/padActions';
+import { effectivePadMap, resolvePadAction } from './gamepad/padmap';
+import type { PadEvent } from './gamepad/stepPad';
 
 export interface PadTarget {
   context(): PadContext;
-  run(action: string, value: number): void;
+  /** `elapsedMs` is the time a stick or trigger has been held since it last reported. */
+  run(action: string, value: number, elapsedMs: number): void;
   /** The playhead must stop moving: a stick or trigger was let go, wherever that was reported. */
   rest(): void;
   disconnect(): void;
@@ -19,7 +21,7 @@ export function setPadTarget(next: PadTarget): () => void {
   return () => { if (target === next) target = null; };
 }
 
-export function routePadEvent(event: PadEvent): void {
+export function routePadEvent(event: PadEvent, elapsedMs: number): void {
   if (event.kind === 'disconnect') {
     target?.rest();
     target?.disconnect();
@@ -37,6 +39,6 @@ export function routePadEvent(event: PadEvent): void {
   // In the main view the menu is the selected clip's. Offered to the focused
   // control first, the press would end there: nothing in that view has a menu.
   const ownMenu = target && context === 'main' && action === 'context-menu';
-  if (!ownMenu && runPadAction(action, event)) return;
-  target?.run(action, event.kind === 'axis' ? event.value : 1);
+  if (!ownMenu && runPadAction(action, event, elapsedMs)) return;
+  target?.run(action, event.kind === 'axis' ? event.value : 1, elapsedMs);
 }

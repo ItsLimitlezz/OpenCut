@@ -9,8 +9,8 @@ const BUTTONS = [
 export type PadButton = NonNullable<(typeof BUTTONS)[number]>;
 export type PadAxis = 'jog' | 'zoom' | 'tracks' | 'shuttle';
 /**
- * Axis values are -1..1 and arrive on every poll (about 16 ms apart) while the
- * control is deflected, then once as 0. Positive is right, down, or RT.
+ * Axis values are -1..1 and arrive on every poll while the control is
+ * deflected, then once as 0. Positive is right, down, or RT.
  */
 export type PadEvent =
   | { kind: 'press' | 'repeat' | 'release'; button: PadButton }

@@ -46,10 +46,14 @@ export function ClipMenu({ timeline, at, onClose, onAddedToChat }: ClipMenuProps
               for (const target of items) emitSelectionRef(itemRef(target, state));
               onAddedToChat();
             }}
-            onRelinkFile={media.beginRelink} />
+            onRelinkFile={(target) => {
+              // The replacement has to be of the same kind, so the file browser offers nothing else.
+              media.relinkInputRef.current!.accept = target.kind === 'video' || target.kind === 'audio' ? `${target.kind}/*` : 'image/*';
+              media.beginRelink(target);
+            }} />
         </FocusLayer>
       )}
-      <input ref={media.relinkInputRef} type="file" accept="video/*,audio/*,image/*,.gif,.svg" hidden
+      <input ref={media.relinkInputRef} type="file" data-media-import hidden
         onChange={(event) => { void media.relinkFile(event.currentTarget.files); }} />
       {media.clipJob && (
         <div className="hh-job" role="status" data-error={media.clipJob.error || undefined}>

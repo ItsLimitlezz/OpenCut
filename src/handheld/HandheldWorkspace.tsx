@@ -15,8 +15,10 @@ import { bindAction } from '../shortcuts/actionRegistry';
 import { AppToastHost } from '../ui/AppToastHost';
 import { showAppToast } from '../ui/appToast';
 import { ClipMenu } from './ClipMenu';
-import { HandheldTimeline, type HandheldTimelineControl, useFocusScope } from './deps';
+import { useFocusScope } from './focus/useFocusScope';
+import { HandheldTimeline, type HandheldTimelineControl } from './timeline/HandheldTimeline';
 import { FileBrowserSheet } from './FileBrowserSheet';
+import { useFileInputs } from './fileInputs';
 import { FocusLayer } from './FocusLayer';
 import { editorPadTarget, type PadHost } from './handheldPad';
 import { HandheldTopBar } from './HandheldTopBar';
@@ -43,7 +45,20 @@ const McpGuideDialog = lazy(() => loadMcpGuideDialog().then((module) => ({ defau
 function useWorkspacePad(host: PadHost): void {
   const live = useRef(host);
   useEffect(() => { live.current = host; });
-  useEffect(() => setPadTarget(editorPadTarget(() => live.current)), []);
+  useEffect(() => {
+    const target = editorPadTarget(() => live.current);
+    // Another window, Steam's overlay or the lock screen is in front: nothing here may keep moving.
+    // Focus moving into an iframe also blurs the window, with the page still in use.
+    const leave = () => { if (document.hidden || !document.hasFocus()) { target.rest(); target.disconnect(); } };
+    const release = setPadTarget(target);
+    window.addEventListener('blur', leave);
+    document.addEventListener('visibilitychange', leave);
+    return () => {
+      release();
+      window.removeEventListener('blur', leave);
+      document.removeEventListener('visibilitychange', leave);
+    };
+  }, []);
 }
 
 /** The agent keeps its own panel mounted; this reports what it does while the panel is out of sight. */
@@ -66,9 +81,11 @@ function useAgentSheet(visible: boolean, open: () => void, seedNonce: number | u
 export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
   useWorkspaceDialogPrefetch();
   const { chatPanel, exportDialog, libraryPanel, previewPanel, topBar } = workspace;
+  const rootRef = useRef<HTMLDivElement>(null);
   const controlRef = useRef<HandheldTimelineControl>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [browsing, setBrowsing] = useState(false);
+  const files = useFileInputs();
   const [quick, setQuick] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
   const [clipMenuAt, setClipMenuAt] = useState<{ x: number; y: number } | null>(null);
@@ -83,13 +100,15 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
   const openAgent = useCallback(() => openSheet('agent'), [openSheet]);
   const toggleInspector = useCallback(() => toggleSheet('inspector'), [toggleSheet]);
   const browseFiles = useCallback(() => setBrowsing(true), []);
+  // Before the panels' own scopes, so that closing one finds the main view to go back to.
+  useFocusScope(rootRef, { active: !sheet, restoreKey: 'hh-main' });
   const agent = useAgentSheet(sheet === 'agent', openAgent, chatPanel.seed?.nonce);
   useEffect(() => bindAction('open-mcp-guide', () => setMcpOpen(true)), []);
 
   const hasSelection = !!state.selectedId;
   // Centred for the controller; the menu moves itself back onto the screen.
   const openClipMenu = () => { if (hasSelection) setClipMenuAt({ x: window.innerWidth / 2, y: window.innerHeight / 4 }); };
-  const overlay = browsing || quick || !!clipMenuAt || mcpOpen || !!(exportDialog || workspace.settingsDialog
+  const overlay = browsing || !!files.pick || quick || !!clipMenuAt || mcpOpen || !!(exportDialog || workspace.settingsDialog
     || workspace.designStylePanel || workspace.versionHistory || workspace.shortcutsDialog);
   // The open panel has the focus, so it has the buttons too: A must not apply a trim from there.
   const context = overlay || sheet ? 'sheet' : drag ? 'trim' : 'main';
@@ -100,8 +119,8 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
   });
 
   return (
-    <div className="cc-editor-shell hh-workspace" data-sheet={sheet ?? undefined} data-docked={isDockedSheet(sheet) || undefined}>
-      <HandheldTopBar bar={topBar} sheet={sheet} chatStatus={agent.status} onToggleSheet={toggleSheet} />
+    <div ref={rootRef} className="cc-editor-shell hh-workspace" data-sheet={sheet ?? undefined} data-docked={isDockedSheet(sheet) || undefined}>
+      <HandheldTopBar bar={topBar} sheet={sheet} empty={state.items.length === 0} chatStatus={agent.status} onToggleSheet={toggleSheet} />
       <main className="hh-viewer" onClickCapture={(event) => {
         // The empty viewer's button opens the system's file picker; the file browser works with a controller.
         if (!(event.target as Element).closest('.cc-preview-empty')) return;
@@ -138,6 +157,7 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
       )}
       <HintBar context={context} overlay={overlay} />
       {browsing && <FileBrowserSheet ctx={chatPanel.ctx} panel={libraryPanel} onClose={() => setBrowsing(false)} />}
+      {files.pick && <FileBrowserSheet ctx={chatPanel.ctx} panel={libraryPanel} pick={files.pick} onClose={files.done} />}
       {quick && (
         <QuickMenu canUndo={topBar.canUndo} canRedo={topBar.canRedo} hasSelection={hasSelection} onOpenSheet={openSheet}
           onClipMenu={openClipMenu} onClose={() => setQuick(false)} />

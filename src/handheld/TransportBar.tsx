@@ -3,7 +3,7 @@ import type { PlayerRef } from '@remotion/player';
 import { Icon, type IconName } from '../components/icons';
 import { useT } from '../i18n/locale';
 import { invokeAction } from '../shortcuts/actionRegistry';
-import type { HandheldTimelineControl } from './deps';
+import type { HandheldTimelineControl } from './timeline/HandheldTimeline';
 
 interface TransportBarProps {
   playerRef: RefObject<PlayerRef | null>;

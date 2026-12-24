@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { Icon } from '../../components/icons';
 import { useT } from '../../i18n/locale';
-import { useFocusScope } from '../deps';
+import { useFocusScope } from '../focus/useFocusScope';
 import type { SheetId } from './sheets';
 
 interface SheetFrameProps {

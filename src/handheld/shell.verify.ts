@@ -82,13 +82,13 @@ const control = {
 const host: PadHost = {
   context: 'main', control: { current: control },
   shortcutApi: { current: { getPlayhead: () => 100, seekTo: note('seek'), zoomBy: note('desktop zoom') } as never },
-  player: { current: { pause: note('pause') } as never },
+  player: { current: { pause: note('pause'), isPlaying: () => false } as never },
   closeSheet: note('close'), stepSheet: note('step'), openMenu: note('menu'), openQuickMenu: note('quick'), openClipMenu: note('clip menu'),
 };
 const pad = editorPadTarget(() => host);
-for (const action of ['back', 'sheet-prev', 'sheet-next', 'all-actions', 'quick-menu', 'context-menu', 'split', 'trim-commit', 'trim-cancel', 'trim-back', 'trim-fwd']) pad.run(action, 1);
+for (const action of ['back', 'sheet-prev', 'sheet-next', 'all-actions', 'quick-menu', 'context-menu', 'split', 'trim-commit', 'trim-cancel', 'trim-back', 'trim-fwd']) pad.run(action, 1, 16);
 assert.deepEqual(took(), ['close', 'step -1', 'step 1', 'menu', 'quick', 'clip menu', 'split', 'commit', 'cancel', 'nudge -1', 'nudge 1']);
-pad.run('zoom', 0.5); pad.run('zoom', -0.5); pad.run('shuttle', 1); pad.run('jog', 1);
+pad.run('zoom', 0.5, 16); pad.run('zoom', -0.5, 16); pad.run('shuttle', 1, 16); pad.run('jog', 1, 16);
 const moves = took();
 assert.deepEqual(moves.slice(0, 3), ['zoom in', 'zoom out', 'shuttle 1']);
 assert.ok(Number(moves[3]!.split(' ')[1]) < 1, 'the stick is finer than the triggers');
@@ -96,10 +96,20 @@ pad.rest(); pad.disconnect();
 assert.deepEqual(took(), ['shuttle 0', 'pause'], 'losing the controller stops the video');
 // The full timeline has no control of its own; the playhead still has to move.
 const full = editorPadTarget(() => ({ ...host, control: { current: null } }));
-full.run('shuttle', 1); full.run('zoom', 1);
+full.run('shuttle', 1, 16); full.run('zoom', 1, 16);
 assert.deepEqual(took().map((call) => call.replace(/[\d.]+$/, 'n')), ['seek n', 'desktop zoom n']);
+const distance = (polls: number, ms: number, value: number) => {
+  let frame = 0;
+  const api = { getPlayhead: () => frame, seekTo: (next: number) => { frame = next; } };
+  const target = editorPadTarget(() => ({ ...host, control: { current: null }, shortcutApi: { current: api as never } }));
+  for (let poll = 0; poll < polls; poll += 1) target.run('jog', value, ms);
+  target.rest();
+  return frame;
+};
+assert.ok(distance(60, 1000 / 60, 0.05) > 0, 'a light push moves the full timeline too');
+assert.ok(Math.abs(distance(60, 1000 / 60, 1) - distance(45, 1000 / 45, 1)) <= 1, 'as fast on a 90 Hz screen as on a 60 Hz one');
 const unplay = bindAction('play-pause', note('play'));
-pad.run('play-pause', 1);
+pad.run('play-pause', 1, 0);
 assert.equal(took()[0]?.startsWith('play'), true, 'everything else is an editor action');
 unplay();
 

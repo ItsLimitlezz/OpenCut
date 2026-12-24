@@ -2,16 +2,18 @@ import type { RefObject } from 'react';
 import type { PlayerRef } from '@remotion/player';
 import { invokeAction } from '../shortcuts/actionRegistry';
 import type { TimelineShortcutApi } from '../shortcuts/timelineApi';
-import type { HandheldTimelineControl, PadContext } from './deps';
+import type { PadContext } from './gamepad/padActions';
+import type { HandheldTimelineControl } from './timeline/HandheldTimeline';
 import type { PadTarget } from './padRouter';
+import { handheldScale } from './uiMode';
 
 /** Moving the playhead by hand should land on a frame, not race past it; the triggers are for distance. */
 const JOG_SHARE = 0.35;
-/** Zoom per poll at full deflection: doubles in about a third of a second. */
-const ZOOM_PER_POLL = 0.03;
-const TRACK_PIXELS_PER_POLL = 14;
-/** Frames per poll in the desktop timeline, which has no shuttle of its own. */
-const DESKTOP_FRAMES_PER_POLL = 6;
+/** Full deflection doubles the zoom in about a third of a second. */
+const ZOOM_PER_SECOND = 1.8;
+const TRACK_PIXELS_PER_SECOND = 840;
+/** For the desktop timeline, which has no shuttle of its own. */
+const DESKTOP_FRAMES_PER_SECOND = 360;
 
 export interface PadHost {
   readonly context: PadContext;
@@ -25,16 +27,25 @@ export interface PadHost {
   readonly openClipMenu: () => void;
 }
 
-function movePlayhead(host: PadHost, value: number): void {
+/** The part of a frame a light push has moved the desktop playhead by so far; rounded away, it would never move. */
+let pendingFrames = 0;
+
+function movePlayhead(host: PadHost, value: number, elapsedMs: number): void {
   const control = host.control.current;
   if (control) return control.shuttle(value);
   const api = host.shortcutApi?.current;
-  api?.seekTo(Math.round(api.getPlayhead() + value * DESKTOP_FRAMES_PER_POLL));
+  if (!api) return;
+  if (host.player.current?.isPlaying()) host.player.current.pause();
+  pendingFrames += value * DESKTOP_FRAMES_PER_SECOND * elapsedMs / 1000;
+  const frames = Math.trunc(pendingFrames);
+  if (!frames) return;
+  pendingFrames -= frames;
+  api.seekTo(api.getPlayhead() + frames);
 }
 
 /** What the controller does in the editor once the input package has passed on it. `read` returns the current host. */
 export function editorPadTarget(read: () => PadHost): PadTarget {
-  const actions: Record<string, (value: number, host: PadHost) => void> = {
+  const actions: Record<string, (value: number, host: PadHost, elapsedMs: number) => void> = {
     back: (_, host) => host.closeSheet(),
     'sheet-prev': (_, host) => host.stepSheet(-1),
     'sheet-next': (_, host) => host.stepSheet(1),
@@ -46,23 +57,26 @@ export function editorPadTarget(read: () => PadHost): PadTarget {
     'trim-cancel': (_, host) => host.control.current?.cancel(),
     'trim-back': (_, host) => host.control.current?.nudge(-1),
     'trim-fwd': (_, host) => host.control.current?.nudge(1),
-    jog: (value, host) => movePlayhead(host, value * JOG_SHARE),
-    shuttle: (value, host) => movePlayhead(host, value),
-    zoom: (value, host) => {
-      const factor = Math.exp(value * ZOOM_PER_POLL);
+    jog: (value, host, elapsedMs) => movePlayhead(host, value * JOG_SHARE, elapsedMs),
+    shuttle: (value, host, elapsedMs) => movePlayhead(host, value, elapsedMs),
+    zoom: (value, host, elapsedMs) => {
+      const factor = Math.exp(value * ZOOM_PER_SECOND * elapsedMs / 1000);
       if (host.control.current) host.control.current.zoomBy(factor);
       else host.shortcutApi?.current?.zoomBy(factor);
     },
-    tracks: (value, host) => host.control.current?.scrollTracks(value * TRACK_PIXELS_PER_POLL),
+    tracks: (value, host, elapsedMs) => host.control.current?.scrollTracks(value * TRACK_PIXELS_PER_SECOND * handheldScale() * elapsedMs / 1000),
   };
   return {
     context: () => read().context,
-    run: (action, value) => {
+    run: (action, value, elapsedMs) => {
       const own = actions[action];
-      if (own) own(value, read());
+      if (own) own(value, read(), elapsedMs);
       else invokeAction(action, undefined, 'toolbar');
     },
-    rest: () => read().control.current?.shuttle(0),
+    rest: () => {
+      pendingFrames = 0;
+      read().control.current?.shuttle(0);
+    },
     disconnect: () => read().player.current?.pause(),
   };
 }

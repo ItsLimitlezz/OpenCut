@@ -4,13 +4,18 @@ import {
   MIN_TIME_ZOOM, PX_PER_FRAME, TIMELINE_OVERSCAN_PX, type TimelineFrameWindow,
 } from '../../components/timeline/timelineUtil';
 
-/** Smallest comfortable touch target. */
-export const TOUCH_TARGET = 44;
+/** Smallest comfortable touch target. Sizes are in rem, which grows with the layout in windows wider than 1280 px. */
+export const TOUCH_TARGET = '2.75rem';
 export const HH_RULER_H = TOUCH_TARGET;
-export const HH_ROW_H = 48;
+export const HH_ROW_H = '3rem';
+/** Centres a clip in its row. */
+export const CLIP_TOP = '.125rem';
 /** Track labels float over the left edge and never take a touch. */
-export const HH_HEAD_W = 44;
-/** Default scale: about 35 seconds across the ROG Ally screen. */
+export const HH_HEAD_W = TOUCH_TARGET;
+/** The same sizes where code needs pixels. */
+export const inPixels = (size: string, remPx: number): number => parseFloat(size) * remPx;
+export const measureRem = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize);
+/** Default scale at 16 px per rem: about 35 seconds across the ROG Ally screen. */
 const DEFAULT_PX_PER_SECOND = 36;
 
 /** Content may drift this far from the rendered centre before React renders the next stretch. */
@@ -48,8 +53,8 @@ export function foldSlivers<T extends Block>(
   return { wide, runs };
 }
 
-export function defaultHandheldZoom(fps: number): number {
-  return Math.max(MIN_TIME_ZOOM, DEFAULT_PX_PER_SECOND / (Math.max(1, fps) * PX_PER_FRAME));
+export function defaultHandheldZoom(fps: number, remPx: number): number {
+  return Math.max(MIN_TIME_ZOOM, DEFAULT_PX_PER_SECOND * (remPx / 16) / (Math.max(1, fps) * PX_PER_FRAME));
 }
 
 /**

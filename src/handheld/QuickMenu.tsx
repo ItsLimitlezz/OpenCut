@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { Icon, type IconName } from '../components/icons';
 import { useT } from '../i18n/locale';
 import { invokeAction } from '../shortcuts/actionRegistry';
-import { useFocusScope } from './deps';
+import { useFocusScope } from './focus/useFocusScope';
 import type { SheetId } from './sheets/sheets';
 
 interface QuickMenuProps {

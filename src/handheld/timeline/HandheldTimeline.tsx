@@ -73,7 +73,7 @@ export function HandheldTimeline({
   stateRef.current = state;
 
   const view = useHandheldView({ projectId, timelineId, fps: state.fps, total, trackCount: trackIds.length });
-  const { px, visibleWindow, pixelsPerFrame, zoomBy, scrollTracks, rootRef } = view;
+  const { px, remPx, visibleWindow, pixelsPerFrame, zoomBy, scrollTracks, rootRef } = view;
   const getAudibleItem = useCallback((frame: number) => audibleAudioItemAt(stateRef.current, frame), []);
   const { playheadRef, toolbarTimecodeRef, paintPlayhead, playing } = usePlayheadPaint({
     playerRef, projectId, timelineId, fps: state.fps, total, px, getAudibleItem, onPaint: view.paint,
@@ -224,7 +224,7 @@ export function HandheldTimeline({
 
   const handlesFor = drag?.id ?? state.selectedId;
   const handlesTrack = handlesFor ? indexes.itemById.get(handlesFor)?.track : undefined;
-  const rows = trackIds.length * HH_ROW_H;
+  const rows = `calc(${trackIds.length} * ${HH_ROW_H})`;
   return (
     <>
     <section
@@ -253,7 +253,7 @@ export function HandheldTimeline({
             zoneIn={zoneIn} zoneOut={zoneOut} onEditMarker={setEditMarker} />
         </div>
       </div>
-      <div style={{ position: 'absolute', inset: `${HH_RULER_H}px 0 0`, overflow: 'clip' }}
+      <div style={{ position: 'absolute', inset: `${HH_RULER_H} 0 0`, overflow: 'clip' }}
         onClick={(event) => {
           if (event.target !== event.currentTarget || trim.dragRef.current) return;
           onSelectCaption?.(null);
@@ -264,12 +264,12 @@ export function HandheldTimeline({
             const config = state.tracks?.[trackId];
             const lane = { trackId, px, visibleWindow, fps: state.fps, locked: config?.locked ?? false };
             return (
-              <div key={trackId} data-handheld-track={trackId} style={{ position: 'absolute', top: index * HH_ROW_H, height: HH_ROW_H }}>
+              <div key={trackId} data-handheld-track={trackId} style={{ position: 'absolute', top: `calc(${index} * ${HH_ROW_H})`, height: HH_ROW_H }}>
                 {trackKind(state, trackId) === 'caption' ? (
                   <HandheldCaptionLane {...lane} captions={captionsOnTrack(state, trackId)} items={items}
                     selectedCaptions={selectedCaptions} onSelect={selectCaption} />
                 ) : (
-                  <HandheldLane {...lane} indexes={indexes} selectedIds={selectedIds}
+                  <HandheldLane {...lane} remPx={remPx} indexes={indexes} selectedIds={selectedIds}
                     handlesFor={handlesTrack === trackId ? handlesFor : null}
                     muted={config?.muted ?? false} hidden={config?.hidden ?? false}
                     drag={drag?.baseTrack === trackId ? drag : null} ripple={ripple}
@@ -287,7 +287,7 @@ export function HandheldTimeline({
             const config = state.tracks?.[trackId];
             return (
               <div key={trackId} style={{ height: HH_ROW_H, boxSizing: 'border-box', borderBottom: `0.5px solid ${theme.border}` }}>
-                <div style={{ width: HH_HEAD_W, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, background: `color-mix(in srgb, ${theme.panel} 78%, transparent)`, color: theme.textMuted, fontSize: 13, fontWeight: 600 }}>
+                <div style={{ width: HH_HEAD_W, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, background: `color-mix(in srgb, ${theme.panel} 78%, transparent)`, color: theme.textMuted, fontSize: '.8125rem', fontWeight: 600 }}>
                   {trackAlias(state, trackId)}
                   <span style={{ display: 'flex', gap: 2 }}>
                     {config?.muted && <Icon name="volumeOff" size={12} />}
@@ -300,7 +300,7 @@ export function HandheldTimeline({
           })}
         </div>
       </div>
-      <span ref={toolbarTimecodeRef} style={{ position: 'absolute', left: 8, top: 4, padding: '2px 6px', borderRadius: 4, fontSize: 13, fontVariantNumeric: 'tabular-nums', color: theme.textStrong, background: theme.panel, pointerEvents: 'none' }}>
+      <span ref={toolbarTimecodeRef} style={{ position: 'absolute', left: '.5rem', top: '.25rem', padding: '.125rem .375rem', borderRadius: '.25rem', fontSize: '.875rem', fontVariantNumeric: 'tabular-nums', color: theme.textStrong, background: theme.panel, pointerEvents: 'none' }}>
         {`${fmt(0, state.fps)} / ${fmt(total, state.fps)}`}
       </span>
       <div data-handheld-playhead className="cc-playhead" style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 2, marginLeft: -1, pointerEvents: 'none', zIndex: 6 }} />

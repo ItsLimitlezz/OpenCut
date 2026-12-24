@@ -33,8 +33,8 @@ export const HandheldRuler = memo(function HandheldRuler({
       {Array.from({ length: ticks.majorCount }, (_, offset) => {
         const frame = (ticks.firstMajor + offset * ticks.majorStride) * majorFrames;
         return (
-          <div key={frame} style={{ position: 'absolute', left: frame * px, bottom: 0, height: 12, borderLeft: `1px solid ${theme.borderLight}`, pointerEvents: 'none' }}>
-            <span style={{ position: 'absolute', left: 4, bottom: 8, fontSize: 12, whiteSpace: 'nowrap', color: theme.textMuted, fontVariantNumeric: 'tabular-nums' }}>
+          <div key={frame} style={{ position: 'absolute', left: frame * px, bottom: 0, height: '.75rem', borderLeft: `1px solid ${theme.borderLight}`, pointerEvents: 'none' }}>
+            <span style={{ position: 'absolute', left: '.25rem', bottom: '.5rem', fontSize: '.8125rem', whiteSpace: 'nowrap', color: theme.textMuted, fontVariantNumeric: 'tabular-nums' }}>
               {fmtRuler(frame, fps)}
             </span>
           </div>
@@ -54,12 +54,12 @@ export const HandheldRuler = memo(function HandheldRuler({
         return (
           <button key={marker.id} type="button" onClick={() => onEditMarker(marker.id)}
             aria-label={marker.note ? `${t('标记')}: ${marker.note}` : t('标记')}
-            style={{ position: 'absolute', left: marker.fromFrame * px - TOUCH_TARGET / 2, top: 0, width: TOUCH_TARGET, height: TOUCH_TARGET, padding: '2px 0 0', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', background: 'none', border: 'none' }}>
-            <svg width="18" height="20" viewBox="0 0 24 24" fill={MARKER_HEX[marker.color]} aria-hidden>
+            style={{ position: 'absolute', left: `calc(${marker.fromFrame * px}px - ${TOUCH_TARGET} / 2)`, top: 0, width: TOUCH_TARGET, height: TOUCH_TARGET, padding: '2px 0 0', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', background: 'none', border: 'none' }}>
+            <svg style={{ width: '1.125rem', height: '1.25rem' }} viewBox="0 0 24 24" fill={MARKER_HEX[marker.color]} aria-hidden>
               <path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
             </svg>
             {marker.durationFrames > 0 && (
-              <span style={{ position: 'absolute', left: TOUCH_TARGET / 2, bottom: 0, width: marker.durationFrames * px, height: 4, borderRadius: 2, background: MARKER_HEX[marker.color] }} />
+              <span style={{ position: 'absolute', left: '50%', bottom: 0, width: marker.durationFrames * px, height: 4, borderRadius: 2, background: MARKER_HEX[marker.color] }} />
             )}
           </button>
         );

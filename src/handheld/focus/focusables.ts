@@ -20,16 +20,19 @@ export function focusablesIn(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(canFocus);
 }
 
-const scrolls = (el: Element): boolean => {
+const overflows = (el: Element, how: RegExp): boolean => {
   const { overflowX, overflowY } = getComputedStyle(el);
-  return /auto|scroll/.test(overflowX + overflowY);
+  return how.test(overflowX + overflowY);
 };
+const SCROLLS = /auto|scroll/;
+/** The handheld timeline moves its content by itself inside `overflow: clip`. */
+const HIDES_CONTENT = /auto|scroll|clip/;
 
-/** The scrolling ancestor of `el`, looked up once per container within a move. */
-function scrollerOf(el: Element, known: Map<Element, Element | null>): Element | null {
+/** The ancestor of `el` that hides what does not fit, looked up once per container within a move. */
+function scrollerOf(el: Element, how: RegExp, known = new Map<Element, Element | null>()): Element | null {
   const parent = el.parentElement;
   if (!parent) return null;
-  if (!known.has(parent)) known.set(parent, scrolls(parent) ? parent : scrollerOf(parent, known));
+  if (!known.has(parent)) known.set(parent, overflows(parent, how) ? parent : scrollerOf(parent, how, known));
   return known.get(parent)!;
 }
 
@@ -37,7 +40,7 @@ const intersects = (a: Rect, b: Rect): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 let marked: HTMLElement | null = null;
-let padInUse = true;
+let padInUse = false;
 /** Where focus last was, for when the focused element disappears. */
 let lastRect: Rect | null = null;
 
@@ -92,7 +95,7 @@ export function moveFocusIn(root: HTMLElement, dir: Dir): boolean {
   for (const el of focusablesIn(root)) {
     if (el === from) continue;
     const rect = el.getBoundingClientRect();
-    const scroller = scrollerOf(el, known);
+    const scroller = scrollerOf(el, HIDES_CONTENT, known);
     // Items scrolled out of view count only from inside their own list. Seen
     // from outside, they would sit on top of whatever is really there.
     if (scroller && !(from && scroller.contains(from)) && !intersects(rect, scroller.getBoundingClientRect())) continue;
@@ -110,8 +113,8 @@ export function moveFocusIn(root: HTMLElement, dir: Dir): boolean {
 
 /** `el` or the nearest container around it with more to show. */
 function scrollableAt(el: Element | null): Element | null {
-  let target = el && !scrolls(el) ? scrollerOf(el, new Map()) : el;
-  while (target && target.scrollHeight <= target.clientHeight) target = scrollerOf(target, new Map());
+  let target = el && !overflows(el, SCROLLS) ? scrollerOf(el, SCROLLS) : el;
+  while (target && target.scrollHeight <= target.clientHeight) target = scrollerOf(target, SCROLLS);
   return target;
 }
 

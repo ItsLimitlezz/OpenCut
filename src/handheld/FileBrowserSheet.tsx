@@ -7,7 +7,9 @@ import type { MediaAsset } from '../editor/types';
 import { useT } from '../i18n/locale';
 import type { LibraryPanel } from '../library/LibraryPanel';
 import { showAppToast } from '../ui/appToast';
-import { promptDialog, useFocusScope } from './deps';
+import { promptDialog } from './dialogs/dialogs';
+import { useFocusScope } from './focus/useFocusScope';
+import type { FilePick } from './fileInputs';
 import { arrangeEntries, browseProblem, formatSize, parentPath, pathCrumbs, type FileKind } from './sheets/fileBrowserModel';
 
 const LAST_FOLDER_KEY = 'cc.handheldFolder';
@@ -23,6 +25,8 @@ const ICONS: Record<AgentLocalMediaEntry['kind'], IconName> = {
 interface FileBrowserSheetProps {
   ctx: AgentContext;
   panel: Pick<ComponentProps<typeof LibraryPanel>, 'onAddMediaItem' | 'onImportMedia'>;
+  /** Choosing for a file input somewhere in the editor, instead of importing. */
+  pick?: FilePick | null;
   onClose: () => void;
 }
 
@@ -106,13 +110,13 @@ async function landedAssets(ids: readonly string[], ctx: AgentContext): Promise<
   }
 }
 
-export function FileBrowserSheet({ ctx, panel, onClose }: FileBrowserSheetProps) {
+export function FileBrowserSheet({ ctx, panel, pick, onClose }: FileBrowserSheetProps) {
   const t = useT();
   const ref = useRef<HTMLElement>(null);
   const crumbsRef = useRef<HTMLElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
-  const [kind, setKind] = useState<FileKind>('all');
+  const [kind, setKind] = useState<FileKind>(pick?.kinds.length === 1 ? pick.kinds[0]! : 'all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [importing, setImporting] = useState(false);
@@ -135,7 +139,7 @@ export function FileBrowserSheet({ ctx, panel, onClose }: FileBrowserSheetProps)
   // The button that opened this folder is gone; the controller goes on with the first entry.
   useEffect(() => { gridRef.current?.querySelector('button')?.focus(); }, [listing.path]);
   const toggle = (path: string) => setSelected((current) => {
-    const next = new Set(current);
+    const next = new Set(pick && !pick.multiple && !current.has(path) ? [] : current);
     if (!next.delete(path)) next.add(path);
     return next;
   });
@@ -163,6 +167,21 @@ export function FileBrowserSheet({ ctx, panel, onClose }: FileBrowserSheetProps)
       setImporting(false);
     }
   };
+  const givePicked = async () => {
+    setImporting(true);
+    try {
+      await pick?.give([...selected], ctx);
+      onClose();
+    } catch (error) {
+      showAppToast(t(error instanceof Error ? error.message : String(error)), { error: true });
+      setImporting(false);
+    }
+  };
+  const openSystemPicker = () => {
+    if (!pick) return pickerRef.current?.click();
+    onClose();
+    pick.useSystemPicker();
+  };
   const importPicked = async (picked: FileList | null) => {
     if (!picked?.length) return;
     setImporting(true);
@@ -181,7 +200,7 @@ export function FileBrowserSheet({ ctx, panel, onClose }: FileBrowserSheetProps)
   };
 
   return (
-    <section ref={ref} className="hh-sheet hh-files" role="dialog" aria-modal="true" aria-label={t('浏览文件')}>
+    <section ref={ref} className="hh-sheet hh-files" data-pick={!!pick || undefined} role="dialog" aria-modal="true" aria-label={t('浏览文件')}>
       <header className="hh-sheet-head">
         <button type="button" className="hh-icon-button" aria-label={t('上一级文件夹')} disabled={!parent} onClick={() => parent && goTo(parent)}><Icon name="arrowUp" size={20} /></button>
         <nav ref={crumbsRef} className="hh-crumbs" aria-label={t('文件夹')}>
@@ -201,9 +220,11 @@ export function FileBrowserSheet({ ctx, panel, onClose }: FileBrowserSheetProps)
       <div className="hh-sheet-body">
         <div className="hh-files-bar">
           <div className="hh-segments">
-            {KINDS.map(([id, label]) => <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)}>{t(label)}</button>)}
+            {KINDS.filter(([id]) => !pick || pick.kinds.length > 1 || id === kind).map(([id, label]) => <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)}>{t(label)}</button>)}
           </div>
-          <button type="button" className="hh-button" disabled={files.length === 0} onClick={toggleAll}>{t(allSelected ? '取消全选' : '全选')}</button>
+          {(!pick || pick.multiple) && (
+            <button type="button" className="hh-button" disabled={files.length === 0} onClick={toggleAll}>{t(allSelected ? '取消全选' : '全选')}</button>
+          )}
         </div>
         {listing.problem ? (
           <div className="hh-empty" role="alert">
@@ -230,12 +251,18 @@ export function FileBrowserSheet({ ctx, panel, onClose }: FileBrowserSheetProps)
         )}
       </div>
       <footer className="hh-sheet-foot">
-        <button type="button" className="hh-button" disabled={importing} onClick={() => pickerRef.current?.click()}>{t('系统文件选择器')}</button>
-        <input ref={pickerRef} type="file" accept="video/*,audio/*,image/*" multiple hidden
+        <button type="button" className="hh-button" disabled={importing} onClick={openSystemPicker}>{t('系统文件选择器')}</button>
+        <input ref={pickerRef} type="file" data-system-picker accept="video/*,audio/*,image/*" multiple hidden
           onChange={(event) => { void importPicked(event.target.files); event.target.value = ''; }} />
         <span role="status">{importing ? t('正在导入媒体…') : selected.size > 0 && t('已选择 {n} 个文件', { n: selected.size })}</span>
-        <button type="button" className="hh-button" disabled={!selected.size || importing} onClick={() => { void runImport(false); }}>{t('导入')}</button>
-        <button type="button" className="hh-button hh-primary" disabled={!selected.size || importing} onClick={() => { void runImport(true); }}>{t('导入并加到时间线')}</button>
+        {pick ? (
+          <button type="button" className="hh-button hh-primary" disabled={!selected.size || importing} onClick={() => { void givePicked(); }}>{t('使用这个文件')}</button>
+        ) : (
+          <>
+            <button type="button" className="hh-button" disabled={!selected.size || importing} onClick={() => { void runImport(false); }}>{t('导入')}</button>
+            <button type="button" className="hh-button hh-primary" disabled={!selected.size || importing} onClick={() => { void runImport(true); }}>{t('导入并加到时间线')}</button>
+          </>
+        )}
       </footer>
     </section>
   );

@@ -3,6 +3,8 @@ import { Suspense, useEffect } from 'react';
 import type { ProjectMeta } from '../../persist/projectStoreCoordinators';
 import { theme } from '../../theme';
 import { useT } from '../../i18n/locale';
+import { HandheldExits } from '../../handheld/HandheldSwitch';
+import { getUiMode } from '../../handheld/uiMode';
 import { DashboardHeaderLinks } from '../DashboardHeaderLinks';
 import { BrandMark, Icon, OpenChatCutWordmark } from '../icons';
 import { bindAction } from '../../shortcuts/actionRegistry';
@@ -71,6 +73,7 @@ export function DashboardTitlebarContent({ model }: { model: DashboardModel }) {
         <LocaleToggle />
         <SkinPicker />
         <button onClick={() => model.setDialog('settings', true)} data-tip={t('设置 · API 密钥')} aria-label={t('设置 · API 密钥')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="sliders" size={16} /></button>
+        {getUiMode() === 'handheld' && <HandheldExits />}
       </span>
     </>
   );

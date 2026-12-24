@@ -6,8 +6,8 @@ import { theme } from '../../theme';
 import { TOUCH_TARGET } from './handheldTimelineGeometry';
 
 const button: CSSProperties = {
-  minWidth: TOUCH_TARGET, height: TOUCH_TARGET, padding: '0 10px', display: 'grid', placeItems: 'center',
-  border: 'none', borderRadius: 6, background: theme.panelAlt, color: theme.text, fontSize: 15,
+  minWidth: TOUCH_TARGET, height: TOUCH_TARGET, padding: '0 .625rem', display: 'grid', placeItems: 'center',
+  border: 'none', borderRadius: '.375rem', background: theme.panelAlt, color: theme.text, fontSize: '.9375rem',
 };
 
 /** Touch counterpart of the controller's trim buttons: nudge, commit and cancel. */
@@ -21,8 +21,8 @@ export function TrimBar({ drag, ripple, onNudge, onRippleChange, onCommit, onCan
 }) {
   const t = useT();
   return (
-    <div data-trim-bar style={{ position: 'absolute', top: 0, right: 0, zIndex: 8, display: 'flex', alignItems: 'center', gap: 6, background: theme.panel }}>
-      <output style={{ minWidth: 48, textAlign: 'right', fontSize: 15, fontVariantNumeric: 'tabular-nums', color: theme.textStrong }}>
+    <div data-trim-bar style={{ position: 'absolute', top: 0, right: 0, zIndex: 8, display: 'flex', alignItems: 'center', gap: '.375rem', background: theme.panel }}>
+      <output style={{ minWidth: '3rem', textAlign: 'right', fontSize: '.9375rem', fontVariantNumeric: 'tabular-nums', color: theme.textStrong }}>
         {drag.deltaF > 0 ? `+${drag.deltaF}` : drag.deltaF}
       </output>
       <button type="button" style={button} aria-label={t('后退 1 帧')} onClick={() => onNudge(-1)}>−1</button>

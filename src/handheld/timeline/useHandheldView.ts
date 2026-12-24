@@ -7,7 +7,7 @@ import { PX_PER_FRAME } from '../../components/timeline/timelineUtil';
 import { clampTimelineZoom, fitTimelineZoom, scaleTimelineZoom } from '../../editor/timelineZoom';
 import { loadTimelineView, saveTimelineView } from '../../persist/sessionPrefs';
 import {
-  HH_ROW_H, HH_RULER_H, LIVE_SCALE_MAX, LIVE_SCALE_MIN, RECENTER_PX, centeredFrameWindow, defaultHandheldZoom,
+  HH_ROW_H, HH_RULER_H, LIVE_SCALE_MAX, LIVE_SCALE_MIN, RECENTER_PX, centeredFrameWindow, defaultHandheldZoom, inPixels, measureRem,
 } from './handheldTimelineGeometry';
 
 const ZOOM_SETTLE_MS = 160;
@@ -22,7 +22,7 @@ export function useHandheldView({ projectId, timelineId, fps, total, trackCount 
 }) {
   const key = `${projectId ?? ''}\u0000${timelineId ?? ''}`;
   const savedZoom = () => clampTimelineZoom(
-    (projectId && timelineId ? loadTimelineView(projectId, timelineId)?.zoom : undefined) ?? defaultHandheldZoom(fps),
+    (projectId && timelineId ? loadTimelineView(projectId, timelineId)?.zoom : undefined) ?? defaultHandheldZoom(fps, measureRem()),
     TIME_LIMITS,
   );
   const [view, setView] = useState(() => ({ key, zoom: savedZoom() }));
@@ -30,6 +30,7 @@ export function useHandheldView({ projectId, timelineId, fps, total, trackCount 
   if (view.key !== key) setView({ key, zoom: savedZoom() });
   const [centerFrame, setCenterFrame] = useState(0);
   const [width, setWidth] = useState(0);
+  const [remPx, setRemPx] = useState(measureRem);
 
   const rootRef = useRef<HTMLElement | null>(null);
   const rulerRef = useRef<HTMLDivElement | null>(null);
@@ -37,7 +38,7 @@ export function useHandheldView({ projectId, timelineId, fps, total, trackCount 
   const headsRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef(0);
   const centerRef = useRef(0);
-  const sizeRef = useRef({ width: 0, height: 0 });
+  const sizeRef = useRef({ width: 0, height: 0, rowH: 0, rulerH: 0 });
   const scrollYRef = useRef(0);
   const zoomRef = useRef(view.zoom);
   const liveZoomRef = useRef(view.zoom);
@@ -89,16 +90,17 @@ export function useHandheldView({ projectId, timelineId, fps, total, trackCount 
   }, [commitZoom, total]);
 
   const scrollTo = useCallback((y: number) => {
-    const max = Math.max(0, trackCountRef.current * HH_ROW_H - (sizeRef.current.height - HH_RULER_H));
+    const max = Math.max(0, trackCountRef.current * sizeRef.current.rowH - (sizeRef.current.height - sizeRef.current.rulerH));
     scrollYRef.current = Math.max(0, Math.min(max, y));
     paint(frameRef.current);
   }, [paint]);
   const scrollTracks = useCallback((dy: number) => scrollTo(scrollYRef.current + dy), [scrollTo]);
   const revealTrack = useCallback((index: number) => {
-    const top = index * HH_ROW_H;
-    const visible = sizeRef.current.height - HH_RULER_H;
+    const { height, rowH, rulerH } = sizeRef.current;
+    const top = index * rowH;
+    const visible = height - rulerH;
     if (top < scrollYRef.current) scrollTo(top);
-    else if (top + HH_ROW_H > scrollYRef.current + visible) scrollTo(top + HH_ROW_H - visible);
+    else if (top + rowH > scrollYRef.current + visible) scrollTo(top + rowH - visible);
   }, [scrollTo]);
 
   const frameAtClientX = useCallback((clientX: number) => {
@@ -112,8 +114,12 @@ export function useHandheldView({ projectId, timelineId, fps, total, trackCount 
     const root = rootRef.current;
     if (!root) return;
     const measure = () => {
-      sizeRef.current = { width: root.clientWidth, height: root.clientHeight };
+      const rem = measureRem();
+      sizeRef.current = {
+        width: root.clientWidth, height: root.clientHeight, rowH: inPixels(HH_ROW_H, rem), rulerH: inPixels(HH_RULER_H, rem),
+      };
       setWidth(root.clientWidth);
+      setRemPx(rem);
       scrollTracks(0);
     };
     measure();
@@ -143,7 +149,7 @@ export function useHandheldView({ projectId, timelineId, fps, total, trackCount 
   const px = PX_PER_FRAME * view.zoom;
   const visibleWindow = useMemo(() => centeredFrameWindow(centerFrame, width, px), [centerFrame, px, width]);
   return {
-    rootRef, rulerRef, tracksRef, headsRef, px, pixelsPerFrame, visibleWindow,
+    rootRef, rulerRef, tracksRef, headsRef, px, remPx, pixelsPerFrame, visibleWindow,
     paint, zoomBy, fitToView, scrollTracks, revealTrack, frameAtClientX,
   };
 }

@@ -7,7 +7,7 @@ import { manualCueTargets } from '../../captions/useCaptionCueGestures';
 import { intersectFrameRange, type TimelineFrameWindow } from '../../components/timeline/timelineUtil';
 import type { TimelineItem, TrackId } from '../../editor/types';
 import { useT } from '../../i18n/locale';
-import { HH_ROW_H, NARROW_PX, TOUCH_TARGET, foldSlivers } from './handheldTimelineGeometry';
+import { CLIP_TOP, NARROW_PX, TOUCH_TARGET, foldSlivers } from './handheldTimelineGeometry';
 
 export const HandheldCaptionLane = memo(function HandheldCaptionLane({
   trackId, captions, items, fps, px, visibleWindow, locked, selectedCaptions, onSelect,
@@ -30,11 +30,11 @@ export const HandheldCaptionLane = memo(function HandheldCaptionLane({
   })), [captions, fps, items]);
   const targets = useMemo(() => manualCueTargets(captions), [captions]);
   const selectedKeys = selectedCaptions.map(captionSelectionKey);
-  if (!cues.length) return <span className="cc-caption-track-empty" style={{ left: 60 }}>{t('字幕轨道为空')}</span>;
+  if (!cues.length) return <span className="cc-caption-track-empty" style={{ left: '3.75rem', fontSize: '.875rem' }}>{t('字幕轨道为空')}</span>;
   const { wide, runs } = foldSlivers(
     cues.filter((cue) => intersectFrameRange(cue.startFrame, cue.durationInFrames, visibleWindow)), px,
   );
-  const box = { top: (HH_ROW_H - TOUCH_TARGET) / 2, bottom: 'auto', height: TOUCH_TARGET };
+  const box = { top: CLIP_TOP, bottom: 'auto', height: TOUCH_TARGET };
   return (
     <div style={{ position: 'absolute', inset: 0, opacity: !captions?.enabled ? 0.4 : locked ? 0.75 : 1 }}>
       {runs.map(({ first, endFrame }) => (

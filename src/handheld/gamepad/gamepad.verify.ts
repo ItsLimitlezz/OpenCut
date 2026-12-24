@@ -153,8 +153,12 @@ class FakeWindow extends EventTarget {
 function run(typing = false) {
   const win = new FakeWindow();
   const events: string[] = [];
+  const steps: number[] = [];
   const stop = startGamepadLoop({
-    onEvent: (e) => events.push(e.kind === 'axis' ? `${e.axis}=${e.value}` : e.kind === 'disconnect' ? e.kind : `${e.kind} ${e.button}`),
+    onEvent: (e, elapsedMs) => {
+      if (e.kind === 'axis') steps.push(elapsedMs);
+      events.push(e.kind === 'axis' ? `${e.axis}=${e.value}` : e.kind === 'disconnect' ? e.kind : `${e.kind} ${e.button}`);
+    },
     swapSticks: () => false,
     isTyping: () => typing,
   }, win as unknown as Window);
@@ -164,10 +168,10 @@ function run(typing = false) {
     win.dispatchEvent(new Event('gamepadconnected'));
     win.frame();
   };
-  return { win, stop, seen, connect };
+  return { win, stop, seen, steps, connect };
 }
 {
-  const { win, stop, seen, connect } = run();
+  const { win, stop, seen, steps, connect } = run();
   assert.equal(win.frames.size, 0, 'nothing is polled without a pad');
   connect();
   assert.equal(win.frames.size, 1);
@@ -180,6 +184,15 @@ function run(typing = false) {
   assert.equal(win.polls, polled, 'a 120 Hz screen does not poll twice as often');
   win.frame(8);
   assert.equal(win.polls, polled + 1);
+
+  win.pads = [pad({ held: [A], axes: [1, 0, 0, 0] })];
+  win.frame(16);
+  win.frame(22);
+  win.frame(500);
+  assert.deepEqual(steps, [16, 22, 100], 'a held stick says how long it moved, and a stalled page is no jump');
+  win.pads = [pad({ held: [A] })];
+  win.frame();
+  seen();
 
   win.pads = [];
   win.frame();

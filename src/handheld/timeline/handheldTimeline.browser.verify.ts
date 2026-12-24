@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { openBrowser, type HeadlessBrowser } from '@remotion/renderer';
 import react from '@vitejs/plugin-react';
 import { createServer } from 'vite';
+import { fetchCodeFor } from '../handheldApp.verify-support';
 import type { HarnessWindow } from './handheldTimelineHarness.verify-support';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -46,34 +47,41 @@ try {
   const run = <T>(source: string): Promise<T> =>
     (page.evaluate as unknown as (source: string) => Promise<T>).call(page, `(async () => { const h = window.harness; ${source} })()`);
   const wait = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  /** Until the page has nothing left to do: a busy machine takes longer to render than any fixed wait. */
+  const settle = async () => {
+    await wait(60);
+    await run('await new Promise((resolve) => requestIdleCallback(resolve, { timeout: 1000 }));');
+  };
   const until = async (source: string, what: string) => {
-    for (let i = 0; i < 100; i += 1) {
+    for (let i = 0; i < 200; i += 1) {
       if (await run<boolean>(`return !!(${source});`)) return;
       await wait(100);
     }
     assert.fail(`timed out waiting for ${what}`);
   };
   type Point = { x: number; y: number; id?: number };
-  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: Point[]) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((point, index) => ({ id: index, ...point })) });
-  const tap = async ({ x, y }: Point) => { await touch('touchStart', [{ x, y }]); await touch('touchEnd', []); await wait(60); };
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: Point[], timestamp?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((point, index) => ({ id: index, ...point })), timestamp });
+  const tap = async ({ x, y }: Point) => { await touch('touchStart', [{ x, y }]); await touch('touchEnd', []); await settle(); };
   const drag = async (from: Point[], to: Point[], hold = 120, steps = 8) => {
-    await touch('touchStart', from);
+    // The finger moves 60 times a second by its own clock, however long the machine takes to pass it on.
+    const start = Date.now() / 1000 - (steps * 16 + hold) / 1000;
+    await touch('touchStart', from, start);
     for (let step = 1; step <= steps; step += 1) {
       await touch('touchMove', from.map((point, index) => ({
         x: point.x + ((to[index]!.x - point.x) * step) / steps, y: point.y + ((to[index]!.y - point.y) * step) / steps,
-      })));
+      })), start + step * 0.016);
       await wait(16);
     }
     await wait(hold);
-    await touch('touchEnd', []);
+    await touch('touchEnd', [], start + steps * 0.016 + hold / 1000);
     await wait(80);
   };
   const rect = (selector: string) => run<{ x: number; y: number; width: number; height: number }>(
     `const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };`);
   const center = async (selector: string): Promise<Point> => { const r = await rect(selector); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
   const frame = () => run<number>('return h.shortcuts.getPlayhead();');
-  const seek = async (to: number) => { await run(`h.shortcuts.seekTo(${to});`); await wait(60); };
+  const seek = async (to: number) => { await run(`h.shortcuts.seekTo(${to});`); await settle(); };
   const item = (id: string) => run<{ startFrame: number; durationInFrames: number; srcInFrame: number }>(
     `const i = h.state.items.find((x) => x.id === ${JSON.stringify(id)}); return { startFrame: i.startFrame, durationInFrames: i.durationInFrames, srcInFrame: i.srcInFrame };`);
   const shoot = async (name: string) => {
@@ -82,6 +90,7 @@ try {
     writeFileSync(join(process.env.HH_SHOTS, `${name}.png`), Buffer.from(value.data, 'base64'));
   };
 
+  await fetchCodeFor(page, `http://127.0.0.1:${address.port}`);
   await page.setViewport({ width: 1280, height: 720, deviceScaleFactor: 1 });
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await page.goto({ url: `http://127.0.0.1:${address.port}${PAGE}`, timeout: 120_000 });
@@ -128,7 +137,7 @@ try {
   await wait(200);
   assert.ok(Math.abs(await frame() - caught) <= 1, 'touching stops the glide');
   await touch('touchEnd', []);
-  await wait(60);
+  await settle();
   assert.equal(await run('return h.state.selectedId;'), null, 'and does not select the clip it lands on');
 
   // The Steam Deck trackpads are a mouse.
@@ -138,7 +147,7 @@ try {
   for (let x = 690; x >= 600; x -= 10) await mouse('mouseMoved', x);
   await wait(80);
   await mouse('mouseReleased', 600);
-  await wait(60);
+  await settle();
   assert.ok(await frame() > 9_050, 'a mouse drag scrubs too');
   assert.equal(await run('return h.state.selectedId;'), null, 'and its release is not a click on the clip');
   const pressY = 502;
@@ -190,21 +199,21 @@ try {
     .filter((b) => b.getBoundingClientRect().width < 44 || b.getBoundingClientRect().height < 44).map((b) => b.outerHTML);`);
   assert.deepEqual(small, []);
   await run('h.trims.length = 0; h.control.nudge(1); h.control.nudge(1); h.control.nudge(1);');
-  await wait(60);
+  await settle();
   await shoot('trimming');
   assert.deepEqual(await run('return h.trims.map((d) => d.deltaF);'), [1, 2, 3], 'three presses before a render all count');
   const shown = await rect('[data-timeline-clip="V2-50"]');
   assert.deepEqual(await item('V2-50'), original, 'the project is untouched while trimming');
   await run('h.control.cancel();');
-  await wait(60);
+  await settle();
   assert.equal(await run('return h.trims.at(-1);'), null);
   assert.ok(shown.width > (await rect('[data-timeline-clip="V2-50"]')).width + 5, 'the preview showed the longer clip');
   assert.deepEqual(await item('V2-50'), original, 'cancelling leaves the clip alone');
   await run(`h.control.beginTrim('left'); h.control.nudge(-1); h.control.nudge(-1); h.control.commit();`);
-  await wait(60);
+  await settle();
   assert.deepEqual(await item('V2-50'), { startFrame: 8_998, durationInFrames: 92, srcInFrame: 100 });
   await run('h.undo();');
-  await wait(60);
+  await settle();
   assert.deepEqual(await item('V2-50'), original, 'one undo takes the whole trim back');
 
   // ── dragging a handle commits on release, and only one step ───────────────
@@ -216,7 +225,7 @@ try {
   assert.equal(dragged.startFrame + dragged.durationInFrames, original.startFrame + original.durationInFrames);
   assert.equal(await run(`return !!document.querySelector('[data-trim-bar]');`), false);
   await run('h.undo();');
-  await wait(60);
+  await settle();
   assert.deepEqual(await item('V2-50'), original);
 
   // The clip can be deleted by the agent or an undo while its handle is held.
@@ -225,11 +234,11 @@ try {
   await touch('touchMove', [{ x: held.x + 30, y: held.y }]);
   await touch('touchMove', [{ x: held.x + 40, y: held.y }]);
   await run(`h.remove('V2-50');`);
-  await wait(60);
+  await settle();
   assert.equal(await run('return h.trims.at(-1);'), null, 'the trim ends with its clip');
   await touch('touchEnd', []);
   await run('h.undo();');
-  await wait(60);
+  await settle();
   assert.deepEqual(await item('V2-50'), original);
   await tap(await center('[data-timeline-clip="V2-50"]'));
   await tap(await center('[data-edge="right"]'));
@@ -238,7 +247,7 @@ try {
 
   // ── the controller path: focus, split, shuttle ──────────────
   await run(`document.querySelector('[data-edge="left"]').focus(); document.activeElement.click();`);
-  await wait(60);
+  await settle();
   assert.equal(await run('return h.trims.at(-1).mode;'), 'trim-left', 'A on a focused edge enters trim');
   await run('h.control.cancel();');
   const far = await run<string>(`const clips = [...document.querySelectorAll('[data-timeline-clip^="V1-"]')];
@@ -258,7 +267,7 @@ try {
   assert.equal(await scrolled(), false, 'neither does focusing a marker');
   await seek(90_000);
   await run(`document.querySelector('[data-timeline-clip="V1-997"]').focus();`);
-  await wait(60);
+  await settle();
   assert.equal(await frame(), 90_000, 'focus restored from outside does not seek');
 
   await run('h.shortcuts.selectAfterPlayhead();');
@@ -266,7 +275,7 @@ try {
   await seek(90_045);
   const clips = await run<number>('return h.state.items.length;');
   await run('h.control.split();');
-  await wait(60);
+  await settle();
   assert.equal(await run('return h.state.items.length;'), clips + 1, 'split works without selecting the clip first');
 
   await run('h.control.shuttle(0.5);');
@@ -287,7 +296,7 @@ try {
   assert.equal(await run('return h.captions[0]?.cueId;'), 'cue');
   await run(`h.control.scrollTracks(500); document.querySelector('[data-timeline-clip="V1-0"]').focus();
     document.querySelector('.cc-caption-track-cue').focus();`);
-  await wait(60);
+  await settle();
   assert.ok((await rect('.cc-caption-track-cue')).y >= 544, 'focusing a caption scrolls its track into view');
   // Catch a glide without lifting into a click, then open the marker editor from the keyboard.
   await drag([{ x: 700, y: lane.y }], [{ x: 500, y: lane.y }], 0, 4);
@@ -301,7 +310,7 @@ try {
   await tap(await center('[aria-label$=": Beat"]'));
   assert.ok(await run(`return !!document.querySelector('[role="dialog"] textarea');`), 'a marker opens its editor');
   await run(`document.querySelector('[role="dialog"] textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));`);
-  await wait(60);
+  await settle();
   assert.ok(await run(`return !document.querySelector('[role="dialog"]');`), 'and Escape closes it');
 
   for (const [width, height] of [[1280, 800], [1536, 864], [1920, 1080]] as const) {

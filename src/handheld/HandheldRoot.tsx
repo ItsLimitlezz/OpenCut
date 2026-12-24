@@ -1,4 +1,5 @@
-import { HandheldInputHost, useGamepad } from './deps';
+import { HandheldInputHost } from './dialogs/HandheldInputHost';
+import { useGamepad } from './gamepad/useGamepad';
 import { routePadEvent } from './padRouter';
 import './handheld.css';
 import './handheld-embed.css';

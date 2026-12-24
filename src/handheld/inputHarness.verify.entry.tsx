@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefO
 import { createRoot } from 'react-dom/client';
 import { ScalarControl } from '../components/inspector/ScalarControl';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { t } from '../i18n/locale';
 import { initSkins } from '../skins';
 import { AppToastHost } from '../ui/AppToastHost';
 import { alertDialog, confirmDialog, promptDialog } from './dialogs/dialogs';
@@ -33,7 +34,7 @@ function GuardedDialog({ onClose }: { onClose: () => void }) {
   }, []);
   return <div style={fixed} onMouseDown={() => close.current()}>
     <div onMouseDown={(event) => event.stopPropagation()}>
-      <button id="guarded-ok" title="关闭" onClick={onClose}>x</button>{warned && <span id="warned">unsaved</span>}
+      <button id="guarded-ok" title={t("关闭")} onClick={onClose}>x</button>{warned && <span id="warned">unsaved</span>}
     </div>
   </div>;
 }
@@ -150,10 +151,10 @@ function Shell() {
   const panel = useRef<HTMLDivElement>(null);
   useFocusScope(main, { active: !sheet, restoreKey: 'main' });
   useFocusScope(panel, { active: sheet, restoreKey: 'sheet' });
-  useGamepad((event) => {
+  useGamepad((event, elapsedMs) => {
     if (event.kind === 'disconnect') return void log.push('disconnect');
     const action = resolvePadAction(event, padContext(sheet ? 'sheet' : 'main'), effectivePadMap());
-    if (!action || runPadAction(action, event)) return;
+    if (!action || runPadAction(action, event, elapsedMs)) return;
     if (action === 'back') setSheet(false);
     log.push(`shell:${action}`);
   });

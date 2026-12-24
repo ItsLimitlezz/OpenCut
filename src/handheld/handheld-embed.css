@@ -37,6 +37,11 @@ html[data-cc-ui='handheld'] :is(
     min-width:calc(44px * var(--hh-unit)) !important; min-height:calc(44px * var(--hh-unit)) !important;
   }
   & input:is([type='checkbox'], [type='radio']) { flex:none; width:calc(24px * var(--hh-unit)) !important; height:calc(24px * var(--hh-unit)) !important; }
+  /* The whole line of a check box takes the finger; one without a line gets the room around it. */
+  & label:has(input:is([type='checkbox'], [type='radio'])) { min-height:calc(44px * var(--hh-unit)); align-items:center; }
+  & input:is([type='checkbox'], [type='radio']):not(label *) { position:relative; margin:calc(10px * var(--hh-unit)); }
+  & input:is([type='checkbox'], [type='radio']):not(label *)::after { content:''; position:absolute; inset:calc(-10px * var(--hh-unit)); }
+  & a:not(.cc-header-btn) { padding-block:calc(12px * var(--hh-unit)); }
   & a.cc-header-btn { width:calc(44px * var(--hh-unit)) !important; height:calc(44px * var(--hh-unit)) !important; }
   & :is(button, summary) > svg, & button > span > svg:only-child { width:calc(20px * var(--hh-unit)); height:calc(20px * var(--hh-unit)); }
   & button > span:has(> svg:only-child) { min-width:calc(20px * var(--hh-unit)); }
@@ -96,9 +101,12 @@ html[data-cc-ui='handheld'] .cc-timeline-toolbar .cc-aspect-select { width:auto;
 html[data-cc-ui='handheld'] .cc-timeline-toolbar .cc-timeline-timecode { min-width:8.5rem; }
 html[data-cc-ui='handheld'] .cc-timeline-toolbar { --cc-timeline-control-gap:1px; padding-inline:2px; }
 html[data-cc-ui='handheld'] .cc-timeline-zoom { width:4rem; }
-/* Five controls share a head of fixed width: as wide as that allows, and as high as the row. */
-html[data-cc-ui='handheld'] .cc-track-head { padding:0 4px; }
+html[data-cc-ui='handheld'] .cc-timeline-ruler span { font-size:.8125rem; line-height:1; }
+html[data-cc-ui='handheld'] .cc-timeline :is(.cc-clip-label, .cc-caption-track-cue) { font-size:.8125rem; line-height:1.2; }
+html[data-cc-ui='handheld'] .cc-timeline .cc-clip-duration { font-size:.6875rem; line-height:1.2; }
+/* The heads and rows get their size from timelineUtil.ts. */
+html[data-cc-ui='handheld'] .cc-track-head { padding:0 .25rem; }
 html[data-cc-ui='handheld'] .cc-track-head-controls { gap:0; }
-html[data-cc-ui='handheld'] .cc-track-name { font-size:13px; }
-html[data-cc-ui='handheld'] .cc-track-head-controls > button { flex:1 1 0; min-width:0; height:44px !important; }
-html[data-cc-ui='handheld'] .cc-track-head-controls > button > svg { width:18px; height:18px; }
+html[data-cc-ui='handheld'] .cc-track-name { flex:1; font-size:.8125rem; }
+html[data-cc-ui='handheld'] .cc-track-head-controls > button { flex:none; width:2.75rem !important; height:2.75rem !important; }
+html[data-cc-ui='handheld'] .cc-track-head-controls > button > svg { width:1.125rem; height:1.125rem; }

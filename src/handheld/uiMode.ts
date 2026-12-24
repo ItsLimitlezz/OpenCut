@@ -55,6 +55,11 @@ export function setUiMode(next: 'auto' | UiMode): void {
   window.location.reload();
 }
 
+/** Full screen has no title bar to close; a browser tab is closed with the browser. */
+export const quitApp = typeof window !== 'undefined' && window.openChatCutDesktop
+  ? () => { void window.openChatCutDesktop?.windowAction('close'); }
+  : null;
+
 /** 1 on the 1280 px canvas; more in a browser window at the Ally's native 1920 px. */
 export function handheldScale(width = window.innerWidth): number {
   return Math.max(1, width / CANVAS_WIDTH);
@@ -65,9 +70,11 @@ export function uiSize(desktop: number, handheld: number): number {
   return getUiMode() === 'handheld' ? Math.round(handheld * handheldScale()) : desktop;
 }
 
-/** Put the mode on <html> for handheld.css. Nothing changes in the desktop layout. */
+/** Put the mode on <html> for handheld.css, and full screen on the desktop app's window. */
 export function installUiMode(): void {
-  if (getUiMode() !== 'handheld') return;
+  const handheld = getUiMode() === 'handheld';
+  void window.openChatCutDesktop?.windowAction(handheld ? 'enter-handheld' : 'leave-handheld');
+  if (!handheld) return;
   const root = document.documentElement;
   root.dataset.ccUi = 'handheld';
   const applyScale = (): void => root.style.setProperty('--hh-scale', String(handheldScale()));

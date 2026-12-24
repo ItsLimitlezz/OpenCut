@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { useT } from '../i18n/locale';
-import { effectivePadMap, padInputFor, padInputLabel, subscribePadmap, type PadContext } from './deps';
+import { padInputLabel, type PadContext } from './gamepad/padActions';
+import { effectivePadMap, padInputFor, subscribePadmap } from './gamepad/padmap';
 
 type Hint = readonly [actions: readonly string[], label: string];
 

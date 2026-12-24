@@ -3,12 +3,14 @@ import type { ChatStatus } from '../components/chat/chatPanelController';
 import type { EditorWorkspaceViewProps } from '../editor/EditorWorkspaceView';
 import { useT } from '../i18n/locale';
 import { invokeAction } from '../shortcuts/actionRegistry';
-import { promptDialog } from './deps';
+import { promptDialog } from './dialogs/dialogs';
 import { SHEET_TABS, type SheetId } from './sheets/sheets';
 
 interface HandheldTopBarProps {
   bar: EditorWorkspaceViewProps['topBar'];
   sheet: SheetId | null;
+  /** Nothing to play yet: the controller starts on the media panel instead. */
+  empty: boolean;
   chatStatus: ChatStatus;
   onToggleSheet: (sheet: SheetId) => void;
 }
@@ -23,7 +25,7 @@ export async function renameProject(text: string, name: string, onRename?: (name
   if (next && next !== name) onRename?.(next);
 }
 
-export function HandheldTopBar({ bar, sheet, chatStatus, onToggleSheet }: HandheldTopBarProps) {
+export function HandheldTopBar({ bar, sheet, empty, chatStatus, onToggleSheet }: HandheldTopBarProps) {
   const t = useT();
   const statusLabel = CHAT_STATUS_LABEL[chatStatus];
   const exporting = !!bar.exporting;
@@ -43,6 +45,7 @@ export function HandheldTopBar({ bar, sheet, chatStatus, onToggleSheet }: Handhe
           const badge = tab.id === 'agent' ? statusLabel : null;
           return (
             <button key={tab.id} type="button" className="hh-tab" aria-pressed={sheet === tab.id} data-hh-tab={tab.id}
+              data-hh-autofocus={(empty && tab.id === 'media') || undefined}
               aria-label={badge ? `${t(tab.label)}: ${t(badge)}` : undefined} onClick={() => onToggleSheet(tab.id)}>
               <Icon name={tab.icon} size={18} />
               <span>{t(tab.label)}</span>

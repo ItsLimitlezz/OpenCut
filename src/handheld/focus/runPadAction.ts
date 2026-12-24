@@ -1,13 +1,14 @@
 import type { PadContext } from '../gamepad/padActions';
 import type { PadEvent } from '../gamepad/stepPad';
+import { handheldScale } from '../uiMode';
 import { isOskOpen } from '../osk/oskStore';
 import { runOskAction } from '../osk/oskActions';
 import { activateFocused, adjustFocused, endAdjustment, openContextMenu } from './activate';
 import { scrollIn, setPadInUse } from './focusables';
 import { dismissTopOverlay, forgetLayer, hasOverlay, heldLayer, moveFocus } from './scopes';
 
-/** Pixels per poll at full deflection. */
-const SCROLL_SPEED = 24;
+/** Pixels per second at full deflection, on the 1280 px canvas. */
+const SCROLL_SPEED = 1440;
 
 /** The context to resolve events in: the keyboard, then open dialogs, then what the shell is showing. */
 export function padContext(base: PadContext): PadContext {
@@ -20,7 +21,7 @@ export function padContext(base: PadContext): PadContext {
  * overlays, scrolling and typing. False means the shell has to handle it; for
  * `back` that means no overlay was open, so the sheet should close.
  */
-export function runPadAction(action: string, e: PadEvent): boolean {
+export function runPadAction(action: string, e: PadEvent, elapsedMs: number): boolean {
   setPadInUse(true);
   if (e.kind !== 'axis') forgetLayer();
   const adjusts = action === 'focus-left' || action === 'focus-right';
@@ -41,7 +42,7 @@ export function runPadAction(action: string, e: PadEvent): boolean {
     case 'context-menu': return openContextMenu();
     case 'back': return dismissTopOverlay();
     case 'scroll':
-      if (e.kind === 'axis') scrollIn(heldLayer().root, e.value * SCROLL_SPEED);
+      if (e.kind === 'axis') scrollIn(heldLayer().root, e.value * SCROLL_SPEED * handheldScale() * elapsedMs / 1000);
       return true;
     // Changing sheets under an open dialog would strand it.
     case 'sheet-prev':

@@ -4,7 +4,7 @@ import { Timeline } from '../../components/timeline/Timeline';
 import { TimelineTabs } from '../../components/timeline/TimelineTabs';
 import type { EditorWorkspaceViewProps } from '../../editor/EditorWorkspaceView';
 import { useT } from '../../i18n/locale';
-import { useFocusScope } from '../deps';
+import { useFocusScope } from '../focus/useFocusScope';
 
 interface TimelineSheetProps {
   workspace: EditorWorkspaceViewProps;

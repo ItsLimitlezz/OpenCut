@@ -20,11 +20,11 @@ export function captureNextButton(onButton: (button: PadButton) => void): () => 
  * state here, so an analog stick costs no render. Losing the pad reports it to
  * the user and as `disconnect`; pausing playback is up to the caller.
  */
-export function useGamepad(onEvent: (e: PadEvent) => void): void {
+export function useGamepad(onEvent: (e: PadEvent, elapsedMs: number) => void): void {
   const handler = useRef(onEvent);
   useEffect(() => { handler.current = onEvent; });
   useEffect(() => startGamepadLoop({
-    onEvent: (event) => {
+    onEvent: (event, elapsedMs) => {
       if (capture && event.kind === 'press') {
         const take = capture;
         capture = null;
@@ -32,7 +32,7 @@ export function useGamepad(onEvent: (e: PadEvent) => void): void {
         return;
       }
       if (event.kind === 'disconnect') showAppToast(t('手柄已断开'), { error: true });
-      handler.current(event);
+      handler.current(event, elapsedMs);
     },
     swapSticks: () => effectivePadMap().swapSticks,
     isTyping: (target) => isTextField(target) && !isOskOpen(),

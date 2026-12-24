@@ -9,11 +9,10 @@ import {
 import type { TimelineItem, TrackId } from '../../editor/types';
 import { useT } from '../../i18n/locale';
 import { theme } from '../../theme';
-import { HH_ROW_H, NARROW_PX, TOUCH_TARGET, foldSlivers } from './handheldTimelineGeometry';
+import { CLIP_TOP, NARROW_PX, TOUCH_TARGET, foldSlivers, inPixels } from './handheldTimelineGeometry';
 import { trimEdgeOf, trimmedTiming, type TrimEdge } from './trimSession';
 
 const CLIP_H = TOUCH_TARGET;
-const CLIP_TOP = (HH_ROW_H - CLIP_H) / 2;
 
 type HandlePointerEvent = ReactPointerEvent<HTMLButtonElement>;
 
@@ -26,7 +25,7 @@ export interface EdgeHandleEvents {
   onPointerCancel(event: HandlePointerEvent): void;
 }
 
-const HandheldClip = memo(function HandheldClip({ item, startFrame, durationInFrames, srcInFrame, selected, muted, px, fps, visibleWindow, onSelect }: {
+const HandheldClip = memo(function HandheldClip({ item, startFrame, durationInFrames, srcInFrame, selected, muted, px, remPx, fps, visibleWindow, onSelect }: {
   item: TimelineItem;
   startFrame: number;
   durationInFrames: number;
@@ -34,6 +33,7 @@ const HandheldClip = memo(function HandheldClip({ item, startFrame, durationInFr
   selected: boolean;
   muted: boolean;
   px: number;
+  remPx: number;
   fps: number;
   visibleWindow: TimelineFrameWindow;
   onSelect: (id: string) => void;
@@ -52,8 +52,8 @@ const HandheldClip = memo(function HandheldClip({ item, startFrame, durationInFr
       onClick={() => onSelect(item.id)}
       style={{
         position: 'absolute', left: startFrame * px, width: durationInFrames * px, top: CLIP_TOP, height: CLIP_H,
-        display: 'flex', alignItems: 'flex-end', padding: narrow ? 0 : '0 8px 4px', overflow: 'hidden', whiteSpace: 'nowrap',
-        borderRadius: 4, color: '#fff', fontSize: 12, textAlign: 'left', touchAction: 'none', userSelect: 'none',
+        display: 'flex', alignItems: 'flex-end', padding: narrow ? 0 : '0 .5rem .25rem', overflow: 'hidden', whiteSpace: 'nowrap',
+        borderRadius: '.25rem', color: '#fff', fontSize: '.8125rem', textAlign: 'left', touchAction: 'none', userSelect: 'none',
         background: CLIP_COLOR[item.kind] ?? theme.clipMg,
         backgroundImage: item.kind === 'image' && item.src ? `linear-gradient(90deg, transparent 0%, rgba(0,0,0,.4) 78%), url(${item.src})` : undefined,
         backgroundSize: 'auto 100%', backgroundRepeat: 'no-repeat',
@@ -61,7 +61,7 @@ const HandheldClip = memo(function HandheldClip({ item, startFrame, durationInFr
     >
       {audible && !narrow && (
         <ClipMediaLayers
-          item={item} px={px} fps={fps} height={CLIP_H} clipStartFrame={startFrame} durationInFrames={durationInFrames}
+          item={item} px={px} fps={fps} height={inPixels(CLIP_H, remPx)} clipStartFrame={startFrame} durationInFrames={durationInFrames}
           srcInFrame={srcInFrame} playbackRate={item.playbackRate ?? 1} visibleWindow={visibleWindow}
         />
       )}
@@ -93,9 +93,9 @@ function EdgeHandle({ itemId, edge, left, active, events }: {
       onPointerCancel={events.onPointerCancel}
       style={{
         // Outside the clip, so a short clip keeps two full-size handles and stays tappable itself.
-        position: 'absolute', left: edge === 'left' ? left - TOUCH_TARGET : left, top: CLIP_TOP, width: TOUCH_TARGET, height: CLIP_H,
+        position: 'absolute', left: edge === 'left' ? `calc(${left}px - ${TOUCH_TARGET})` : left, top: CLIP_TOP, width: TOUCH_TARGET, height: CLIP_H,
         zIndex: 5, display: 'grid', placeItems: 'center', padding: 0, border: 'none', touchAction: 'none',
-        borderRadius: edge === 'left' ? '10px 0 0 10px' : '0 10px 10px 0',
+        borderRadius: edge === 'left' ? '.625rem 0 0 .625rem' : '0 .625rem .625rem 0',
         background: active ? theme.accentDeep : theme.accent, color: theme.onAccent,
       }}
     >
@@ -105,12 +105,13 @@ function EdgeHandle({ itemId, edge, left, active, events }: {
 }
 
 export const HandheldLane = memo(function HandheldLane({
-  trackId, indexes, fps, px, visibleWindow, selectedIds, handlesFor, muted, hidden, locked, drag, ripple, onSelect, handleEvents,
+  trackId, indexes, fps, px, remPx, visibleWindow, selectedIds, handlesFor, muted, hidden, locked, drag, ripple, onSelect, handleEvents,
 }: {
   trackId: TrackId;
   indexes: TimelineIndexes;
   fps: number;
   px: number;
+  remPx: number;
   visibleWindow: TimelineFrameWindow;
   selectedIds: readonly string[];
   /** Clip that shows edge handles, when it is on this track. */
@@ -152,7 +153,7 @@ export const HandheldLane = memo(function HandheldLane({
           <HandheldClip
             key={item.id} item={item} startFrame={timing.startFrame + shiftOf(item)} durationInFrames={timing.durationInFrames}
             srcInFrame={timing.srcInFrame} selected={selectedIds.includes(item.id)} muted={muted}
-            px={px} fps={fps} visibleWindow={visibleWindow} onSelect={onSelect}
+            px={px} remPx={remPx} fps={fps} visibleWindow={visibleWindow} onSelect={onSelect}
           />
         );
       })}

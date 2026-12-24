@@ -6,6 +6,7 @@
 // which require an explicit AGENT_IMPORT_ROOTS allowlist
 // (server/plugins/local-media.ts).
 import type { AgentContext } from '../context';
+import type { MediaAsset } from '../../editor/types';
 import type { AgentToolSchema } from '../tool-schema';
 import { directoryFileToAsset } from '../../media/directoryImportAsset';
 import { browseLocalMediaOverHttp, importAgentPathsOverHttp } from '../../media/localMediaServerApi';
@@ -188,6 +189,20 @@ export async function importLocalPaths(
   return importPathsIntoProject(paths, api, ctx);
 }
 
+/** Assets for files on the host, outside the media pool: for relinking and for file inputs. */
+export async function hostPathsToAssets(paths: readonly string[], ctx: AgentContext): Promise<MediaAsset[]> {
+  const projectId = ctx.getProjectId?.();
+  const api = hostApi();
+  if (!projectId || !api) throw new Error('no open project');
+  // No known hashes: a file that is in the pool already is still a valid choice.
+  const result = await api.importAgentPaths({ paths, projectId, knownHashes: [] });
+  if (result.errors[0]) throw new Error(result.errors[0].error);
+  return filesToAssets(result.imported, ctx.getState().fps);
+}
+
+const filesToAssets = (files: AgentPathImportResult['imported'], fps: number): Promise<MediaAsset[]> =>
+  Promise.all(files.map((file) => directoryFileToAsset({ ...file, importId: crypto.randomUUID() }, fps)));
+
 async function importPathsIntoProject(
   paths: string[],
   api: PathImportApi,
@@ -213,10 +228,7 @@ async function importPathsIntoProject(
       errors: result.errors.slice(0, 20),
     };
   }
-  const assets = await Promise.all(result.imported.map((file) => directoryFileToAsset(
-    { ...file, importId: crypto.randomUUID() },
-    state.fps,
-  )));
+  const assets = await filesToAssets(result.imported, state.fps);
   if (ctx.getProjectId?.() !== projectId) {
     return { error: 'active project changed during local import; retry in the intended project' };
   }
