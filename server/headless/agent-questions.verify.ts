@@ -68,9 +68,10 @@ const list = async (more = {}) => (await run('read', 'list_questions', { project
 // Whoever cannot choose can say so. Two answers at once: the first counts.
 {
   const question = await askQuestion(call());
-  const outcomes = await Promise.allSettled([answer(question.id, { message: 'You decide' }), answer(question.id, { answers: { tone: 'fast' } })]);
-  assert.deepEqual(outcomes.map(({ status }) => status), ['fulfilled', 'rejected']);
-  assert.equal((await waitForAnswer(projectId, question.id, never)).message, 'You decide');
+  const [first, second] = await Promise.allSettled([answer(question.id, { message: 'You decide' }), answer(question.id, { answers: { tone: 'fast' } })]);
+  assert.notEqual(first.status, second.status);
+  const { message, answers } = await waitForAnswer(projectId, question.id, never);
+  assert.deepEqual([message, answers], first.status === 'fulfilled' ? ['You decide', undefined] : [undefined, { tone: 'fast' }]);
 }
 
 // A form that nobody could answer is refused with a reason that the model can act on.

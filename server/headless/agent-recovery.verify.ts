@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { runtimeProfile } from '../runtime-profile.ts';
 import { type ActionRecord, approveAction, findAction, requestAction, waitForAction } from './agent-actions.ts';
 import { answerQuestion, askQuestion, waitForAnswer } from './agent-questions.ts';
 import { fake, type FakeInput, requestsTo } from './agent-test-actions.ts';
@@ -132,6 +133,22 @@ for (const [tool, status, jobId] of [['fake_video', 'submitted', true], ['fake_b
   await actions.write({ ...(await findAction(projectId, id))!, tool: 'from_the_future' });
   const [action, sent] = await recovered({ ...asked, tool: 'from_the_future' }, outcome);
   assert.deepEqual([action.status, sent], ['outcome_unknown', 1]);
+}
+
+// A service that cannot start because of its actions leaves nothing running: another may use the library then.
+{
+  const unreadable = join(runtimeProfile().rootDir, 'headless', 'actions', projectId, `${randomUUID()}.json`);
+  mkdirSync(unreadable);
+  const { setInterval } = globalThis;
+  let timers = 0;
+  globalThis.setInterval = ((...timer: Parameters<typeof setInterval>) => {
+    timers += 1;
+    return setInterval(...timer);
+  }) as typeof setInterval;
+  await assert.rejects(createHeadlessApi().start(), { code: 'EISDIR' });
+  globalThis.setInterval = setInterval;
+  rmdirSync(unreadable);
+  assert.equal(timers, 0);
 }
 
 // Killed while a run waited for an answer or for the approval of an edit: both are still there, once.

@@ -157,7 +157,8 @@ function outcomeCheck(operation: string): string | undefined {
   if (operation === 'import_upload') return 'list_assets';
   // The list of versions can stay the same.
   if (operation === 'restore_version') return 'read_timeline';
-  const record = /_(project|asset|upload|proposal|version|job|artifact)s?$/.exec(operation)?.[1];
+  if (operation === 'approve_action' || operation === 'reject_action') return 'list_approvals';
+  const record = /_(project|asset|upload|proposal|question|version|job|artifact)s?$/.exec(operation)?.[1];
   return record ? `list_${record}s` : 'read_timeline';
 }
 

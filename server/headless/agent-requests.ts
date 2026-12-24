@@ -32,9 +32,13 @@ export function requestIdOf(kind: 'edit' | 'action' | 'question', projectId: str
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, '$1-$2-$3-$4-$5');
 }
 
-/** The model may reuse a call id for something else. It must not get the answer to an earlier request. */
-export function assertSameRequest(earlier: unknown, now: unknown): void {
-  if (!isDeepStrictEqual(earlier, now)) {
+/**
+ * The model may reuse a call id for something else. It must not get the answer to an earlier request.
+ * Compared as records keep them: without the properties that are undefined.
+ */
+export function assertSameRequest(earlier: readonly unknown[], now: readonly unknown[]): void {
+  const stored = (values: readonly unknown[]): unknown => JSON.parse(JSON.stringify(values));
+  if (!isDeepStrictEqual(stored(earlier), stored(now))) {
     throw new ApiError('conflict', 'This tool call already asked for something else. Use a new toolCallId.');
   }
 }

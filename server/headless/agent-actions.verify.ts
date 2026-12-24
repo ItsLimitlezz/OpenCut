@@ -23,6 +23,9 @@ import { applyEdit } from './transaction.ts';
 const logged: string[] = [];
 console.error = (...line: unknown[]) => { logged.push(line.map(String).join(' ')); };
 
+// The time limits do not keep the process alive. In the service, its listener does.
+const alive = setTimeout(() => { throw new Error('something never ended'); }, 180_000);
+
 const dispatcher = createDispatcher(approvalOperations);
 const agent = principal(['read', 'propose']);
 const reviewer: Principal = { ...principal(['review']), id: randomUUID(), name: 'reviewer' };
@@ -65,6 +68,8 @@ const move = (project: string, expectedRevision: string, startFrame: number) => 
   );
   assert.equal(sent(action), 0);
   assert.deepEqual(await requestAction(asked), action, 'the same call is one request');
+  // Records are JSON, which has no undefined.
+  assert.deepEqual(await requestAction({ ...asked, input: { ...asked.input, seed: undefined } }), action);
   assert.equal((await list(projectId)).length, 1);
   assert.deepEqual(await list(projectId, { runId: 'other' }), []);
 
@@ -87,9 +92,9 @@ const move = (project: string, expectedRevision: string, startFrame: number) => 
   assert.equal(sent(action), 1);
 
   const contested = await requestAction(request());
-  const outcomes = await Promise.allSettled([reject(contested), approve(contested)]);
-  assert.deepEqual(outcomes.map(({ status }) => status), ['fulfilled', 'rejected']);
-  assert.equal(sent(contested), 0);
+  const [rejection, approval] = await Promise.allSettled([reject(contested), approve(contested)]);
+  assert.notEqual(rejection.status, approval.status, 'whichever comes first wins');
+  assert.equal(sent(contested), approval.status === 'fulfilled' ? 1 : 0);
 }
 
 // The caller hangs up while it is sent. That stops nothing.
@@ -238,6 +243,8 @@ const move = (project: string, expectedRevision: string, startFrame: number) => 
   const answer = approve(hanging);
   while (!sent(hanging)) await delay(5);
   const { lookups } = fake;
+  // Approving it again meanwhile only waits for the same answer.
+  assert.equal((await approveAction(projectId, hanging.id, reviewer, AbortSignal.abort())).status, 'submitting');
   const stopped = stopActions();
   await refused(approve(pending), 'unavailable');
   await stopped;
@@ -324,4 +331,5 @@ const move = (project: string, expectedRevision: string, startFrame: number) => 
 
 const expected = /may not have gone through|could not find out what became|could not store what became|approve_action failed .*disk full/;
 assert.deepEqual(logged.filter((line) => !expected.test(line)), []);
+clearTimeout(alive);
 console.log('headless agent-actions.verify: ok');
