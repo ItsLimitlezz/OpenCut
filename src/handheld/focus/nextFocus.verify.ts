@@ -16,7 +16,8 @@ assert.equal(nextFocus(center, [], 'up'), -1);
 assert.equal(go(box(300, 0), { list: box(0, 60, 1000, 40), far: box(300, 300) }, 'down'), 'list');
 assert.equal(go(box(0, 60, 1000, 40), { a: box(0, 0), mid: box(480, 0), z: box(960, 0) }, 'up'), 'mid', 'a wide row leads to what is above its middle');
 assert.equal(go(box(0, 0), { neighbour: box(50, 6), below: box(0, 200) }, 'down'), 'below', 'a slightly lower neighbour is not "down"');
-assert.equal(go(box(0, 0), { straight: box(200, 0), diagonal: box(60, 45) }, 'right'), 'diagonal', 'near and slightly aside beats far and straight');
+assert.equal(go(box(0, 0), { straight: box(0, 200), diagonal: box(45, 60) }, 'down'), 'diagonal', 'near and slightly aside beats far and straight');
+assert.equal(go(box(0, 0), { straight: box(200, 0), diagonal: box(60, 45) }, 'right'), 'straight', 'but a row is followed to its end');
 assert.equal(go(box(0, 0), { straight: box(100, 0), diagonal: box(60, 120) }, 'right'), 'straight');
 
 // A card with a button inside it.

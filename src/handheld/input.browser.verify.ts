@@ -101,6 +101,8 @@ try {
   assert.equal(await focus(), 'field2', 'all of a form comes before the button under it, however far apart its fields are');
   await press('down');
   assert.equal(await focus(), 'footer');
+  await press('right');
+  assert.equal(await focus(), 'far', 'an item cut off by its list is only where it shows, not in the row below');
   await focusOn('busy');
   await press('a');
   await evaluate('await new Promise((r) => setTimeout(r, 300)); await frames();');

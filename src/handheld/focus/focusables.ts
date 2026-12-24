@@ -40,8 +40,12 @@ function scrollerOf(el: Element, how: RegExp, known = new Map<Element, Element |
   return known.get(parent)!;
 }
 
-const intersects = (a: Rect, b: Rect): boolean =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+/** The part of `a` inside `b`, if any. */
+function overlap(a: Rect, b: Rect): Rect | null {
+  const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
+  const top = Math.max(a.top, b.top), bottom = Math.min(a.bottom, b.bottom);
+  return left < right && top < bottom ? { left, top, right, bottom } : null;
+}
 
 let marked: HTMLElement | null = null;
 let padInUse = false;
@@ -119,10 +123,11 @@ function targetsIn(root: HTMLElement, from: HTMLElement | null, near: boolean): 
     const rect = el.getBoundingClientRect();
     if ((near && isFar(rect)) || !canFocus(el)) continue;
     const scroller = scrollerOf(el, HIDES_CONTENT, known);
-    // Items scrolled out of view count only from inside their own list. Seen
-    // from outside, they would sit on top of whatever is really there.
-    if (scroller && !(from && scroller.contains(from)) && !intersects(rect, scroller.getBoundingClientRect())) continue;
-    targets.push({ el, rect });
+    const inside = !scroller || (from && scroller.contains(from));
+    // Of a list seen from outside only what shows counts. The rest would sit on
+    // top of whatever is really there.
+    const shown = inside ? rect : overlap(rect, scroller.getBoundingClientRect());
+    if (shown) targets.push({ el, rect: shown });
   }
   return targets;
 }

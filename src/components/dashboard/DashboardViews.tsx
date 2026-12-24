@@ -122,7 +122,13 @@ function ProjectName({ project, model }: { project: ProjectMeta; model: Dashboar
 function ProjectActions({ project, props, model }: { project: ProjectMeta; props: DashboardProps; model: DashboardModel }) {
   const t = useT();
   if (model.rename.confirmId === project.id) {
+    // The button keeps asking on the desktop. By pad or touch it would lie under the next press on this card.
+    const handheld = getUiMode() === 'handheld';
+    const takeBack = handheld ? () => model.rename.setConfirmId(null) : undefined;
     return <button
+      autoFocus={handheld}
+      onBlur={takeBack}
+      onKeyDown={takeBack && ((event) => { if (event.key === 'Escape') takeBack(); })}
       onClick={() => {
         void model.transfer.run(props.onDelete(project.id).then(() => t('已永久删除「{name}」', { name: project.name })));
         model.rename.setConfirmId(null);

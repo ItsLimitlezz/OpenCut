@@ -5,6 +5,8 @@ export interface Rect { readonly left: number; readonly top: number; readonly ri
 const OFF_AXIS_WEIGHT = 3;
 /** Breaks ties between targets in the same row or column. */
 const CENTER_WEIGHT = 0.1;
+/** More than any distance on a screen. */
+const OTHER_ROW = 1e6;
 
 /** `rect` seen as if `dir` were always "right": near/far along the way, lo/hi across it. */
 function along(rect: Rect, dir: Dir): { near: number; far: number; lo: number; hi: number } {
@@ -19,6 +21,7 @@ function along(rect: Rect, dir: Dir): { near: number; far: number; lo: number; h
 /** Index of the candidate to focus when moving `dir` from `from`, or -1 at the edge. */
 export function nextFocus(from: Rect, candidates: Rect[], dir: Dir): number {
   const start = along(from, dir);
+  const sideways = dir === 'left' || dir === 'right';
   let best = -1;
   let bestScore = Infinity;
   candidates.forEach((candidate, index) => {
@@ -31,7 +34,9 @@ export function nextFocus(from: Rect, candidates: Rect[], dir: Dir): number {
     const ahead = Math.max(0, to.near - start.far);
     const aside = Math.max(0, to.lo - start.hi, start.lo - to.hi);
     const offCenter = Math.abs((to.lo + to.hi) - (start.lo + start.hi)) / 2;
-    const score = ahead + aside * OFF_AXIS_WEIGHT + offCenter * CENTER_WEIGHT;
+    // Left and right stay in the row while it goes on: the button at the far end of a footer has no other way to it.
+    const row = sideways && !overlaps ? OTHER_ROW : 0;
+    const score = ahead + aside * OFF_AXIS_WEIGHT + offCenter * CENTER_WEIGHT + row;
     if (score < bestScore) {
       best = index;
       bestScore = score;

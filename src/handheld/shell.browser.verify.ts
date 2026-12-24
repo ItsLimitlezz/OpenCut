@@ -235,7 +235,20 @@ try {
   // ── A project opens on its own controls, not on the button that left the last one ──
   await run(`document.querySelector('.hh-topbar button').focus()`);
   await run(`(location.hash = '#/', true)`);
-  await until(`!document.querySelector('.hh-topbar')`, 'the project list');
+  await until(`document.querySelector('[title="Delete"]')`, 'the project list');
+  const asked = `document.querySelectorAll('[title="Delete"]').length < window.cards`;
+  for (const [how, takeBack] of [['B', () => press('b')], ['moving on', () => press('up')]] as const) {
+    await run(`(window.cards = document.querySelectorAll('[title="Delete"]').length, document.querySelector('[title="Delete"]').focus(), true)`);
+    await press('a');
+    assert.equal(await run(asked), true, 'deleting a project asks first');
+    await takeBack();
+    assert.equal(await run(asked), false, `${how} takes the deletion back`);
+  }
+  await run(`document.querySelector('[title="Rename"]').focus()`);
+  await press('a');
+  await press('b');
+  await press('b');
+  assert.equal(await run(`!!document.querySelector('[title="Double-click to rename"]')`), true, 'B leaves the name as it was');
   await run(`(location.hash = '${editor}', true)`);
   await until(`document.querySelector('.hh-timeline-row')`, 'the project again');
   assert.equal(await run(`document.activeElement.getAttribute('aria-label')`), 'Play');

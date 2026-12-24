@@ -40,5 +40,7 @@ export function routePadEvent(event: PadEvent, elapsedMs: number): void {
   // control first, the press would end there: nothing in that view has a menu.
   const ownMenu = target && context === 'main' && action === 'context-menu';
   if (!ownMenu && runPadAction(action, event, elapsedMs)) return;
-  target?.run(action, event.kind === 'axis' ? event.value : 1, elapsedMs);
+  if (target) target.run(action, event.kind === 'axis' ? event.value : 1, elapsedMs);
+  // The project list has no panel to close, but a name or a deletion to take back.
+  else if (action === 'back') document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 }

@@ -25,11 +25,16 @@ html[data-cc-ui='handheld'] .hh-osk { padding-inline:max(6px, calc(50vw / var(--
 html[data-cc-ui='handheld'] :is(.hh-dialogs > *, .cc-workflow-backdrop) > :first-child { max-width:calc(96vw / var(--hh-scale, 1)) !important; max-height:calc(96vh / var(--hh-scale, 1)) !important; }
 html[data-cc-ui='handheld'] .cc-workflow-backdrop { position:fixed; inset:0; z-index:1000; background:rgba(var(--cc-shadow-rgb), .6); }
 html[data-cc-ui='handheld'] .cc-workflow-backdrop:not(:has(> [open])) { display:none; }
+/* Settings: room for the names that larger letters cut off, two of which began alike. */
+html[data-cc-ui='handheld'] .hh-dialogs .cc-float > div:has(> div > nav) { width:1180px !important; }
+html[data-cc-ui='handheld'] .hh-dialogs .cc-float nav { width:250px !important; }
+html[data-cc-ui='handheld'] .hh-dialogs .cc-float nav + div { width:250px !important; }
+html[data-cc-ui='handheld'] .hh-dialogs .cc-float select[style*='118px'] { width:160px !important; flex-basis:160px !important; }
 /* The design style panel hangs from its top edge. */
 html[data-cc-ui='handheld'] .hh-dialogs [style*='top: 92px'] { top:56px !important; max-height:calc(100vh / var(--hh-scale, 1) - 68px) !important; }
 /* Larger controls make the export settings taller than the screen: they scroll, the export button stays. */
-html[data-cc-ui='handheld'] .cc-export-panel { display:flex; flex-direction:column; }
-html[data-cc-ui='handheld'] .cc-export-layout { flex:1; min-height:0; grid-template-rows:minmax(0, 1fr); }
+html[data-cc-ui='handheld'] .cc-export-panel { width:840px; display:flex; flex-direction:column; }
+html[data-cc-ui='handheld'] .cc-export-layout { flex:1; min-height:0; grid-template:minmax(0, 1fr) / 190px minmax(0, 1fr); }
 html[data-cc-ui='handheld'] .cc-export-main { min-height:0; }
 html[data-cc-ui='handheld'] .cc-export-sidebar { overflow-y:auto; }
 /* Why an export failed would otherwise wait below the settings, out of sight. */
@@ -54,6 +59,8 @@ html[data-cc-ui='handheld'] :is(
   & a:not(.cc-header-btn) { padding-block:calc(12px * var(--hh-unit)); }
   & a.cc-header-btn { width:calc(44px * var(--hh-unit)) !important; height:calc(44px * var(--hh-unit)) !important; }
   & :is(button, summary) > svg, & button > span > svg:only-child { width:calc(20px * var(--hh-unit)); height:calc(20px * var(--hh-unit)); }
+  & button:has(> svg:only-child, > span:only-child > svg:only-child) { align-items:center; justify-content:center; }
+  & button > svg:only-child { display:inline-block !important; vertical-align:middle; }
   & button > span:has(> svg:only-child) { min-width:calc(20px * var(--hh-unit)); }
 }
 

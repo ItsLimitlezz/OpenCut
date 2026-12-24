@@ -137,6 +137,10 @@ function Main({ root, openSheet }: { root: RefObject<HTMLDivElement | null>; ope
         </div>
         <button id="footer" style={{ width: 200, height: 44 }}>footer</button>
       </div>
+      <div style={{ position: 'absolute', left: 840, top: 140, width: 120, height: 130, overflowY: 'auto' }}>
+        <button id="half" style={{ width: 90, height: 44, marginTop: 110 }}>half</button>
+      </div>
+      <button id="far" style={{ position: 'absolute', left: 1000, top: 290, width: 90, height: 24 }}>far</button>
       <button id="busy" disabled={busy} style={{ position: 'absolute', left: 1000, top: 140, width: 90, height: 44 }} onClick={() => setBusy(true)}>busy</button>
       <button id="beside" style={{ position: 'absolute', left: 1100, top: 140, width: 90, height: 44 }}>beside</button>
       <span style={{ position: 'absolute', left: 1120, top: 220 }}>
