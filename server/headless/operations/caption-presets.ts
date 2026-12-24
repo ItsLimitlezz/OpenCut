@@ -60,7 +60,8 @@ export const captionPresetOperations: readonly Operation[] = [
       if (captionTrackId && !trackId) throw new ApiError('not_found', `No caption track ${captionTrackId} on this timeline.`);
       const captions = trackId ? captionsOnTrack(timeline, trackId) : timeline.captions;
       if (!captions) throw new ApiError('invalid_request', 'There are no captions here to save the look of. Turn them on with edit_captions action=enable first.');
-      const { template, styleOverride, pacing, motionPreset } = captions;
+      // Without a motion preset, applying the look would keep the motion that the captions have then.
+      const { template, styleOverride, pacing, motionPreset = 'none' } = captions;
       const preset = await storeCaptionPreset(projectId, async () => ({
         id: randomUUID(), projectId, name: name.trim(), createdAt: Date.now(), template, styleOverride, pacing, motionPreset,
       }));

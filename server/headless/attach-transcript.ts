@@ -81,6 +81,9 @@ function audioWithWords(clip: TimelineItem, asset: MediaAsset, fps: number): Tim
   const transcript = wordsBetween(asset.transcript!, (window.startFrame / fps) * 1000, (window.endFrame / fps) * 1000);
   if (!transcript.length) return null;
   const silence = Math.max(0, msToFrame(transcript[0]!.start, fps) - Math.round(window.startFrame));
+  const durationInFrames = Math.min(editedStreamFrames(transcript, new Set(), fps), clip.durationInFrames - silence);
+  // What a fade did to silence that is gone, it must not do to the words now.
+  const shorter = (fade: number | undefined, by: number) => fade && Math.max(0, fade - by);
   return {
     ...clip,
     ...NO_WORD_EDITS,
@@ -89,7 +92,9 @@ function audioWithWords(clip: TimelineItem, asset: MediaAsset, fps: number): Tim
     // Counts frames of the words from now on.
     srcInFrame: 0,
     startFrame: clip.startFrame + silence,
-    durationInFrames: Math.min(editedStreamFrames(transcript, new Set(), fps), clip.durationInFrames - silence),
+    durationInFrames,
+    fadeInFrames: shorter(clip.fadeInFrames, silence),
+    fadeOutFrames: shorter(clip.fadeOutFrames, clip.durationInFrames - silence - durationInFrames),
     ...(clip.keyframes && silence ? { keyframes: splitItemKeyframes(clip.keyframes, silence)[1] } : {}),
   };
 }

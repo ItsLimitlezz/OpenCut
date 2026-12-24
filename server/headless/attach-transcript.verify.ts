@@ -15,7 +15,7 @@ function assertNothingMoved(before: ReadonlyMap<number, number>, clips: Paramete
 {
   const volume = { volume: [{ frame: 0, value: 1 }, { frame: 40, value: 0 }] };
   const project = await narrated([voice], [
-    clipOf(voice, { id: 'whole', keyframes: volume }),
+    clipOf(voice, { id: 'whole', keyframes: volume, fadeInFrames: 30, fadeOutFrames: 100 }),
     clipOf(voice, { id: 'trimmed', startFrame: 400, srcInFrame: 45, durationInFrames: 60 }),
     clipOf(voice, { id: 'left', startFrame: 500, durationInFrames: 70 }),
     clipOf(voice, { id: 'right', startFrame: 570, srcInFrame: 70, durationInFrames: 230 }),
@@ -38,6 +38,7 @@ function assertNothingMoved(before: ReadonlyMap<number, number>, clips: Paramete
   assert.equal(await project.captions(), 'One@20 two@40 three@60 four@100 five@110 six@200 two@400 three@415 One@520 two@540 three@570 four@600 five@610 six@700');
   const [whole] = clips;
   assert.deepEqual(whole!.keyframes!.volume!.map(({ frame, value }) => [frame, value]), [[0, 0.5], [20, 0]], 'the volume changes when it did before');
+  assert.deepEqual([whole!.fadeInFrames, whole!.fadeOutFrames], [10, 10], 'a fade ends and begins where it did');
   assert.deepEqual([whole!.transcriptGenerationId, whole!.transcript![3]!.id], ['generation-voice', 'w3']);
 
   // Again it does nothing, also after the words were edited.

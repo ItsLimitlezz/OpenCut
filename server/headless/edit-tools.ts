@@ -317,7 +317,7 @@ const TOOL_TEXT: Record<string, { readonly description: string; readonly omit?: 
   },
   edit_captions: {
     description: 'Turn captions on or off and edit their template, style, animation, layout, text and sources. '
-      + 'Captions need a clip that already has a transcript. '
+      + 'Captions need a clip that already has a transcript. enable shows the words of one clip only, so for a video that clean_script cut into several clips use source_set {"mode":"timeline"} after it. '
       + 'These actions take their fields as JSON text in json: '
       + 'style {"fontFamily","sizePx","weight","color","textAlign","highlightColor","strokeColor","strokeWidth","background","textTransform","wordsPerPage","pacing":"phrase"|"word"}, with sizePx in pixels of the canvas. '
       + 'layout {"preset":"bottom-center","offsetXRatio","offsetYRatio","scale"} places all captions as one block. '

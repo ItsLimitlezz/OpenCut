@@ -141,7 +141,7 @@ occ remote inspect --project "$project" --args '{"tool":"clean_script","args":{"
 
 `retakes` in the answer lists sentences that are started again. They stay until you pass their `removeWords` on. A video that plays beside its own separate sound is refused, because cutting one alone would put them out of step.
 
-Clean first and then do the captions: `edit_captions` with `"action": "bilingual"` shows a second language, one line that you wrote for each entry of `secondLanguage.lines` in `read_captions`, and those lines keep their times. `save_caption_preset` keeps the look of the captions for later use in the same project, and `"action": "preset_apply"` brings it back.
+Clean first and then do the captions. `edit_captions` with `"action": "enable"` captions one clip, so after a cut follow it with `"action": "source_set"` and `"json": "{\"mode\":\"timeline\"}"`, which captions all of them. `"action": "bilingual"` shows a second language, one line that you wrote for each entry of `secondLanguage.lines` in `read_captions`, and those lines keep their times. `save_caption_preset` keeps the look of the captions for later use in the same project, and `"action": "preset_apply"` brings it back.
 
 The API does not translate, isolate people or voices, or generate media.
 

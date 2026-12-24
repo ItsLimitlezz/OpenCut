@@ -85,6 +85,10 @@ const REMOVE_FIRST_TAKE = (itemId: string) => [{ itemId, from: 1, to: 4 }];
   assert.equal(await project.captions(), 'press@10 the@20 red@30 button@45 now@75 done@95');
   const { pages } = await project.inspect('read_captions');
   assert.equal(pages.flatMap(({ words }: { words: Array<{ text: string }> }) => words.map(({ text }) => text)).join(' '), 'press the red button now done');
+  // Captions that are turned on only now need every piece as their source.
+  await project.edit('edit_captions', { action: 'source_set', json: '{"mode":"clear"}' });
+  await project.edit('edit_captions', { action: 'source_set', json: '{"mode":"timeline"}' });
+  assert.equal((await project.inspect('read_captions')).pages.length, pages.length);
   const again = await project.edit('clean_script', { track: 'V1', only: 'fillers,silence', silence: 'compress:500' });
   assert.equal(again.changed, false, 'there is nothing left to clean');
 }
@@ -170,12 +174,44 @@ for (const asset of [voice, film]) {
   await project.rejected('clean_script', { itemId: 'film', only: 'noise' }, /only must be/);
   await refused(project.edit('clean_script', { removeWord: [] }), 'invalid_request', /removeWord/);
   await refused(project.inspect('clean_script', { itemId: 'film' }), 'invalid_request', /dryRun true only/);
-  const { clips, moved } = await project.edit('clean_script', { itemId: 'film' });
+  const { clips, moved, warning } = await project.edit('clean_script', { itemId: 'film' });
   assert.equal(clips[0].removedFrames, 15);
+  assert.equal(warning, '"film.mp4" (pair) moved by -15 frames and is out of step with "film.mp4" (sound), which moved by 0. '
+    + '"film.mp4" (linked) moved by -15 frames and is out of step with "voice.wav" (partner), which moved by 0.');
   assert.deepEqual(moved.map(({ itemId }: { itemId: string }) => itemId), ['zoomed', 'pair', 'linked']);
   // The word is in the video, but not in what this clip plays of it.
   const { clips: [none], changed } = await project.edit('clean_script', { removeWords: [{ itemId: clips[0].pieces[1].itemId, from: 9, to: 10 }] });
   assert.deepEqual([changed, none.removedFrames, none.alreadyGone[0].text], [false, 0, 'done']);
+}
+
+// A cut that moves a clip away from its sound must not make it look like a clip without one.
+{
+  const project = await narrated([film], [
+    clipOf(film, withWords({ durationInFrames: 100 })),
+    clipOf(film, withWords({ id: 'pair', startFrame: 100, durationInFrames: 200 })),
+    clipOf(film, { id: 'sound', kind: 'audio', track: 'track_a1', startFrame: 100, durationInFrames: 200 }),
+  ]);
+  await project.rejected('clean_script', { track: 'V1' }, /\(pair\) belongs together with "film\.mp4" \(sound\)/);
+}
+
+// A clip begins and ends as before, also if the piece with its fade or transition is what goes.
+{
+  const transition = (id: string, outgoingItemId: string, incomingItemId: string) => (
+    { id, type: 'cross-dissolve' as const, trackId: 'track_v1', outgoingItemId, incomingItemId, durationInFrames: 10 }
+  );
+  const project = await narrated([film], [
+    clipOf(film, { id: 'intro', durationInFrames: 50 }),
+    // From just before "Um" to the end of "done".
+    clipOf(film, withWords({ startFrame: 50, srcInFrame: 8, durationInFrames: 242, fadeInFrames: 12, fadeOutFrames: 14 })),
+    clipOf(film, { id: 'outro', startFrame: 292, durationInFrames: 50 }),
+  ], { transitions: [transition('in', 'intro', 'film'), transition('out', 'film', 'outro')] });
+  const { clips: [{ pieces }] } = await project.edit('clean_script', { removeWords: [{ itemId: 'film', from: 10, to: 11 }] });
+  const clips = await project.items();
+  assert.equal(heard(clips.slice(1, -1)), '25-200');
+  assert.deepEqual([clips[1]!.fadeInFrames, clips[1]!.fadeOutFrames, clips.length], [12, 14, 3]);
+  assert.deepEqual((await project.timeline()).transitions!.map(({ id, outgoingItemId, incomingItemId }) => [id, outgoingItemId, incomingItemId]), [
+    ['in', 'intro', pieces[0].itemId], ['out', pieces[0].itemId, 'outro'],
+  ]);
 }
 
 // A few frames without words before or after a cut would only flash up, so they go with it. More of them stay.
@@ -202,7 +238,16 @@ for (const asset of [voice, film]) {
   const short = recording(words, 'video');
   const project = await narrated([short], [clipOf(short, withWords({ transcript: words }))]);
   const { clips: [clip], changed } = await project.edit('clean_script', { track: 'V1' });
-  assert.deepEqual([changed, clip.notCut[0].text, clip.removedFrames], [false, 'uh', 0]);
+  assert.deepEqual([changed, clip.notCut[0].text, clip.removedWords, clip.removedFrames], [false, 'uh', [], 0]);
+}
+
+// A last word that begins and ends in one frame goes with that frame.
+{
+  const words = spoken('one 0-20, uh 40-40');
+  const asset = recording(words, 'video');
+  const project = await narrated([asset], [clipOf(asset, withWords({ transcript: words }))]);
+  await project.edit('clean_script', { track: 'V1' });
+  assert.equal(heard(await project.items()), '0-20 41-300');
 }
 
 // Lines of a second language keep their times, so after a cut they are wrong.
@@ -251,7 +296,7 @@ for (let round = 0; round < 60; round += 1) {
   for (const [index, [, source]] of frames.entries()) assert(!index || source > frames[index - 1]![1], `${label}: something is heard twice`);
   const numbers = (list: Array<{ from: number; to: number }> = []) => list.flatMap((range) => Array.from({ length: range.to - range.from }, (_, index) => range.from + index));
   const notCut = numbers(clip.notCut);
-  const removed = new Set(numbers(clip.removedWords).filter((index) => !notCut.includes(index)));
+  const removed = new Set(numbers(clip.removedWords));
   const visible = heardFrames(before!);
   const captions = [];
   for (const [index, word] of before!.transcript!.entries()) {

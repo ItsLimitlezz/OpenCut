@@ -7,6 +7,7 @@ import type { AgentToolSchema } from '../../src/agent/tool-schema.ts';
 import { cleanActions, cleanSettings, type CleanSettings } from '../../src/agent/tools/clean-script.ts';
 import { TRANSCRIPT_TOOL_SCHEMAS } from '../../src/agent/tools/schemas/transcript-tools.ts';
 import { isTranslationStale } from '../../src/captions/translate.ts';
+import { fitItemToDuration } from '../../src/editor/clipFit.ts';
 import { applyRippleShifts, linkedItemIds } from '../../src/editor/linkGroups.ts';
 import { timelineItemAssetId } from '../../src/editor/mediaAssetUsage.ts';
 import { reduce } from '../../src/editor/reduce.ts';
@@ -149,22 +150,26 @@ function videoCuts(video: Clip, heard: readonly number[], after: Clip, fps: numb
     cutTo(srcStartFrame);
     reached = Math.max(reached, srcEndFrame);
   }
-  cutTo(Math.max(...heard.map((index) => msToFrame(video.transcript[index]!.end, fps))));
+  // A word shorter than a frame is heard in one all the same.
+  cutTo(Math.max(...heard.map((index) => {
+    const { start, end } = video.transcript[index]!;
+    return Math.max(msToFrame(start, fps) + 1, msToFrame(end, fps));
+  })));
   const [first, last] = [cuts[0], cuts.at(-1)];
   if (first && deleted.has(heard[0]!) && first.fromFrame < MIN_END_FRAMES) first.fromFrame = 0;
   if (last && deleted.has(heard.at(-1)!) && video.durationInFrames - last.toFrame < MIN_END_FRAMES) last.toFrame = video.durationInFrames;
   return cuts;
 }
 
-/** Cutting a clip alone would put it out of step with what plays the same recording beside it. */
-function syncProblem(state: TimelineState, clip: TimelineItem, assets: readonly MediaAsset[]): string | null {
+/** The clip that this one has to stay in step with: it is linked to it, or plays the same recording beside it. */
+function inStepWith(state: TimelineState, clip: TimelineItem, assets: readonly MediaAsset[]): TimelineItem | undefined {
   const linked = linkedItemIds(state, [clip.id]).find((id) => id !== clip.id);
   const assetId = timelineItemAssetId(clip, assets);
   const sourceAt = (item: TimelineItem, frame: number) => {
     const part = playedSource(item, state.fps).findLast(({ fromFrame }) => fromFrame <= frame);
     return part && part.srcStartFrame + (frame - part.fromFrame) * (item.kind === 'audio' && hasOperationalTranscript(item) ? 1 : item.playbackRate ?? 1);
   };
-  const other = state.items.find((item) => {
+  return state.items.find((item) => {
     if (item.id === clip.id) return false;
     if (item.id === linked) return true;
     const from = Math.max(item.startFrame, clip.startFrame);
@@ -172,9 +177,26 @@ function syncProblem(state: TimelineState, clip: TimelineItem, assets: readonly 
     return assetId !== undefined && from < to && timelineItemAssetId(item, assets) === assetId
       && Math.abs((sourceAt(item, from) ?? Infinity) - (sourceAt(clip, from) ?? Infinity)) <= 2;
   });
-  return other
-    ? `"${clip.name}" (${clip.id}) belongs together with "${other.name}" (${other.id}) on another track, and cutting only one of them would put them out of step. Remove one of the two first: a video plays its own sound.`
-    : null;
+}
+
+const label = ({ name, id }: TimelineItem) => `"${name}" (${id})`;
+
+function cutProblem(state: TimelineState, clip: TimelineItem, assets: readonly MediaAsset[]): string | null {
+  const other = inStepWith(state, clip, assets);
+  if (other) return `${label(clip)} belongs together with ${label(other)} on another track, and cutting only one of them would put them out of step. Remove one of the two first: a video plays its own sound.`;
+  return clip.kind === 'video' && clip.zoom ? `${label(clip)} has an animated zoom, which would start again after every cut. Remove the zoom first.` : null;
+}
+
+/** Clips that moved up away from what has to stay in step with them. Other tracks stay where they are. */
+function outOfStep(before: TimelineState, after: TimelineState, assets: readonly MediaAsset[]): string[] {
+  const starts = new Map(after.items.map(({ id, startFrame }) => [id, startFrame]));
+  const moved = ({ id, startFrame }: TimelineItem) => (starts.get(id) ?? startFrame) - startFrame;
+  return before.items.filter(moved).flatMap((clip) => {
+    const other = inStepWith(before, clip, assets);
+    return other && moved(other) !== moved(clip)
+      ? [`${label(clip)} moved by ${moved(clip)} frames and is out of step with ${label(other)}, which moved by ${moved(other)}.`]
+      : [];
+  });
 }
 
 /** Move the clips after this one on its track. */
@@ -200,7 +222,28 @@ function applyCuts(state: TimelineState, before: TimelineItem, after: Clip, cuts
   if (pieces.reduce((sum, { durationInFrames }) => sum + durationInFrames, 0) !== before.durationInFrames - plan.removedFrames) {
     throw new Error(`"${before.name}" (${before.id}) cannot be cut. A clip that has to move with a later clip on its track is on a locked track or has no room.`);
   }
-  return { state: next, pieces: pieces as Clip[] };
+  return withOldEnds(state, next, before, pieces as Clip[]);
+}
+
+/** A cut at an end of a clip takes the piece with its fade and its transition away. What is at that end now gets them. */
+function withOldEnds(old: TimelineState, state: TimelineState, { id, fadeInFrames, fadeOutFrames }: TimelineItem, pieces: readonly Clip[]): { readonly state: TimelineState; readonly pieces: Clip[] } {
+  const [first, last] = [pieces[0], pieces.at(-1)];
+  if (!first || !last) return { state, pieces: [] };
+  const ends = pieces.map((piece) => fitItemToDuration({
+    ...piece, ...(piece === first ? { fadeInFrames } : {}), ...(piece === last ? { fadeOutFrames } : {}),
+  }));
+  return {
+    state: {
+      ...state,
+      items: state.items.map((item) => ends.find((piece) => piece.id === item.id) ?? item),
+      transitions: old.transitions?.map((transition) => ({
+        ...transition,
+        incomingItemId: transition.incomingItemId === id ? first.id : transition.incomingItemId,
+        outgoingItemId: transition.outgoingItemId === id ? last.id : transition.outgoingItemId,
+      })),
+    },
+    pieces: ends,
+  };
 }
 
 /** Consecutive numbers as ranges, with what was said. */
@@ -250,6 +293,7 @@ function namedWords(clips: readonly TimelineItem[], removeWords: readonly WordRa
 /** Throws an error for the caller. Nothing has changed then. */
 export function cleanScript(args: JsonObject, { getState, getDoc, commands }: AgentContext): JsonObject {
   const original = getState();
+  const { assets } = getDoc();
   const { fps } = original;
   const settings = cleanSettings(args, fps);
   const removeWords = (args.removeWords ?? []) as WordRange[];
@@ -282,8 +326,8 @@ export function cleanScript(args: JsonObject, { getState, getDoc, commands }: Ag
     const ignored = (named.get(id) ?? []).filter((index) => !heard.includes(index));
     let pieces: Clip[] = [clip];
     if (removed.length || pauses.length || (clip.kind === 'audio' && after.cutPadFrames !== clip.cutPadFrames)) {
-      const problem = syncProblem(state, clip, getDoc().assets)
-        ?? (clip.kind === 'video' && clip.zoom ? `"${clip.name}" (${id}) has an animated zoom, which would start again after every cut. Remove the zoom first.` : null);
+      // As it was: an earlier cut may already have moved this clip away from the one beside it.
+      const problem = cutProblem(original, original.items.find((item) => item.id === id)!, assets);
       if (problem) throw new Error(problem);
       const cuts = clip.kind === 'video' ? videoCuts(clip, heard, after, fps) : null;
       ({ state, pieces } = applyCuts(state, clip, after, cuts));
@@ -302,7 +346,7 @@ export function cleanScript(args: JsonObject, { getState, getDoc, commands }: Ag
     reports.push({
       itemId: id,
       name: clip.name,
-      removedWords: ranges(clip, removed, reason),
+      removedWords: ranges(clip, removed.filter((index) => !notCut.includes(index)), reason),
       pauses,
       removedFrames: clip.durationInFrames - pieces.reduce((sum, { durationInFrames }) => sum + durationInFrames, 0),
       ...(notCut.length ? { notCut: ranges(clip, notCut, () => 'too short to cut, or spoken together with a word that stays') } : {}),
@@ -315,6 +359,10 @@ export function cleanScript(args: JsonObject, { getState, getDoc, commands }: Ag
   const starts = new Map(original.items.map(({ id, startFrame }) => [id, startFrame]));
   const staleBefore = new Set(captionTrackEntries(original).filter(({ captions }) => captions && isTranslationStale(captions, original.items, fps)).map(({ id }) => id));
   const stale = captionTrackEntries(state).some(({ id, captions }) => captions && !staleBefore.has(id) && isTranslationStale(captions, state.items, fps));
+  const warnings = [
+    ...outOfStep(original, state, assets),
+    ...(stale ? ['The second language of the captions no longer fits their times. Send its lines again with edit_captions action=bilingual.'] : []),
+  ];
   if (!args.dryRun && state !== original) {
     commands.applyState(state);
     const places = ({ items }: TimelineState) => JSON.stringify(items.map(({ id, startFrame, durationInFrames }) => [id, startFrame, durationInFrames]));
@@ -339,6 +387,6 @@ export function cleanScript(args: JsonObject, { getState, getDoc, commands }: Ag
       .map(({ id, startFrame }) => ({ itemId: id, startFrame })),
     retakes: retakesIn(remaining),
     ...(silent.length ? { withoutWords: silent.map(({ id }) => id) } : {}),
-    ...(stale ? { warning: 'The second language of the captions no longer fits their times. Send its lines again with edit_captions action=bilingual.' } : {}),
+    ...(warnings.length ? { warning: warnings.join(' ') } : {}),
   };
 }

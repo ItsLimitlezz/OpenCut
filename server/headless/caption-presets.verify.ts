@@ -34,6 +34,14 @@ const json = (value: unknown) => JSON.stringify(value);
   assert.equal(applied, 'Loud');
   assert.deepEqual(await captions(), loud);
 
+  // A look without motion takes away the motion that is there.
+  const still = await project();
+  await still.edit('edit_captions', { action: 'enable' });
+  await still.call('save_caption_preset', { name: 'Still' });
+  await still.edit('edit_captions', { action: 'animation', motionPreset: 'pop' });
+  await still.edit('edit_captions', { action: 'preset_apply', presetName: 'Still' });
+  assert.equal((await still.inspect('read_captions')).motionPreset, 'none');
+
   // It is on disk: a new process finds it.
   const script = `const { captionPresets } = await import(${json(new URL('./caption-presets.ts', import.meta.url).href)});
     console.log(JSON.stringify(await captionPresets.list(${json(id)})));`;
