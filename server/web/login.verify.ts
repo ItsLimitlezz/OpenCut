@@ -74,6 +74,26 @@ assert.equal((await ask('/login', { method: 'DELETE' })).status, 405);
 assert.match((await ask('/login', { headers: { 'Accept-Language': 'it-IT,it;q=0.9,en;q=0.8' } })).text, /<html lang="it">[^]*Accedi/);
 assert.equal(loginText('de-DE,it').lang, 'en');
 
+// ── The layout ──
+// It stays on the way through the pages, and is never more than one of two words.
+{
+  const wanted = '?ui=handheld';
+  const { text } = await ask(`/login${wanted}`);
+  assert.match(text, /<html lang="en" data-ui="handheld">/);
+  assert(text.includes('action="/login?ui=handheld"'));
+  assert((await ask(`/invite${wanted}`)).text.includes('href="/login?ui=handheld"'));
+  // The editor opens the login without it.
+  assert((await ask('/login', { headers: { Referer: `${ORIGIN}/${wanted}` } })).text.includes('action="/login?ui=handheld"'));
+  assert.equal((await ask('/logout', { method: 'POST', headers: { Referer: `${ORIGIN}/${wanted}#/editor/1` } })).headers.location, '/login?ui=handheld');
+  for (const query of ['?ui=//evil.example', '?ui=handheld%0d%0aX:1', '?ui=%22%3E%3Cscript%3E', '?next=//evil.example', '?ui=', '?x=ui=handheld']) {
+    assert.equal((await ask(`/logout${query}`, { method: 'POST' })).headers.location, '/login', query);
+    assert.equal((await ask(`/login${query}`)).text, (await ask('/login')).text, query);
+  }
+  // The keyboard for a controller begins with the letters of the reader.
+  assert.match((await ask('/login', { headers: { 'Accept-Language': 'ru' } })).text, /aria-label="Экранная клавиатура" hidden>\n<div>[^]*?>й</);
+  assert.doesNotMatch((await ask('/logout')).text, /<div id="osk"/);
+}
+
 // ── An invitation ──
 const { code, user } = accounts.addUser({ login: 'ana', name: '<b>Ana</b>', isAdmin: true });
 {
@@ -99,6 +119,7 @@ const cookie = cookieOf(first);
 const tokenOf = (text: string) => text.split('=')[1]!;
 assert.deepEqual(accounts.sessionFor(tokenOf(cookie))?.user, user);
 assert.equal((await ask('/login', { headers: { Cookie: cookie } })).headers.location, '/', 'no form for somebody who is in');
+assert.equal((await ask('/login?ui=desktop', { headers: { Cookie: cookie } })).headers.location, '/?ui=desktop');
 const next = await logIn('ana', PASSWORD, { Cookie: cookie });
 assert.notEqual(cookieOf(next), cookie);
 assert.equal(accounts.sessionFor(tokenOf(cookie)), null, 'one browser has one session');

@@ -3,8 +3,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ApiError } from '../headless/contract.ts';
 import { loopbackHost } from '../project-store-http-auth.ts';
 import { type AccountStore, SESSION_MS } from './accounts.ts';
-import { badInvitationPage, invitationPage, LOGIN_PAGE_POLICY, logInPage, logOutPage, problemPage } from './login-page.ts';
-import { loginText, type LoginText } from './login-text.ts';
+import { layoutQuery } from './layout.ts';
+import { badInvitationPage, invitationPage, LOGIN_PAGE_POLICY, logInPage, logOutPage, problemPage, type Visit } from './login-page.ts';
+import { loginText } from './login-text.ts';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './passwords.ts';
 
 const MAX_FORM_BYTES = 16 * 1024;
@@ -94,26 +95,27 @@ interface Form {
   readonly req: IncomingMessage;
   readonly res: ServerResponse;
   readonly options: LoginOptions;
-  readonly text: LoginText;
+  readonly visit: Visit;
   readonly fields: URLSearchParams;
 }
 
 /** The token is always a new one, and whoever was logged in here before no longer is. */
-function openEditor({ req, res, options }: Form, token: string): void {
+function openEditor({ req, res, options, visit }: Form, token: string): void {
   const old = sessionToken(req);
   if (old) options.accounts.logOut(old);
   res.setHeader('Set-Cookie', sessionCookie(req, options, token, SESSION_MS / 1000));
-  redirect(res, '/');
+  redirect(res, `/${visit.layout}`);
 }
 
 async function logIn(form: Form): Promise<void> {
-  const { req, res, options, text, fields } = form;
+  const { req, res, options, visit, fields } = form;
+  const { text } = visit;
   const login = (fields.get('login') ?? '').trim().slice(0, 64);
   const limits = [[`login ${login.toLowerCase()}`, FAILURES_PER_LOGIN], [`address ${addressOf(req)}`, FAILURES_PER_ADDRESS]] as const;
   const wait = countAttempt(limits);
   if (wait > 0) {
     res.setHeader('Retry-After', Math.ceil(wait / 1000));
-    return answer(res, 429, logInPage(text, { login, error: text.tooMany.replace('{0}', String(Math.ceil(wait / 60_000))) }));
+    return answer(res, 429, logInPage(visit, { login, error: text.tooMany.replace('{0}', String(Math.ceil(wait / 60_000))) }));
   }
   let token: string | null;
   try {
@@ -122,33 +124,33 @@ async function logIn(form: Form): Promise<void> {
     forgetAttempt(limits); // Nobody looked at the password.
     throw error;
   }
-  if (token === null) return answer(res, 401, logInPage(text, { login, error: text.wrong }));
+  if (token === null) return answer(res, 401, logInPage(visit, { login, error: text.wrong }));
   forgetAttempt(limits);
   openEditor(form, token);
 }
 
 async function acceptInvitation(form: Form): Promise<void> {
-  const { res, options: { accounts }, text, fields } = form;
+  const { res, options: { accounts }, visit, fields } = form;
   const code = fields.get('code') ?? '';
   const password = fields.get('password') ?? '';
   const user = accounts.invitedUser(code);
-  if (!user) return answer(res, 410, badInvitationPage(text));
+  if (!user) return answer(res, 410, badInvitationPage(visit));
   if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
-    return answer(res, 400, invitationPage(text, { login: user.login, code, error: text.passwordLength }));
+    return answer(res, 400, invitationPage(visit, { login: user.login, code, error: visit.text.passwordLength }));
   }
   const token = await accounts.acceptInvitation(code, password);
-  if (token === null) return answer(res, 410, badInvitationPage(text));
+  if (token === null) return answer(res, 410, badInvitationPage(visit));
   openEditor(form, token);
 }
 
-async function logOut({ req, res, options }: Form): Promise<void> {
+async function logOut({ req, res, options, visit }: Form): Promise<void> {
   const token = sessionToken(req);
   if (token) options.accounts.logOut(token);
   res.setHeader('Set-Cookie', sessionCookie(req, options, '', 0));
-  redirect(res, '/login');
+  redirect(res, `/login${visit.layout}`);
 }
 
-const PAGES: Readonly<Record<string, { readonly show: (text: LoginText) => string; readonly submit: (form: Form) => Promise<void> }>> = {
+const PAGES: Readonly<Record<string, { readonly show: (visit: Visit) => string; readonly submit: (form: Form) => Promise<void> }>> = {
   '/login': { show: logInPage, submit: logIn },
   '/invite': { show: invitationPage, submit: acceptInvitation },
   '/logout': { show: logOutPage, submit: logOut },
@@ -166,6 +168,7 @@ export async function handleLogin(req: IncomingMessage, res: ServerResponse, opt
   const page = Object.hasOwn(PAGES, path) ? PAGES[path] : undefined;
   if (!page) return false;
   const text = loginText(req.headers['accept-language']);
+  const visit: Visit = { text, layout: layoutQuery(req) };
   for (const [name, value] of Object.entries({
     'Content-Security-Policy': LOGIN_PAGE_POLICY,
     'Cache-Control': 'no-store',
@@ -177,32 +180,32 @@ export async function handleLogin(req: IncomingMessage, res: ServerResponse, opt
   })) res.setHeader(name, value);
   if (req.method === 'GET' || req.method === 'HEAD') {
     const token = sessionToken(req);
-    if (path === '/login' && token && options.accounts.sessionFor(token)) redirect(res, '/');
-    else answer(res, 200, page.show(text));
+    if (path === '/login' && token && options.accounts.sessionFor(token)) redirect(res, `/${visit.layout}`);
+    else answer(res, 200, page.show(visit));
     return true;
   }
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'GET, HEAD, POST');
-    answer(res, 405, problemPage(text, text.notFromHere));
+    answer(res, 405, problemPage(visit, text.notFromHere));
     return true;
   }
   if (!isFromHere(req, options)) {
     req.resume();
-    answer(res, 403, problemPage(text, text.notFromHere));
+    answer(res, 403, problemPage(visit, text.notFromHere));
     return true;
   }
   const fields = await readForm(req);
   if (!fields) {
     res.setHeader('Connection', 'close');
-    answer(res, 413, problemPage(text, text.passwordLength));
+    answer(res, 413, problemPage(visit, text.passwordLength));
     return true;
   }
   try {
-    await page.submit({ req, res, options, text, fields });
+    await page.submit({ req, res, options, visit, fields });
   } catch (error) {
     if (!(error instanceof ApiError) || error.code !== 'unavailable') throw error;
     res.setHeader('Retry-After', 60);
-    answer(res, 503, problemPage(text, text.busy));
+    answer(res, 503, problemPage(visit, text.busy));
   }
   return true;
 }
