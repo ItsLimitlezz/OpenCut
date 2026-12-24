@@ -95,6 +95,7 @@ for (const [args, message] of [
   [['create', 'cutter', '--scopes', 'read', '--expires-in', '0d'], /90m, 12h or 30d/],
   [['create', 'cutter', '--scopes', 'read', '--expires', '30d'], /unknown flag --expires/],
   [['create', 'cutter', '--scopes', 'read,create', '--project', project.id], /cannot create projects/],
+  [['create', 'cutter', '--scopes', 'read,operate', '--project', project.id], /about all projects/],
   [['create', 'cutter', '--scopes', 'read', '--project'], /--project needs a value/],
 ] as const) await refused(args, message);
 
@@ -120,10 +121,10 @@ assert(!plain.stderr.includes(token.split('.')[2]!), 'the secret stays off stder
 assert.deepEqual(await principalForToken(limited.token), {
   id: limited.key.id,
   name: 'reviewer',
-  scopes: SCOPES.filter((scope) => scope !== 'create'),
+  scopes: SCOPES.filter((scope) => scope !== 'create' && scope !== 'operate'),
   projectId: project.id,
 });
-assert.deepEqual((await principalForToken(everything.token))?.scopes, SCOPES);
+assert.deepEqual((await principalForToken(everything.token))?.scopes, SCOPES.filter((scope) => scope !== 'operate'), 'that one has to be named');
 assert.equal(limited.key.expiresAt, undefined);
 
 // An expired key, written the way time would leave it.

@@ -32,9 +32,21 @@ export async function runCommand(commandLine: CommandLine): Promise<void> {
       const { runServeCommand } = await import('./commands/serve.ts');
       return runServeCommand(subLine(commandLine, positionals), json);
     }
+    case 'status': {
+      const { runStatusCommand } = await import('./commands/status.ts');
+      return runStatusCommand(subLine(commandLine, positionals), json);
+    }
+    case 'logs': {
+      const { runLogsCommand } = await import('./commands/logs.ts');
+      return runLogsCommand(subLine(commandLine, positionals), json);
+    }
     case 'key': {
       const { runKeyCommand } = await import('./commands/key.ts');
       return runKeyCommand(subLine(commandLine, positionals), json);
+    }
+    case 'backup': {
+      const { runBackupCommand } = await import('./commands/backup.ts');
+      return runBackupCommand(subLine(commandLine, positionals), json);
     }
     case 'project':
       return runProjectCommand(positionals, commandLine, json);
@@ -54,6 +66,10 @@ export async function runCommand(commandLine: CommandLine): Promise<void> {
       return runRenderCommand(subLine(commandLine, positionals), json);
     case 'export':
       return runExportCommand(positionals, commandLine, json);
+    case 'verify': {
+      const { runVerifyCommand } = await import('./commands/verify.ts');
+      return runVerifyCommand(subLine(commandLine, positionals), json);
+    }
     case 'where':
       return runWhereCommand(commandLine, json);
     case undefined:

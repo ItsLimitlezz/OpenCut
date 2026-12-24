@@ -13,13 +13,14 @@ export const exportTask: JobTask<ExportInput, ExportResult> = async (input, { fo
   setUploadsDirProvider(uploadDir);
   const project = input.project as ProjectDoc;
   const state = project.timelines.find(({ id }) => id === input.timelineId);
-  // Again, because media and free space may have gone since the export was accepted. All media is local by now.
-  const { plan } = await acceptExportSubmission({ ...input, state } satisfies ExportRequest);
+  // Again, because media and free space may have gone since the export was accepted. The links to originals
+  // are there already, unless this job comes from a backup.
+  const { plan, cleanup } = await acceptExportSubmission({ ...input, state } satisfies ExportRequest, { outputDirectory: folder });
   const codec = plan.media.codec;
   const file = outputFile(folder, codec);
   await renderExportPlan(plan, file, async ({ progress, ...rest }) => {
     update({ ...rest, ...(progress === undefined ? {} : { progress: progress / 100 }) });
-  });
+  }).finally(cleanup);
   assertNonEmptyExportBytes((await stat(file)).size);
   return { codec };
 };

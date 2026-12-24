@@ -15,6 +15,8 @@ const tell = (message: WorkerMessage) => { if (process.connected) process.send!(
 const [{ kind, inputPath, folder, tempDir, paid, buildId }] = await once(process, 'message') as [StartMessage];
 // The service has died, or it wants the job to stop.
 process.once('disconnect', () => void killProcesses(tempDir, process.pid).finally(() => process.exit(1)));
+// Nobody reads this any more when the service has died. That must not end this process before the line above has done its work.
+for (const output of [process.stdout, process.stderr]) output.on('error', () => undefined);
 // Not earlier, in the environment: tsx would have to compile everything again.
 for (const name of ['TMPDIR', 'TMP', 'TEMP']) process.env[name] = tempDir;
 try {
@@ -54,7 +56,7 @@ async function work() {
     async beforePaidRequest(provider) {
       if (current) throw new Error('This job has already sent its paid request.');
       if (!await storePaid({ provider, state: 'submitting' })) {
-        throw new Error('The paid request was not sent, because the service could not record it first.');
+        throw Object.assign(new Error('The paid request was not sent, because the service could not record it first.'), { code: 'paid_request_refused' });
       }
     },
     async paidRequestAccepted(taskId) {

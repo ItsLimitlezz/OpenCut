@@ -27,7 +27,7 @@ const LARGE_HASH_SKIP_BYTES = 1.5 * 1024 * 1024 * 1024;
 export interface LocalMediaImportDependencies {
   stat(path: string): Promise<{ isFile(): boolean; size: number; mtimeMs: number }>;
   hashFile(path: string): Promise<string>;
-  registerReference(directory: string, name: string, sourcePath: string): Promise<void>;
+  registerReference(directory: string, name: string, sourcePath: string, contentHash?: string): Promise<void>;
 }
 
 const DEFAULT_LOCAL_MEDIA_IMPORT_DEPENDENCIES: LocalMediaImportDependencies = {
@@ -124,7 +124,7 @@ export async function importLocalMedia(
   if (!finalInfo.isFile() || finalInfo.size !== sourceInfo.size || finalInfo.mtimeMs !== sourceInfo.mtimeMs) {
     throw new Error('local media source changed during import');
   }
-  await dependencies.registerReference(directory, storedName, sourcePath);
+  await dependencies.registerReference(directory, storedName, sourcePath, contentHash || undefined);
   return { src: `/media/uploads/${storedName}`, storedName, contentHash };
 }
 
@@ -141,9 +141,9 @@ export function localMediaImporter({ store, onStore }: LocalMediaStorage) {
   return (sourcePath: string, originalName: string): Promise<LocalMediaImport> => (
     importLocalMedia(sourcePath, originalName, {
       ...DEFAULT_LOCAL_MEDIA_IMPORT_DEPENDENCIES,
-      registerReference: async (directory, name, path) => {
+      registerReference: async (directory, name, path, contentHash) => {
         await onStore?.(name);
-        await (store ? linkOrCopyFile(path, join(directory, name)) : registerMediaReference(directory, name, path));
+        await (store ? linkOrCopyFile(path, join(directory, name)) : registerMediaReference(directory, name, path, contentHash));
       },
     })
   );

@@ -16,6 +16,7 @@ import { killProcesses } from './job-processes.ts';
 import {
   attemptFolder,
   inputStore,
+  isFinished,
   type Job,
   jobFolder,
   jobStore,
@@ -23,12 +24,14 @@ import {
   readResult,
   removeAttempts,
   removeWork,
+  requeued,
 } from './job-record.ts';
 import { runAttempt } from './job-runner.ts';
 import { withLock } from './lock.ts';
 import { removeLeftover, removeUnrecordedFiles } from './records.ts';
 
-const MAX_UNFINISHED = 20;
+/** Unfinished jobs. The service keeps the frozen input of each on disk and goes on with all of them after a restart. */
+export const MAX_UNFINISHED = { project: 20, library: 50 };
 const KEEP_FINISHED = 200;
 const MAX_INTERRUPTIONS = 3;
 const SAVE_PROGRESS_MS = 5_000;
@@ -69,6 +72,7 @@ const failed = (code: string, retryable: boolean, message: string): Outcome => (
 const INPUT_LOST = failed('service_restarted', true, 'The service stopped before this job finished, and it cannot go on from there. Start it again.');
 const KEEPS_DYING = failed('interrupted_repeatedly', false, `This job was interrupted ${MAX_INTERRUPTIONS} times, perhaps because it needs more memory than the server has. Give the server more, or make the job smaller: export a shorter range or a lower resolution, or transcribe with a smaller speech model.`);
 const SUBMISSION_UNKNOWN = failed('submission_unknown', false, 'This job sent a paid request and stopped before it knew the result. The request was not sent again. Look at the account of the provider before you repeat the job.');
+const NOT_PAID_AGAIN = failed('restored_before_payment', false, 'This job came back with a backup. It was about to send a paid request, which was not sent, because the original job may already have sent it. Look at the account of the provider before you start the job again.');
 const OUTDATED = failed('service_outdated', true, 'OpenChatCut was updated while the service was running. Restart the service, then start the job again.');
 
 let attemptJob = runAttempt;
@@ -80,10 +84,6 @@ export function replaceAttemptRunner(run: typeof runAttempt): typeof runAttempt 
   return previous;
 }
 
-function isFinished({ status }: Job): boolean {
-  return status !== 'queued' && status !== 'running';
-}
-
 function ended({ phase: _phase, tempDir: _temp, cancelRequested: _cancel, ...job }: Job, outcome: Outcome): Job {
   return {
     ...job,
@@ -91,11 +91,6 @@ function ended({ phase: _phase, tempDir: _temp, cancelRequested: _cancel, ...job
     ...(outcome.status === 'completed' ? { progress: 1, processedFrames: job.totalFrames } : {}),
     finishedAt: Date.now(),
   };
-}
-
-/** Back in the queue. The next attempt starts from the beginning. */
-function requeued({ phase: _phase, tempDir: _temp, startedAt: _started, processedFrames: _frames, ...job }: Job, interruptions = job.interruptions): Job {
-  return { ...job, status: 'queued', progress: 0, interruptions };
 }
 
 function log(what: string): (error: unknown) => void {
@@ -189,6 +184,7 @@ async function attempt(entry: ActiveJob): Promise<Outcome | undefined> {
       },
       async onPaid(paid) {
         const { paid: before } = entry.job!;
+        if (paid.state === 'submitting' && entry.job!.restoredAt !== undefined) throw new Error('the original job may have sent it');
         entry.job = { ...entry.job!, paid };
         if (await save(entry)) return;
         // Not sent then. But one that was accepted stays so, on disk or not.
@@ -225,6 +221,7 @@ async function conclude(job: Job, kind: JobKind, signal: AbortSignal): Promise<O
   if (end && 'result' in end) return kind.commit(job, end.result, attemptFolder(job), signal);
   if (job.paid?.state === 'submitting') return SUBMISSION_UNKNOWN;
   if (end) {
+    if (end.error.code === 'paid_request_refused' && job.restoredAt !== undefined) return NOT_PAID_AGAIN;
     log(`job ${job.id} failed`)(end.error.stack ?? end.error.message);
     return end.error.code === 'service_outdated' ? OUTDATED : { status: 'failed', error: kind.failure(end.error) };
   }
@@ -272,11 +269,12 @@ async function follow(entry: ActiveJob): Promise<void> {
 
 function launch(kind: JobKind, id: string, request: JobRequest, principal: Principal): ActiveJob {
   if (stopping) throw serviceStopping();
-  const unfinished = [...active.values()].filter((entry) => (
-    entry.request.projectId === request.projectId && !(entry.job && isFinished(entry.job))
-  ));
-  if (unfinished.length >= MAX_UNFINISHED) {
-    throw new ApiError('conflict', `This project already has ${MAX_UNFINISHED} unfinished jobs. Try again when one has finished, or cancel one.`);
+  const unfinished = [...active.values()].filter(({ job }) => !(job && isFinished(job)));
+  if (unfinished.filter((entry) => entry.request.projectId === request.projectId).length >= MAX_UNFINISHED.project) {
+    throw new ApiError('conflict', `This project already has ${MAX_UNFINISHED.project} unfinished jobs. Try again when one has finished, or cancel one.`);
+  }
+  if (unfinished.length >= MAX_UNFINISHED.library) {
+    throw new ApiError('conflict', `The service already has ${MAX_UNFINISHED.library} unfinished jobs, of all projects together. Try again when some have finished.`);
   }
   const entry = activate(kind, request);
   entry.accepted = accept(entry, id, principal);
@@ -341,6 +339,12 @@ export async function listJobs(projectId: string): Promise<readonly Job[]> {
   // Collected before reading the disk, so that a job which ends meanwhile is not shown as running.
   const live = new Map([...active].filter(([, { request }]) => request.projectId === projectId));
   return (await jobStore.list(projectId)).map((job) => live.get(job.id)?.job ?? job);
+}
+
+/** Of all projects, in the order in which they came. */
+export function unfinishedJobs(): Job[] {
+  return [...active.values()].flatMap(({ job }) => (job && !isFinished(job) ? [job] : []))
+    .sort((left, right) => left.createdAt - right.createdAt);
 }
 
 /** Needs the scope with which this kind of job is started. */

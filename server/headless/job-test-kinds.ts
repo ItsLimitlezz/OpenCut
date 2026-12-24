@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { ProjectDoc } from '../../src/editor/types.ts';
 import { JOB_KINDS, type JobKind, type JobTask } from './job-kinds.ts';
 import { DEFAULT_LIMITS, type JobLimits } from './job-limits.ts';
@@ -11,7 +12,7 @@ import { requireProject, replaceDocument } from './transaction.ts';
 
 if (!process.execArgv.includes(import.meta.url)) process.execArgv.push('--import', import.meta.url);
 
-type Act = 'finish' | 'throw' | 'die' | 'hang' | 'allocate' | 'pay' | 'die-submitting' | 'die-accepted';
+type Act = 'finish' | 'throw' | 'print' | 'die' | 'hang' | 'allocate' | 'pay' | 'die-submitting' | 'die-accepted';
 export type Script = {
   readonly projectId: string;
   /** What each attempt does. */
@@ -38,6 +39,14 @@ const task: JobTask<Script> = async ({ acts, trace }, { update, paid, beforePaid
     return {};
   }
   if (act === 'throw') throw new Error('the task failed');
+  if (act === 'print') {
+    const text = readFileSync(`${trace}.text`, 'utf8');
+    process.stderr.write(text.slice(0, text.length / 2));
+    await delay(200);
+    process.stderr.write(`${text.slice(text.length / 2)}\n`);
+    console.log(text);
+    throw new Error(text);
+  }
   if (act === 'pay' || act === 'die-submitting' || act === 'die-accepted') {
     const first = beforePaidRequest('fake');
     await beforePaidRequest('fake').catch(() => note('second request refused'));

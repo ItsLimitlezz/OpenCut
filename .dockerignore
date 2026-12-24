@@ -25,6 +25,8 @@ public/mediapipe
 public/whisper-cli
 assets/fonts/google
 
+docker/.upgrade-state*
+
 # Private/editor workspace files
 .claude
 .codex

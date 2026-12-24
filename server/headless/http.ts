@@ -21,6 +21,7 @@ import { removeRecordsOf, removeUnfinishedRecords } from './records.ts';
 import { OPERATIONS } from './registry.ts';
 import { PROJECT_ID_PATTERN, RECORD_ID_PATTERN } from './schema.ts';
 import { claimLibrary } from './service-lock.ts';
+import { installServiceLog } from './service-log.ts';
 import { releaseInterruptedEdits } from './transaction.ts';
 import { appendUpload, recoverUploads, removeExpiredUploads } from './uploads.ts';
 
@@ -100,9 +101,11 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
   const dispatcher = createDispatcher(operations);
   let releaseLibrary: (() => void) | undefined;
   let tidying: NodeJS.Timeout | undefined;
+  let endLog: (() => void) | undefined;
   const release = () => {
+    endLog?.(); // First, because the next service writes to the same files.
     releaseLibrary?.();
-    releaseLibrary = undefined;
+    endLog = releaseLibrary = undefined;
   };
 
   async function answer(req: IncomingMessage, res: ServerResponse, signal: AbortSignal): Promise<void> {
@@ -175,6 +178,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
   return {
     async start() {
       releaseLibrary = claimLibrary();
+      endLog = installServiceLog(`OpenChatCut ${appPackage.version}`);
       try {
         await removeUnfinishedRecords();
         await Promise.all([
@@ -185,6 +189,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
         tidying = setInterval(tidy, TIDY_MS).unref();
         resumeJobs(); // Last: recovering artifacts removes files that a job is just storing.
       } catch (error) {
+        console.error('[headless] the service could not start:', error);
         release();
         throw error;
       }

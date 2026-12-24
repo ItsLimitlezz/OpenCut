@@ -162,6 +162,26 @@ async function edits(id: string): Promise<{ readonly name: string; readonly vers
   assert.deepEqual([fourth!.status, tracesIn(accepted.trace).slice(1)], ['completed', ['follow task-9']]);
 }
 
+// Jobs from a backup. The original may have gone on and paid since, so what is free is done again, a request that
+// was accepted is followed, and no new one is sent, also not when the service is killed in between.
+{
+  const fromBackup = { status: 'queued', restoredAt: 1, tempDir: undefined } as const;
+  const free = await leave(fromBackup);
+  const paying = await leave(fromBackup, { acts: ['pay', 'pay'] });
+  const refused = await leave({ ...fromBackup, status: 'running' });
+  await writeResult(attemptFolder(refused.job), { error: { message: 'refused', code: 'paid_request_refused' } });
+  const cancelled = await leave({ ...fromBackup, cancelRequested: true });
+  const accepted = await leave({ ...fromBackup, paid: { provider: 'fake', state: 'accepted', taskId: 'task-9' } });
+  await restart();
+  const [first, second, third, fourth] = await Promise.all([free, paying, refused, accepted].map(({ job }) => finished(job)));
+  assert.deepEqual([(await finished(cancelled.job)).status, tracesIn(cancelled.trace)], ['cancelled', []]);
+  assert.deepEqual([first!.status, first!.interruptions], ['completed', 0]);
+  for (const { error } of [second!, third!]) assert.deepEqual([error!.code, error!.retryable], ['restored_before_payment', false]);
+  assert.deepEqual(tracesIn(paying.trace).filter((line) => !line.startsWith('start')), ['second request refused']);
+  assert.deepEqual(tracesIn(refused.trace), []);
+  assert.deepEqual([fourth!.status, tracesIn(accepted.trace).slice(1)], ['completed', ['follow task-9']]);
+}
+
 // A job of a kind that only a newer version knows is left for that version.
 {
   const { job } = await leave({ kind: 'dream' });

@@ -1,7 +1,6 @@
 // Exports: a timeline as it is now, rendered to a file that clients download.
 import { join } from 'node:path';
 import { exportFailureFrom } from '../../../src/export/exportFailure.ts';
-import { clientErrorMessage } from '../../error-scrub.ts';
 import { uploadDir } from '../../media-dir.ts';
 import { EXPORT_MEDIA, type ExportRequest, ExportRequestError } from '../../plugins/export-plan.ts';
 import { cleanupStaleExportFiles, retainUnresolvedExportRecovery } from '../../plugins/export-runtime.ts';
@@ -12,6 +11,7 @@ import { ApiError } from '../contract.ts';
 import type { JobKind } from '../job-kinds.ts';
 import { DEFAULT_LIMITS } from '../job-limits.ts';
 import type { JobError, TaskError } from '../job-record.ts';
+import { hideHostPaths, redactSecrets } from '../redact.ts';
 import { requireProject, requireRevision } from '../transaction.ts';
 
 type ExportSettings = Pick<
@@ -32,13 +32,9 @@ export type ExportResult = { readonly codec: Codec };
 
 export const outputFile = (folder: string, codec: Codec) => join(folder, `output.${EXPORT_MEDIA[codec].ext}`);
 
-/** One line without host paths. The scrubber alone misses folders with unusual names. */
-export function publicMessage(error: { readonly message: string }): string {
-  let { message } = error;
-  for (const directory of [uploadDir(), runtimeProfile().rootDir]) {
-    message = message.replaceAll(directory, '…');
-  }
-  return clientErrorMessage(message.split('\n', 1)[0]).slice(0, 500);
+/** One line without host paths and secrets. */
+export function publicMessage({ message }: { readonly message: string }): string {
+  return hideHostPaths(redactSecrets(message.split('\n', 1)[0]!)).slice(0, 500);
 }
 
 const MEDIA_MISSING = 'Some media is missing or cannot be read. Import or replace it, then try again.';
@@ -94,7 +90,7 @@ export const exportKind: JobKind<ExportArguments, ExportInput, ExportResult> = {
     if (!timeline) throw new ApiError('not_found', `No timeline ${timelineId ?? ''} in this project.`);
     if (!timeline.items.length) throw new ApiError('export_rejected', 'This timeline is empty. Add a clip before exporting it.');
     const input = { ...settings, project: doc, timelineId: timeline.id };
-    const { plan, materializedPaths } = await acceptExportSubmission({ ...input, state: timeline }, { signal })
+    const { plan, materializedPaths } = await acceptExportSubmission({ ...input, state: timeline }, { signal, outputDirectory: runtimeProfile().rootDir })
       .catch((error: unknown) => { throw exportRefusal(error); });
     return {
       // With local copies of remote media, so that every attempt shows the same.

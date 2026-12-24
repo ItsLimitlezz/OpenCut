@@ -7,11 +7,13 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { projectIdFromProjectStoreKey } from '../../shared/project-store-validation.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
+import { assertSupported, upgradeLibrary } from './library-format.ts';
 import {
   RECEIPT_PHASE,
   ensureJsonImported,
   readAuthoritativeImportReceipt,
 } from './sqlite-migration.ts';
+import { assertNoUnfinishedRestore } from './unfinished-restore.ts';
 
 export interface StoredEntryValue {
   found: boolean;
@@ -31,11 +33,13 @@ export function storePath(): string {
 
 function openDatabase(): DatabaseSync {
   if (database) return database;
+  assertNoUnfinishedRestore(runtimeProfile().rootDir);
   const path = storePath();
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
   try {
     db.exec('PRAGMA busy_timeout = 5000;');
+    assertSupported(db); // Before anything below writes to it.
     const existingKvTable = db.prepare(`
       SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'kv'
     `).get() as { name?: string } | undefined;
@@ -63,13 +67,14 @@ export function sqliteStoreReady(): boolean {
 
 /** All callers share one startup import; failure blocks every storage operation. */
 export function initializeSqliteProjectStore(): Promise<void> {
-  initialization ??= Promise.resolve().then(() => {
+  initialization ??= Promise.resolve().then(async () => {
     const db = openDatabase();
     ensureJsonImported(db, runtimeProfile(), databaseHadKvTableAtOpen);
     const receipt = readAuthoritativeImportReceipt(db);
     if (!receipt || receipt.phase !== RECEIPT_PHASE) {
       throw new Error('SQLite initialization completed without an authoritative receipt');
     }
+    await upgradeLibrary(db, storePath());
     ready = true;
   }).catch((error: unknown) => {
     ready = false;
@@ -81,6 +86,7 @@ export function initializeSqliteProjectStore(): Promise<void> {
 
 function requireDatabase(): DatabaseSync {
   if (!ready || !database) throw new Error('SQLite project store is not initialized');
+  assertSupported(database); // A newer version may have upgraded it since this one opened it.
   return database;
 }
 
@@ -158,6 +164,7 @@ export function sqliteImmediateTransaction<T>(work: (store: SQLiteImmediateStore
   const db = requireDatabase();
   db.exec('BEGIN IMMEDIATE');
   try {
+    assertSupported(db); // Again, because that upgrade may have been what the lock waited for.
     const result = work(immediateStore(db));
     db.exec('COMMIT');
     return result;
@@ -207,28 +214,17 @@ export async function sqliteReadEntry(key: string): Promise<StoredEntryValue> {
 
 /** Single key write (equivalent of writeStoredEntry). */
 export async function sqliteWriteEntry(key: string, value: unknown): Promise<void> {
-  requireDatabase()
-    .prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
-    .run(key, encode(value));
+  sqliteImmediateTransaction((store) => store.writeEntry(key, value));
 }
 
 /** Full replace in one transaction (equivalent of writeEntries). */
 export async function sqliteWriteAll(entries: Record<string, unknown>): Promise<void> {
-  const db = requireDatabase();
-  const stmt = db.prepare(
-    'INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v',
-  );
-  db.exec('BEGIN');
-  try {
-    for (const [key, value] of Object.entries(entries)) stmt.run(key, encode(value));
-    db.exec('COMMIT');
-  } catch (error) {
-    rollback(db);
-    throw error;
-  }
+  sqliteImmediateTransaction((store) => {
+    for (const [key, value] of Object.entries(entries)) store.writeEntry(key, value);
+  });
 }
 
 /** Single key delete (equivalent of durableRemove(entryPath)). */
 export async function sqliteDeleteEntry(key: string): Promise<void> {
-  requireDatabase().prepare('DELETE FROM kv WHERE k = ?').run(key);
+  sqliteImmediateTransaction((store) => store.deleteEntry(key));
 }

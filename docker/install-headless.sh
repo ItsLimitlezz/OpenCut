@@ -15,6 +15,8 @@ esac
 [ "$(compose ps --format '{{.Health}}' server)" = healthy ] || set -- "$@" --force-recreate
 if ! compose up "$@" --detach --wait --wait-timeout 120 server; then
   compose logs --tail 20 server >&2
+  # Says why a service that runs is not ready.
+  compose exec -T server occ status >&2 || true
   exit 1
 fi
 compose exec -T server occ doctor

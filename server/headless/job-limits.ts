@@ -33,7 +33,7 @@ export const DEFAULT_LIMITS: JobLimits = {
 };
 
 /** Unknown counts as enough. */
-async function freeBytes(path: string): Promise<number> {
+export async function freeBytes(path: string): Promise<number> {
   return statfs(path).then(({ bavail, bsize }) => bavail * bsize, () => Infinity);
 }
 

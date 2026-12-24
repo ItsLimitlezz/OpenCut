@@ -88,7 +88,7 @@ RUN ln -s occ.mjs cli-dist/occ && chmod +x cli-dist/occ.mjs && occ doctor
 COPY --chown=node:node docker/headless-smoke.mjs docker/remote-smoke.mjs docker/speech-smoke.mjs docker/
 # A new named volume takes the owner of the folder it is mounted on.
 USER root
-RUN install -d -o node -g node /run/occ
+RUN install -d -o node -g node -m 700 /backup && install -d -o node -g node /run/occ
 USER node
 ENTRYPOINT ["/usr/bin/tini", "--", "occ"]
 CMD ["serve"]

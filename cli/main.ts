@@ -13,15 +13,23 @@ const USAGE = `occ — OpenChatCut command line
 Usage
   occ doctor [--json]
   occ serve [--port 5199] [--socket <path>] [--json]
+  occ status [--json]
+  occ logs [--lines 100] [--level info|warn|error] [--json]
   occ key create <name> --scopes read,edit|all [--project <project>] [--expires-in 30d] [--json]
   occ key list [--json]
   occ key revoke <id> [--json]
+  occ backup create --to <folder> [--with-originals] [--json]
+  occ backup list --from <folder> [--json]
+  occ backup verify [<id>] --from <folder> [--json]
+  occ backup restore [<id>] --from <folder> [--replace] [--keep-keys] [--json]
+  occ backup prune --from <folder> --keep <number> [--json]
   occ project list [--all] [--json]
   occ project show [<project>] [--doc] [--json]
   occ project new <name> [--size 1920x1080] [--fps 30] [--json]
   occ timeline show [<project>] [--json]
   occ timeline items [<project>] [--track <track id>] [--timeline <id>] [--json]
   occ media ls [<project>] [--json]
+  occ media relink <folder> [--apply] [--accept-unverified] [--json]
   occ render [<project>] --out <file> [--resolution 1080p] [--fps 30] [--codec h264] [--from <frame|4s>] [--to <frame|4s>] [--dry-run] [--quiet]
   occ export jianying [<project>] [--draft-name <name>] [--out-dir <dir>] [--json]
   occ item move <clip> [--track <track>] [--start <frame|4s>] [--apply]
@@ -33,6 +41,7 @@ Usage
   occ tools call <tool> [--args '<json>' | --args @file.json] [--apply] [--json]
   occ edit --ops '[{"tool":"set_aspect_ratio","args":{"ratio":"9:16"}}]' [--apply] [--json]
   occ mcp [--url <url>] [--launch <command>] [--timeout <ms>] [--no-launch]
+  occ verify [--json]
   occ where [--json]
 
   occ remote ops [--json]
@@ -71,11 +80,17 @@ Exit codes
   0  done
   1  any other failure
   2  wrong command or arguments
-  Only \`occ remote\` uses the following:
+  Only \`occ remote\` and \`occ status\` use the following:
   3  the project has changed, is busy, or is not in a state that allows this
   4  the key is missing, not valid or not allowed to do this
   5  the job failed or was cancelled
   6  no valid answer from the service, or --timeout was reached
+
+Service
+  \`occ status\` asks the service on this machine, or the one in OCC_URL, how it is doing.
+  The exit code is 1 if it is not ready and 6 if it does not answer. \`occ logs\` prints the
+  newest entries of the log in the library of this machine, also when no service runs.
+  Credentials are not in the log.
 
 Projects
   <project> accepts a full id, a unique id prefix, or a unique name.`;
@@ -106,7 +121,7 @@ async function isInLibrary(path: string): Promise<boolean> {
 async function asCliError(error: unknown): Promise<CliError> {
   if (error instanceof Error) {
     if (error.name === 'CliError' || error.name === 'UsageError') return error as CliError;
-    if (error.name === 'ExternalEditorCallError') return new CliError(error.message);
+    if (['ExternalEditorCallError', 'LibraryFormatError', 'UnfinishedRestoreError'].includes(error.name)) return new CliError(error.message);
     const { code, syscall, path, message } = error as NodeJS.ErrnoException;
     if (code === 'ERR_SQLITE_ERROR' || (syscall !== undefined && path !== undefined && await isInLibrary(path))) {
       return new CliError(

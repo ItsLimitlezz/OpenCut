@@ -26,6 +26,7 @@ import { issueMachineKey, revokeMachineKey } from './machine-keys.ts';
 import { recordStore, type StoredRecord } from './records.ts';
 import { OPERATIONS } from './registry.ts';
 import { claimLibrary } from './service-lock.ts';
+import { readServiceLog } from './service-log.ts';
 import { uploads } from './uploads.ts';
 
 const MIB = 1024 * 1024;
@@ -520,6 +521,8 @@ mock.timers.reset();
 assertFailure(await post('start_export', { projectId: project.id }), 503, 'unavailable');
 claimLibrary()();
 await assert.rejects(api.start(), { code: 'ENOTDIR' });
+assert.match(readServiceLog({ level: 'error' }).at(-1)!.message, /^\[headless\] the service could not start: Error: ENOTDIR/);
+assert.equal(logged.splice(0).length, 1);
 claimLibrary()();
 
 assert.deepEqual(logged, [], 'refusals and disconnects are not errors of the service');

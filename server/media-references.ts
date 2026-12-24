@@ -7,9 +7,15 @@ const REFERENCE_VERSION = 1;
 const MAX_MANIFEST_BYTES = 8 * 1024;
 export const MEDIA_REFERENCE_DIRECTORY = '.references';
 
-interface MediaReferenceRecord {
-  readonly version: 1;
+export interface RecordedMediaSource {
   readonly sourcePath: string;
+  /** What the file was when it was imported, to recognise it after it moved. Older references do not have it. */
+  readonly sizeBytes?: number;
+  readonly sha256?: string;
+}
+
+interface MediaReferenceRecord extends RecordedMediaSource {
+  readonly version: 1;
   readonly createdAt: string;
 }
 
@@ -35,6 +41,8 @@ function readMediaReference(directory: string, name: string): MediaReferenceReco
       version: REFERENCE_VERSION,
       sourcePath: value.sourcePath,
       createdAt: typeof value.createdAt === 'string' ? value.createdAt : '',
+      ...(typeof value.sizeBytes === 'number' ? { sizeBytes: value.sizeBytes } : {}),
+      ...(typeof value.sha256 === 'string' && value.sha256 ? { sha256: value.sha256 } : {}),
     };
   } catch {
     return null;
@@ -45,15 +53,22 @@ export async function registerMediaReference(
   directory: string,
   name: string,
   sourcePath: string,
+  sha256?: string,
 ): Promise<void> {
   const canonicalSource = await realpath(sourcePath);
-  if (!(await stat(canonicalSource)).isFile()) throw new Error('local media source must be a file');
+  const info = await stat(canonicalSource);
+  if (!info.isFile()) throw new Error('local media source must be a file');
+  await writeMediaReference(directory, name, { sourcePath: canonicalSource, sizeBytes: info.size, sha256 });
+}
+
+/** Record a source as it is given. It may be missing, as after a restore on another machine. */
+export async function writeMediaReference(directory: string, name: string, source: RecordedMediaSource): Promise<void> {
   const references = join(directory, MEDIA_REFERENCE_DIRECTORY);
   const manifest = mediaReferenceManifestPath(directory, name);
   const temporary = join(references, `.${name}.${randomUUID()}.tmp`);
   const record: MediaReferenceRecord = {
     version: REFERENCE_VERSION,
-    sourcePath: canonicalSource,
+    ...source,
     createdAt: new Date().toISOString(),
   };
   await mkdir(references, { recursive: true, mode: 0o700 });
@@ -82,7 +97,18 @@ export function hasMediaReference(directory: string, name: string): boolean {
 
 /** The source path a reference recorded, whether or not that file is still there. */
 export function recordedMediaReferenceSource(directory: string, name: string): string | null {
-  return readMediaReference(directory, name)?.sourcePath ?? null;
+  return recordedMediaSource(directory, name)?.sourcePath ?? null;
+}
+
+/** The same with what is known about the file. */
+export function recordedMediaSource(directory: string, name: string): RecordedMediaSource | null {
+  return readMediaReference(directory, name);
+}
+
+/** The names of all references in a directory, broken ones included. */
+export async function mediaReferenceNames(directory: string): Promise<string[]> {
+  const entries = await readdir(join(directory, MEDIA_REFERENCE_DIRECTORY)).catch(() => [] as string[]);
+  return entries.filter((entry) => entry.endsWith('.json')).map((entry) => entry.slice(0, -'.json'.length));
 }
 
 export async function deleteMediaReference(directory: string, name: string): Promise<boolean> {
@@ -96,12 +122,8 @@ export async function deleteMediaReference(directory: string, name: string): Pro
 }
 
 export async function listMediaReferences(directory: string): Promise<ListedMediaReference[]> {
-  const references = join(directory, MEDIA_REFERENCE_DIRECTORY);
-  const entries = await readdir(references).catch(() => [] as string[]);
   const listed: ListedMediaReference[] = [];
-  for (const entry of entries) {
-    if (!entry.endsWith('.json')) continue;
-    const name = entry.slice(0, -'.json'.length);
+  for (const name of await mediaReferenceNames(directory)) {
     const record = readMediaReference(directory, name);
     if (!record) continue;
     const [sourceInfo, manifestInfo] = await Promise.all([

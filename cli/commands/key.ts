@@ -3,10 +3,10 @@
 import { ApiError, SCOPES, type Scope } from '../../server/headless/contract.ts';
 import { issueMachineKey, listMachineKeys, revokeMachineKey, type MachineKey } from '../../server/headless/machine-keys.ts';
 import { flagText, rejectUnknownFlags, type CommandLine } from '../args.ts';
-import { EXIT_FAILURE, EXIT_USAGE, failure, UsageError } from '../errors.ts';
+import { UsageError } from '../errors.ts';
 import { formatTimestamp, printJson, renderTable, writeStderr, writeStdout } from '../output.ts';
 import { resolveProject } from '../store.ts';
-import { requirePositional, subLine } from './common.ts';
+import { rejectExtraArguments, requirePositional, subLine, withApiErrors } from './common.ts';
 
 const FLAGS = ['json', 'data-dir'];
 const UNIT_MS: Readonly<Record<string, number>> = { m: 60_000, h: 3_600_000, d: 86_400_000 };
@@ -15,35 +15,28 @@ const UNIT_MS: Readonly<Record<string, number>> = { m: 60_000, h: 3_600_000, d: 
 export async function runKeyCommand(line: CommandLine, json: boolean): Promise<void> {
   const [subcommand, ...rest] = line.positionals;
   const own = subLine(line, rest);
-  try {
+  return withApiErrors(async () => {
     switch (subcommand) {
       case 'create':
-        return await createCommand(own, json);
+        return createCommand(own, json);
       case 'list':
-        return await listCommand(own, json);
+        return listCommand(own, json);
       case 'revoke':
-        return await revokeCommand(own, json);
+        return revokeCommand(own, json);
       case undefined:
         throw new UsageError('key needs a subcommand: create | list | revoke');
       default:
         throw new UsageError(`unknown key subcommand "${subcommand}"`);
     }
-  } catch (error) {
-    if (!(error instanceof ApiError)) throw error;
-    throw failure(error.code === 'invalid_request' ? EXIT_USAGE : EXIT_FAILURE, error.code, error.message);
-  }
-}
-
-/** Ignoring the rest would, for example, revoke only the first of two keys. */
-function rejectExtraArguments(line: CommandLine, expected: number, hint: string): void {
-  if (line.positionals.length > expected) throw new UsageError(`too many arguments: ${hint}`);
+  });
 }
 
 function parseScopes(input: string | undefined, limitedToProject: boolean): Scope[] {
   if (input === undefined) {
     throw new UsageError(`--scopes is required: "all", or a comma-separated choice of ${SCOPES.join(', ')}`);
   }
-  if (input === 'all') return SCOPES.filter((scope) => scope !== 'create' || !limitedToProject);
+  // Whoever works on projects does not need the log of the service, so that has to be named.
+  if (input === 'all') return SCOPES.filter((scope) => scope !== 'operate' && (scope !== 'create' || !limitedToProject));
   // issueMachineKey refuses unknown names.
   return input.split(',').map((scope) => scope.trim() as Scope);
 }

@@ -1,0 +1,371 @@
+// docker/upgrade-headless.sh against a pretended Docker: a command of that name first on PATH that
+// keeps images, one container and a library in a file. What counts is which version runs in the end
+// and what is in the library. Also checks what docker-compose.headless.yml promises the script.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import yaml from 'js-yaml';
+
+const root = mkdtempSync(join(tmpdir(), 'occ-upgrade-'));
+process.on('exit', () => rmSync(root, { recursive: true, force: true }));
+const compose = yaml.load(readFileSync(join(import.meta.dirname, '../docker-compose.headless.yml'), 'utf8'));
+
+// ── The compose file ──
+const { server } = compose.services;
+assert.equal(server.image, 'openchatcut-headless:${OCC_IMAGE_TAG:-0.2.18}');
+assert(server.volumes.includes('${OCC_BACKUP_DIR:-server-backup}:/backup') && 'server-backup' in compose.volumes);
+assert.deepEqual(server.logging, { driver: 'json-file', options: { 'max-size': '10m', 'max-file': '5' } });
+{
+  let answers;
+  const service = createServer((req, res) => res.writeHead(answers[req.url] ?? 404).end()).listen(0, '127.0.0.1');
+  await once(service, 'listening');
+  const port = String(service.address().port);
+  const [kind, node, flag, code] = server.healthcheck.test;
+  assert.deepEqual([kind, node, flag], ['CMD', 'node', '-e']);
+  const healthy = async (given) => {
+    answers = given;
+    const probe = spawn(process.execPath, [flag, code.replace('5199', port)], { stdio: 'ignore' });
+    return (await once(probe, 'exit'))[0] === 0;
+  };
+  assert.equal(await healthy({ '/readyz': 200, '/healthz': 200 }), true);
+  assert.equal(await healthy({ '/readyz': 503, '/healthz': 200 }), false, 'alive is not ready');
+  assert.equal(await healthy({ '/healthz': 200 }), true, 'an older image has no /readyz');
+  assert.equal(await healthy({}), false);
+  service.close();
+  service.closeAllConnections();
+  assert.equal(await healthy({}), false, 'nothing listens');
+}
+
+// ── The pretended Docker ──
+const DOCKER = `#!${process.execPath}
+const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+const file = process.env.FAKE_DOCKER;
+const world = JSON.parse(readFileSync(file, 'utf8'));
+const args = process.argv.slice(2);
+const save = () => writeFileSync(file, JSON.stringify(world));
+/** Like the image store of a new Docker: what loses its last name is gone, even if a container uses it. */
+const name = (tag, id) => {
+  tags[tag] = id;
+  for (const image of Object.keys(images)) if (!Object.values(tags).includes(image)) delete images[image];
+};
+const fail = (message) => { save(); console.error('fake docker: ' + message); process.exit(1); };
+const { images, tags, container, library, backups } = world;
+const TAG = 'openchatcut-headless:0.2.18';
+const imageOf = (name) => images[name] ? name : tags[name] ?? fail('no such image ' + name);
+const start = () => {
+  const { format, broken } = images[container.image];
+  if (library.format > format) broken || fail('the service refuses a newer library');
+  if (library.halfRestored) fail('the service refuses a half restored library');
+  container.running = true;
+  if (format > library.format) Object.assign(library, { format, edits: [...library.edits, 'migrated'] });
+  container.health = broken ? 'unhealthy' : 'healthy';
+};
+const occ = (image, [command, sub, ...rest]) => {
+  if (!images[image].tools) fail('unknown command ' + command);
+  if (command === 'where' && world.failWhere) fail('no space left on device');
+  if (command === 'where') return console.log(JSON.stringify({ rootDir: '/library', libraryFormat: library.format }, null, 2));
+  if (command === 'backup' && sub === 'create') {
+    if (world.failBackup && !--world.failBackup) fail('the backup disk is full');
+    const id = 'backup-' + (Object.keys(backups).length + 1);
+    backups[id] = structuredClone(library);
+    return console.log(JSON.stringify({ version: 1, id, files: [{ path: 'x' }] }, null, 2));
+  }
+  if (command === 'backup' && sub === 'restore') {
+    if (container.running) fail('the library is in use');
+    if (!rest.includes('--replace') || !rest.includes('--keep-keys')) fail('the library is not empty');
+    // The database comes back before the restore has ended.
+    world.library = { ...backups[rest[0]], replaced: library.replaced ?? library.edits, halfRestored: true };
+    save();
+    step('restoring');
+    delete world.library.halfRestored;
+    return;
+  }
+  fail('unexpected occ ' + command);
+};
+/** Dies here together with the script that called it, as in a power cut or after Ctrl-C. */
+const step = (name) => {
+  if (world.killAt !== name) return;
+  delete world.killAt;
+  save();
+  process.kill(0, world.signal ?? 'SIGKILL');
+};
+const line = args.join(' ').replace('compose -f docker-compose.headless.yml', 'compose');
+appendFileSync(file + '.log', line + '\\n');
+const [first, second] = args;
+if (first === 'tag') name(args[2], imageOf(second));
+else if (first === 'rmi') delete tags[second];
+else if (first === 'start') container.running || start();
+else if (first === 'inspect') console.log(container.image);
+else if (line.startsWith('image inspect')) console.log(imageOf(args.at(-1)));
+else if (line === 'compose version') console.log('v2.24');
+else if (line === 'compose config --images server') console.log(TAG);
+else if (line === 'compose build server') {
+  step('build');
+  if (world.failBuild) fail('npm ci failed');
+  images[world.checkout.id] = world.checkout;
+  name(TAG, world.checkout.id);
+} else if (line === 'compose stop server') {
+  if (container) Object.assign(container, { running: false, health: '' });
+  save();
+  step('stop');
+} else if (line.startsWith('compose ps --all')) console.log('openchatcut-headless-server-run-1f\\n' + (container ? 'openchatcut-headless-server-1' : ''));
+else if (line.startsWith('compose ps')) console.log(container?.running ? container.health : '');
+else if (line.startsWith('compose run --rm --no-deps -T server')) occ(imageOf(TAG), args.slice(args.indexOf('server') + 1));
+else if (line.startsWith('compose up')) {
+  if (!line.includes('--no-build')) fail('this would build again');
+  const image = imageOf(TAG);
+  if (world.failUp) fail('no space left on device');
+  world.container = { image, running: false, health: '' };
+  save();
+  step('up');
+  Object.assign(container, world.container);
+  world.container = container;
+  start();
+  save();
+  step('started');
+  if (container.health !== 'healthy') fail('container is unhealthy');
+} else if (line === 'compose logs --tail 20 server') console.log('the log of ' + container.image);
+else if (line === 'compose exec -T server occ doctor') container.health === 'healthy' || fail('not running');
+else fail('unexpected ' + line);
+save();
+`;
+
+const OLD = { id: 'sha256:old', format: 1, tools: false };
+const NEW = { id: 'sha256:new', format: 2, tools: true };
+
+let count = 0;
+/** A server with version OLD on it, and a checkout of another one. */
+function serverWith(changes = {}) {
+  const folder = join(root, String(count += 1));
+  const bin = join(folder, 'bin');
+  mkdirSync(join(folder, 'docker'), { recursive: true });
+  mkdirSync(bin);
+  for (const name of ['upgrade-headless.sh', 'install-headless.sh']) {
+    copyFileSync(join(import.meta.dirname, name), join(folder, 'docker', name));
+  }
+  writeFileSync(join(folder, 'docker-compose.headless.yml'), '');
+  writeFileSync(join(bin, 'docker'), DOCKER);
+  // Time passes, and a container that was starting is ready.
+  writeFileSync(join(bin, 'sleep'), `#!/bin/sh\nsed -i 's/"starting"/"healthy"/' "$FAKE_DOCKER"\n`);
+  for (const name of ['docker', 'sleep']) chmodSync(join(bin, name), 0o755);
+  const file = join(folder, 'world.json');
+  const world = () => JSON.parse(readFileSync(file, 'utf8'));
+  const change = (values) => writeFileSync(file, JSON.stringify({ ...world(), ...values }));
+  writeFileSync(file, JSON.stringify({
+    images: { [OLD.id]: OLD },
+    tags: { 'openchatcut-headless:0.2.18': OLD.id },
+    container: { image: OLD.id, running: true, health: 'healthy' },
+    library: { format: 1, edits: ['first'] },
+    backups: {},
+    checkout: NEW,
+    ...changes,
+  }));
+  return {
+    world,
+    change,
+    edit: (text) => change({ library: { ...world().library, edits: [...world().library.edits, text] } }),
+    log: () => readFileSync(`${file}.log`, 'utf8').trim().split('\n'),
+    pending: () => existsSync(join(folder, 'docker/.upgrade-state')),
+    /** In a process group of its own, so that the pretended Docker can kill all of it. */
+    async run(...args) {
+      const script = spawn(join(folder, 'docker/upgrade-headless.sh'), args, {
+        cwd: root, detached: true, env: { PATH: `${bin}:${process.env.PATH}`, FAKE_DOCKER: file }, stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let output = '';
+      for (const stream of [script.stdout, script.stderr]) stream.on('data', (text) => { output += text; });
+      const [code, signal] = await once(script, 'close');
+      return { code: code ?? signal, output };
+    },
+  };
+}
+/** Which version runs, whether it is ready, and what is in the library. */
+const outcome = ({ world }) => {
+  const { container, library, tags } = world();
+  assert.equal(tags['openchatcut-headless:0.2.18'], container.image, 'the next start would take another version');
+  return [container.image, container.running && container.health, library.format, library.edits.join()];
+};
+const ON_OLD = [OLD.id, 'healthy', 1, 'first'];
+const ON_NEW = [NEW.id, 'healthy', 2, 'first,migrated'];
+
+// ── An upgrade that works, and going back later ──
+{
+  const host = serverWith();
+  const { code, output } = await host.run();
+  assert.equal(code, 0, output);
+  assert.match(output, /new version is running.*--rollback/);
+  assert.deepEqual(outcome(host), ON_NEW);
+  assert.equal(host.world().tags['openchatcut-headless:previous'], OLD.id);
+  const [firstBackup, stop, secondBackup] = ['backup create', 'compose stop', 'backup create'].reduce((found, text) => (
+    [...found, host.log().findIndex((line, index) => line.includes(text) && index > (found.at(-1) ?? -1))]
+  ), []);
+  assert(firstBackup > 0 && stop > firstBackup && secondBackup > stop, 'one backup while it runs, one once nothing changes');
+
+  // The same version again is no upgrade, and must not forget the way back.
+  const again = await host.run();
+  assert.equal(again.code, 0, again.output);
+  assert.match(again.output, /installed already/);
+  assert.deepEqual(outcome(host), ON_NEW);
+
+  // Neither must an upgrade that comes to nothing.
+  host.change({ checkout: { ...NEW, id: 'sha256:third' }, failBackup: 1 });
+  assert.equal((await host.run()).code, 1);
+  assert.deepEqual(outcome(host), ON_NEW);
+
+  host.edit('later');
+  const back = await host.run('--rollback');
+  assert.equal(back.code, 0, back.output);
+  assert.match(back.output, /Later changes are not in it/);
+  assert.deepEqual(outcome(host), ON_OLD);
+  assert.deepEqual(host.world().library.replaced, ['first', 'migrated', 'later']);
+  const twice = await host.run('--rollback');
+  assert.deepEqual([twice.code, twice.output], [1, 'There is no upgrade to go back from.\n']);
+  assert.deepEqual(outcome(host), ON_OLD);
+}
+
+// A version that writes the library in the same way: going back keeps every edit.
+{
+  const host = serverWith({ checkout: { ...NEW, format: 1 } });
+  assert.equal((await host.run()).code, 0);
+  host.edit('later');
+  assert.equal((await host.run('--rollback')).code, 0);
+  assert.deepEqual(outcome(host), [OLD.id, 'healthy', 1, 'first,later']);
+  assert(!host.log().some((line) => line.includes('restore')));
+}
+
+// ── A new version that never becomes ready ──
+for (const format of [1, 2]) {
+  const host = serverWith({ checkout: { ...NEW, format, broken: true } });
+  const { code, output } = await host.run();
+  assert.equal(code, 1);
+  assert.match(output, /the log of sha256:new[^]*did not become ready[^]*previous version is running again/);
+  assert.deepEqual(outcome(host), ON_OLD);
+  assert.equal(host.pending(), false);
+
+  host.change({ checkout: { ...NEW, id: 'sha256:fixed' } });
+  assert.equal((await host.run()).code, 0);
+  assert.deepEqual(outcome(host), ['sha256:fixed', ...ON_NEW.slice(1)]);
+}
+
+// ── Failures before the switch leave the installed version alone ──
+for (const [what, changes] of Object.entries({
+  'The build failed': { failBuild: true },
+  'The backup failed': { failBackup: 1 },
+  'The backup failed.': { failBackup: 2 },
+  'The library cannot be read': { failWhere: true },
+})) {
+  const host = serverWith(changes);
+  const { code, output } = await host.run();
+  assert.equal(code, 1);
+  assert(output.includes(what) && output.includes('stays as it was') && !output.includes('not finished'), output);
+  assert.deepEqual(outcome(host), ON_OLD);
+  assert(!host.log().some((line) => line.startsWith('compose up')), 'its container was replaced');
+  if (changes.failBuild || changes.failBackup === 1) assert(!host.log().includes('compose stop server'), 'it was stopped');
+}
+
+// ── Killed in the middle, then run again ──
+for (const [killAt, broken] of [
+  ['build', false], ['stop', false], ['up', false], ['started', false], ['started', true], ['restoring', true],
+]) {
+  const host = serverWith({ killAt, checkout: { ...NEW, broken } });
+  assert.equal((await host.run()).code, 'SIGKILL', killAt);
+  const { code, output } = await host.run();
+  assert.equal(code, broken ? 1 : 0, `${killAt}: ${output}`);
+  assert.deepEqual(outcome(host), broken ? ON_OLD : ON_NEW, killAt);
+  if (broken) assert.equal(host.pending(), false);
+  else {
+    assert.equal((await host.run('--rollback')).code, 0);
+    assert.deepEqual(outcome(host), ON_OLD, `${killAt}, then back`);
+  }
+}
+
+// After a power cut the new version comes up by itself. If it is only starting yet, it gets the time.
+{
+  const host = serverWith({ killAt: 'started' });
+  await host.run();
+  host.change({ container: { ...host.world().container, health: 'starting' } });
+  host.edit('later');
+  assert.equal((await host.run()).code, 0);
+  assert.deepEqual(outcome(host), [NEW.id, 'healthy', 2, 'first,migrated,later']);
+}
+
+// Killed while it goes back later, then told so again.
+{
+  const host = serverWith();
+  await host.run();
+  host.change({ killAt: 'restoring' });
+  assert.equal((await host.run('--rollback')).code, 'SIGKILL');
+  assert.equal((await host.run('--rollback')).code, 0);
+  assert.deepEqual(outcome(host), ON_OLD);
+}
+
+// If even going back fails, it says what to do, and the next run does the rest.
+{
+  const host = serverWith();
+  await host.run();
+  host.change({ failUp: true });
+  const { code, output } = await host.run('--rollback');
+  assert.equal(code, 1);
+  assert.match(output, /not finished.*run this again/);
+  host.change({ failUp: false });
+  assert.equal((await host.run('--rollback')).code, 0);
+  assert.deepEqual(outcome(host), ON_OLD);
+}
+
+// If nobody can look at the format, that is no reason to put back an old library.
+{
+  const host = serverWith({ checkout: { ...NEW, format: 1 } });
+  await host.run();
+  host.edit('later');
+  host.change({ failWhere: true });
+  const { code, output } = await host.run('--rollback');
+  assert.equal(code, 1);
+  assert.match(output, /not finished.*run this again/);
+  host.change({ failWhere: false });
+  assert.equal((await host.run('--rollback')).code, 0);
+  assert.deepEqual(outcome(host), [OLD.id, 'healthy', 1, 'first,later']);
+}
+
+// A previous version that did not work either is no obstacle to one that does.
+{
+  const host = serverWith({
+    images: { [OLD.id]: { ...OLD, broken: true } }, container: { image: OLD.id, running: true, health: 'unhealthy' }, checkout: { ...NEW, broken: true },
+  });
+  const { code, output } = await host.run();
+  assert.equal(code, 1);
+  assert.match(output, /installed again, but it is not ready either/);
+  assert.deepEqual(outcome(host), [OLD.id, 'unhealthy', 1, 'first']);
+  host.change({ checkout: { ...NEW, id: 'sha256:fixed' } });
+  assert.equal((await host.run()).code, 0);
+  assert.deepEqual(outcome(host), ['sha256:fixed', ...ON_NEW.slice(1)]);
+}
+
+// Ctrl-C while the service is stopped, before and after the switch, says so.
+for (const killAt of ['stop', 'started']) {
+  const host = serverWith({ killAt, signal: 'SIGINT' });
+  const { code, output } = await host.run();
+  assert.equal(code, 1, killAt);
+  assert.match(output, /not finished.*run this again/);
+  assert.equal((await host.run()).code, 0);
+  assert.deepEqual(outcome(host), ON_NEW);
+}
+
+// ── Nothing to upgrade, and wrong arguments ──
+{
+  const host = serverWith({ container: null });
+  const { code, output } = await host.run();
+  assert.equal(code, 1);
+  assert.match(output, /No version is installed.*install-headless/);
+  assert.equal((await host.run('--help')).code, 2);
+  assert.equal((await serverWith().run('--rollback')).code, 1);
+}
+
+if (spawnSync('shellcheck', ['--version']).status === 0) {
+  const { stdout } = spawnSync('shellcheck', [join(import.meta.dirname, 'upgrade-headless.sh')], { encoding: 'utf8' });
+  assert.equal(stdout, '');
+}
+
+console.log('upgrade-headless.verify: ok');

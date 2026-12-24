@@ -1,0 +1,163 @@
+#!/bin/sh
+# Put the version in this checkout in place of the installed one, after a backup. If it does not
+# become ready, the previous image comes back, with the library as it was if the new one changed it.
+# After an interruption at any point, run this again: it first settles what was left.
+set -eu
+cd "$(dirname "$0")/.."
+
+# "<phase> <previous image> <backup id> <library format>" of the last upgrade. The phases:
+# switching: the new version is not known to work. settled: it works.
+# restoring: the backup is being put back. returning: that is done or not needed.
+state=docker/.upgrade-state
+unfinished='This was not finished. Look at the error above, then run this again.'
+
+say() {
+  printf '%s\n' "$*" >&2
+}
+compose() {
+  docker compose -f docker-compose.headless.yml "$@"
+}
+# In a container of its own, from the image that has the name now. Works without the service.
+occ() {
+  compose run --rm --no-deps -T server "$@" < /dev/null
+}
+health() {
+  compose ps --format '{{.Health}}' server
+}
+# Empty if the library cannot be read. Fails if nobody could look.
+library_format() {
+  report=$(occ where --json) || return
+  printf '%s\n' "$report" | sed -n 's/.*"libraryFormat": *\([0-9][0-9]*\).*/\1/p'
+}
+back_up() {
+  report=$(occ backup create --to /backup --json) || return
+  backup=$(printf '%s\n' "$report" | sed -n 's/.*"id": *"\([^"]*\)".*/\1/p' | head -n 1)
+  [ -n "$backup" ]
+}
+remember() {
+  printf '%s\n' "$1 $previous $backup $format" > "$state.new"
+  sync "$state.new"
+  mv "$state.new" "$state"
+  sync "${state%/*}" # The new name of the file, too.
+}
+# Not those of `compose run`, which an interruption can leave behind.
+installed_container() {
+  compose ps --all --format '{{.Name}}' server | grep -v -e '-server-run-' | head -n 1
+}
+image_of() {
+  docker inspect --format '{{.Image}}' "$1"
+}
+
+# A new Docker deletes an image at once when its last name goes to another one, also while its container
+# runs. So the installed image has a name of its own from before the build until it is called "previous".
+hold() {
+  docker tag "$previous" "$held"
+}
+let_go() {
+  docker rmi "$held" > /dev/null 2>&1 || :
+}
+
+go_back() {
+  read -r phase previous backup format < "$state"
+  docker image inspect "$previous" > /dev/null
+  trap 'say "$unfinished"' EXIT
+  if [ "$phase" != returning ]; then
+    compose stop server
+    now=
+    [ "$phase" = restoring ] || now=$(library_format)
+    if [ "$now" = "$format" ]; then
+      say 'The previous version can read the library as it is, so nothing in it changes.'
+    else
+      remember restoring
+      say "The previous version cannot read the library as it is now. Putting back the backup $backup from before the upgrade." \
+        'Later changes are not in it. They stay in a folder "replaced-..." in the library.'
+      occ backup restore "$backup" --from /backup --replace --keep-keys >&2
+    fi
+    remember returning
+  fi
+  docker tag "$previous" "$image"
+  ready=yes
+  ./docker/install-headless.sh --reuse-image || ready=no
+  # Once it is installed, going back is done. If it had to be ready, it could stand in the way of every later upgrade.
+  [ "$(image_of "$(installed_container)")" = "$previous" ] || exit 1
+  rm "$state"
+  let_go
+  trap - EXIT
+  if [ "$ready" = no ]; then
+    say 'The previous version is installed again, but it is not ready either. Its log is above.' \
+      'Solve that and run ./docker/install-headless.sh --reuse-image, or upgrade to a version that works.'
+    exit 1
+  fi
+  say 'The previous version is running again.'
+}
+
+# Before the switch, the installed version only has to get its name back and to run.
+keep_installed() {
+  docker tag "$previous" "$image"
+  docker start "$container" > /dev/null
+  let_go
+  trap - EXIT
+  say "$1 The installed version stays as it was."
+  exit 1
+}
+
+compose version > /dev/null
+exec 9< docker-compose.headless.yml
+trap 'exit 1' HUP INT TERM # Otherwise the traps for EXIT would say nothing after Ctrl-C.
+flock -n 9 || { say 'Another upgrade is running.'; exit 1; }
+image=$(compose config --images server)
+held=${image%:*}:installed
+
+case "$#:${1-}" in
+  0:) ;;
+  1:--rollback)
+    [ -f "$state" ] || { say 'There is no upgrade to go back from.'; exit 1; }
+    go_back
+    exit ;;
+  *) say "Usage: $0 [--rollback]"; exit 2 ;;
+esac
+
+if [ -f "$state" ]; then
+  read -r phase previous backup format < "$state"
+  tries=24
+  while [ "$(health)" = starting ] && [ $((tries -= 1)) -gt 0 ]; do sleep 5; done
+  if [ "$phase" = switching ] && [ "$(health)" = healthy ]; then
+    remember settled
+  elif [ "$phase" != settled ]; then
+    say 'An earlier upgrade was interrupted, and its version is not ready. Going back first.'
+    go_back
+  fi
+fi
+
+container=$(installed_container)
+[ -n "$container" ] || { say 'No version is installed. Run ./docker/install-headless.sh instead.'; exit 1; }
+previous=$(image_of "$container")
+
+hold
+compose build server || keep_installed 'The build failed.'
+if [ "$(docker image inspect --format '{{.Id}}' "$image")" = "$previous" ]; then
+  let_go
+  say 'This version is installed already.'
+  exec ./docker/install-headless.sh --reuse-image
+fi
+say 'Making a backup. The service goes on meanwhile.'
+back_up || keep_installed 'The backup failed.'
+trap 'say "$unfinished"' EXIT
+compose stop server || keep_installed 'The service did not stop.'
+# Again, now that nothing changes any more. Only what is new since the first one takes time.
+back_up || keep_installed 'The backup failed.'
+format=$(library_format) || format=
+[ -n "$format" ] || keep_installed 'The library cannot be read.'
+
+remember switching
+docker tag "$previous" "${image%:*}:previous"
+let_go
+if ./docker/install-headless.sh --reuse-image; then
+  remember settled
+  trap - EXIT
+  say 'The new version is running. To go back to the previous one: ./docker/upgrade-headless.sh --rollback'
+  exit
+fi
+say 'The new version did not become ready. Its log is above. Going back to the previous one.'
+go_back
+exit 1

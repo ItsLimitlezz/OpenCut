@@ -50,6 +50,8 @@ export interface Job extends StoredRecord, JobProgress {
   /** Of the newest attempt. */
   readonly startedAt?: number;
   readonly finishedAt?: number;
+  /** Set when a backup brought the unfinished job back. It then sends no paid request: the original may have sent it since. */
+  readonly restoredAt?: number;
   /** Of an export. */
   readonly timelineId?: string;
   readonly format?: 'video' | 'audio';
@@ -98,6 +100,15 @@ export const inputStore = recordStore<FrozenInput>('job-inputs', (value) => (
 ));
 
 type JobId = Pick<Job, 'projectId' | 'id'>;
+
+/** Back in the queue. The next attempt starts from the beginning. */
+export function requeued({ phase: _phase, tempDir: _temp, startedAt: _started, processedFrames: _frames, ...job }: Job, interruptions = job.interruptions): Job {
+  return { ...job, status: 'queued', progress: 0, interruptions };
+}
+
+export function isFinished({ status }: Job): boolean {
+  return status !== 'queued' && status !== 'running';
+}
 
 export function jobView({ request: _request, cancelRequested: _cancel, tempDir: _temp, paid: _paid, ...job }: Job): JsonObject {
   return job;

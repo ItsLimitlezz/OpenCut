@@ -10,6 +10,7 @@ import { closeMcpSessions, handleMcpRequest } from '../../server/external-agent/
 import { isPathInside } from '../../server/directory-watch-import.ts';
 import { API_PREFIX, ApiError } from '../../server/headless/contract.ts';
 import { createHeadlessApi } from '../../server/headless/http.ts';
+import { NOT_RUNNING, readiness } from '../../server/headless/service-status.ts';
 import { loopbackHost, trustedLoopback } from '../../server/project-store-http-auth.ts';
 import { runtimeProfile } from '../../server/runtime-profile.ts';
 import { seedKeystore } from '../../server/keystore.ts';
@@ -96,20 +97,26 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
 
   const api = createHeadlessApi();
   const started = Promise.withResolvers<void>();
+  let isRunning = false;
   const answering = new Set<ServerResponse>();
   let origin: string;
   const answer = async (req: IncomingMessage, res: ServerResponse, trusted: boolean) => {
     answering.add(res);
     res.once('close', () => answering.delete(res));
-    await started.promise;
     const reply = (status: number, body: object) => {
       req.resume();
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(body));
     };
     if (!trusted || req.headers.origin) return reply(403, { error: 'Private service' });
-    if (req.url?.startsWith(`${API_PREFIX}/`)) return void api.handle(req, res);
+    // At once, because it only says that the process lives. A start can take long.
     if (req.method === 'GET' && req.url === '/healthz') return reply(200, { ok: true });
+    if (req.method === 'GET' && req.url === '/readyz') {
+      const state = isRunning ? await readiness() : NOT_RUNNING;
+      return reply(state.ok ? 200 : 503, state);
+    }
+    await started.promise;
+    if (req.url?.startsWith(`${API_PREFIX}/`)) return void api.handle(req, res);
     if (req.url?.split('?')[0] !== '/api/external-mcp/mcp') return reply(404, { error: 'Not found' });
     if (!externalMcpAuthorized(req)) return reply(401, { error: 'Invalid MCP token' });
     void handleMcpRequest(req, res, origin).catch(() => {
@@ -124,6 +131,11 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
     listener.listen(where);
     await once(listener, 'listening').catch(error => { throw new CliError(`${problem} (${error.code}).`); });
   };
+  // Node would print this itself, with every secret in it. The process ends all the same.
+  process.once('uncaughtException', error => {
+    console.error('[headless] the service crashed:', error);
+    process.exit(1);
+  });
   // Take both addresses before start(): it takes over the jobs in the library, so it must not
   // run when the address shows that a service is already there. Requests wait for it.
   try {
@@ -146,10 +158,12 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
     }
     throw error;
   }
+  isRunning = true;
   started.resolve();
   const shutdown = async () => {
     process.off('SIGTERM', shutdown);
     process.off('SIGINT', shutdown);
+    isRunning = false;
     server.close();
     socketServer.close(); // Also removes the socket file.
     const closed = Promise.all([closeMcpSessions(), api.close()]);

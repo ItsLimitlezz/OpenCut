@@ -349,6 +349,20 @@ A success is `{"ok":true,"result":{...}}`. A failure has an HTTP error status an
 | `PUT /api/headless/v1/uploads/<project>/<upload>?offset=N` | One chunk of an upload, at most 8 MiB, as `application/octet-stream`. Answers like `get_upload` |
 | `GET /api/headless/v1/artifacts/<project>/<artifact>` | An exported file. Supports `Range`; a range outside the file gets status 416 and an empty body |
 
+## Watch the service
+
+A key with the scope `operate` can see how the service is doing, without access to any project:
+
+```sh
+(umask 077; occ_server key create monitor --scopes operate > ~/.config/occ/monitor-token)
+occ remote get_service_status --token-file ~/.config/occ/monitor-token
+occ remote read_service_log --token-file ~/.config/occ/monitor-token --args '{"level":"error","limit":20}'
+```
+
+`get_service_status` returns `ok`, the `checks` behind it, free disk space, the unfinished jobs of all projects and the limits for jobs. `read_service_log` returns the newest entries, the oldest of them first. `limit` takes 1 to 500. `level` is `info` for everything, `warn` or `error`. Credentials and the folders of the server are left out. If a call fails with an `errorId`, the entry with that id says why.
+
+`GET /healthz` and `GET /readyz` need no key: see [Health, status and log](HEADLESS.md#health-status-and-log). A project can have 20 unfinished jobs and the whole service 50. Beyond that, starting one fails with `conflict`.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -365,7 +379,7 @@ With `--json`, errors are JSON too, one object per line on stderr, with the erro
 
 ## Scopes
 
-`--scopes` takes a comma-separated list. `--project <id>` limits a key to one project. Such a key cannot have `create`. Almost every key needs `read`: without it, a client cannot read a timeline or follow a job.
+`--scopes` takes a comma-separated list. `--project <id>` limits a key to one project. Such a key cannot have `create` or `operate`. `all` means every scope except `operate`, which you have to name. Almost every key needs `read`: without it, a client cannot read a timeline or follow a job.
 
 | Scope | Allows |
 | --- | --- |
@@ -377,6 +391,7 @@ With `--json`, errors are JSON too, one object per line on stderr, with the erro
 | `propose` | Propose edits |
 | `review` | Approve and reject proposals |
 | `export` | Start and cancel exports, delete exported files |
+| `operate` | Read the [state and the log of the service](#watch-the-service) |
 
 What a key does not protect against:
 
@@ -384,6 +399,7 @@ What a key does not protect against:
 - **Files in the media roots.** `import` shows everything in the approved roots, also with a key for one project. Keep other files out of them.
 - **Bad edits.** `edit` can empty a timeline, and enough edits push out the automatic versions. A revision is a short checksum: it catches every normal change, but a client with `edit` could build a cut on purpose that has the same revision as an older one. Use `propose` for anyone you want to check, and `save_version` before large changes.
 - **Load.** `upload` and `export` can fill the disk and keep the processor busy. `edit` can keep it busy for hours, with `start_transcription`. `read` can keep it busy too, with `render_frames`.
+- **The log.** `operate` shows ids of all projects, names of media files and the errors of every client. Give it only to whoever looks after the service.
 - **A copied token.** It works for whoever has it until it expires or is revoked.
 
 No key can delete a project, make other keys or reach files outside the media roots.

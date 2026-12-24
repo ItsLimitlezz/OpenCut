@@ -111,3 +111,6 @@ assets/fonts/google/
 
 # Agent tooling local state (Command Code taste captures)
 .commandcode/
+
+# What docker/upgrade-headless.sh remembers on a server
+/docker/.upgrade-state*
