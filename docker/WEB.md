@@ -1,0 +1,241 @@
+# The web editor on your own server
+
+One computer runs OpenChatCut. You and the people you invite open it in a browser, log in, and edit there: from a laptop, a tablet, a phone or a handheld. Projects, media and exports stay on that computer.
+
+This guide starts with nothing and ends with a login. You type commands into a terminal on the server, but you need not know what they do. For everything else about the service, such as storage and backups, see [Headless OpenChatCut](HEADLESS.md).
+
+## 1. Choose how people reach the server
+
+| | Where it works | What you need |
+| --- | --- | --- |
+| **[At home](#at-home)** | In your own network | Nothing else. Each device has to be told once to trust the server. |
+| **[Private network](#over-tailscale)**, such as Tailscale | Everywhere, but only for devices in that network | An account there, and its app on the server and on every device. Each device has to be told once to trust the server. |
+| **[Public domain](#on-a-public-domain)** | Everywhere, in any browser | A domain name, and a server that the internet can reach on the ports 80 and 443. |
+
+If you are not sure, start at home. You can [change it later](#change-the-address) without losing anything. Choose the private network if only you and a few friends will use it from elsewhere: strangers cannot even see the login page.
+
+The editor works at one address only. If you want to use it at home and elsewhere, choose one of the other two and use that address at home too.
+
+## 2. Prepare the server
+
+You need a Linux computer with a processor from Intel or AMD that stays switched on. It needs no screen.
+
+1. Install Docker: follow [the instructions for your Linux](https://docs.docker.com/engine/install/). Then follow [the first section here](https://docs.docker.com/engine/install/linux-postinstall/), so that you can use it without `sudo`, and log in to the server again.
+2. Get OpenChatCut:
+
+   ```sh
+   git clone https://github.com/0xsline/OpenChatCut.git
+   cd OpenChatCut
+   ```
+
+Run every command in this guide in that folder. The settings of the server go into a file with the name `.env` in it. If there is one already, add the lines to it.
+
+## 3. Set the address
+
+### At home
+
+1. Find the number of the server in your network. This prints it first, for example `192.168.1.20`:
+
+   ```sh
+   hostname -I
+   ```
+
+2. Make sure that it stays the same. In the settings of your router, look for "always assign the same address", "DHCP reservation" or "static lease", and choose the server there.
+3. Write this into `.env`, with your number:
+
+   ```
+   OCC_WEB_HOST=192.168.1.20
+   OCC_WEB_TLS=internal
+   ```
+
+`internal` means that the server makes its own certificate, which encrypts the connection. No browser knows it yet, so [step 5](#5-trust-the-server) follows later.
+
+### Over Tailscale
+
+1. Install [Tailscale](https://tailscale.com/download) on the server and on every device that will use the editor, and log in on all of them. For somebody else, invite them to your network or share only this machine with them.
+2. Find the full name of the server in the [list of your machines](https://login.tailscale.com/admin/machines). It looks like `nas.tail1234.ts.net`.
+3. Write this into `.env`, with your name:
+
+   ```
+   OCC_WEB_HOST=nas.tail1234.ts.net
+   OCC_WEB_TLS=internal
+   ```
+
+Another private network, such as WireGuard, works in the same way. If it has no names, use the number that the server has in it.
+
+### On a public domain
+
+1. At the company where you have your domain, add an `A` record for a name such as `edit.example.com`. Its value is the public address of the server. For a server at home, that is the address of your router, which `curl -4 https://ifconfig.me` shows.
+2. Open the ports 80 and 443 to the internet. For a rented server, look for "firewall" in the control panel of the provider. At home, forward both ports to the server in the settings of the router. If your internet provider does not give you an address of your own, this is not possible, so use Tailscale.
+3. Write this into `.env`, with your name:
+
+   ```
+   OCC_WEB_HOST=edit.example.com
+   ```
+
+The server gets a certificate from Let's Encrypt by itself and renews it. Every browser trusts it, so there is no step 5 for you.
+
+Everybody on the internet can see the login page. Use long passwords, and [update](#update) often. Docker opens the two ports even if a firewall such as `ufw` on the server itself says otherwise.
+
+## 4. Start it and make your account
+
+```sh
+./docker/install-headless.sh --web
+```
+
+The first time this can take half an hour or more, because it downloads and builds everything. It ends with the address of the editor. If it stops with an error, see [If something does not work](#if-something-does-not-work).
+
+Then make an account for yourself. Use your own name in place of `anna`:
+
+```sh
+occ_server() {
+  docker compose -f docker-compose.headless.yml exec -T server occ "$@" < /dev/null
+}
+occ_server user add anna --admin
+```
+
+This prints a link. If you are at home or in a private network, do step 5 on your device before you open it. The page asks you for a password, and then you are in the editor.
+
+The first three lines give the terminal the command `occ_server`. Repeat them whenever you open a new terminal.
+
+## 5. Trust the server
+
+Only if `.env` has `OCC_WEB_TLS=internal`. Until you do this, the browser warns that the connection is not private.
+
+Get the certificate of your server as a file:
+
+```sh
+docker compose -f docker-compose.headless.yml -f docker-compose.web.yml \
+  cp web:/data/caddy/pki/authorities/local/root.crt openchatcut.crt
+```
+
+Bring `openchatcut.crt` to each device in a way that nobody can change it on: a USB stick, AirDrop, or a message to yourself. It is no secret. Then, once per device:
+
+- **Windows, also on a handheld such as the ROG Ally:** open the file, then *Install Certificate*, *Current User*, *Place all certificates in the following store*, *Browse*, *Trusted Root Certification Authorities*, and confirm.
+- **Mac:** open the file, so that it is added to *Keychain Access*. Find "Caddy Local Authority" there, open it, and under *Trust* choose *Always Trust*.
+- **iPhone and iPad:** open the file. In *Settings*, *General*, *VPN & Device Management*, install the profile. Then switch it on in *Settings*, *General*, *About*, *Certificate Trust Settings*.
+- **Android:** in *Settings*, search for "CA certificate", choose *Install anyway* and the file. The names differ a little between makers.
+- **Chrome on Linux, also on a Steam Deck:** open `chrome://certificate-manager`, then *Local certificates*, *Custom*, and import the file under *Trusted certificates*.
+- **Firefox**, if it still warns: *Settings*, *Privacy & Security*, *View Certificates*, *Authorities*, *Import*, and allow it to identify websites.
+
+Close the browser and open the address again. There is no warning now.
+
+Install this file only on devices of people who trust you. Whoever controls your server could use its certificate to pretend to be other websites to these devices. The private part never leaves the server.
+
+## Add people
+
+Everybody gets an account of their own:
+
+```sh
+occ_server user add ben --name "Ben Ruiz"
+```
+
+Send Ben the link that this prints. It works once and for three days. Ben chooses his password himself, and you never see it. He logs in with `ben`. For another link, use `occ_server user reset ben`.
+
+A new person sees no projects except those that they make themselves. Give them one of yours by its name:
+
+```sh
+occ_server user grant ben "Summer trip" --role editor
+```
+
+| Role | What the person can do in this project |
+| --- | --- |
+| `viewer` | Watch it and look around. |
+| `editor` | Also edit, upload and export. |
+| `owner` | Also approve or reject what an agent proposes. |
+
+An **admin** (`user add ... --admin`) opens every project and uses everything that costs money or needs your keys, such as Claude and the generation of images, video and voices. Nobody else can. Make somebody an admin only if you would also give them your keys.
+
+| To | Use |
+| --- | --- |
+| see everybody and their projects | `occ_server user list` |
+| change a role | `occ_server user grant` again with the other role |
+| take a project away | `occ_server user revoke ben "Summer trip"` |
+| lock somebody out, and let them in again | `occ_server user disable ben`, `occ_server user enable ben` |
+
+What you take away ends at once, also in a window that is open. Accounts can only be changed here on the server, not in the editor. This is on purpose: see the next section.
+
+### Share only with people you trust
+
+Titles, effects and templates in a project are small programs. They run in the browser of everybody who opens the project, with the rights of that person. So somebody who can edit a project with you can, with enough skill, run a program in your session: open your other projects, change them, or use your keys if you are an admin. The program also runs on the server when it exports the project, and can reach your network from there.
+
+People who share no project with each other stay apart: they see neither the projects nor the media of the others. But the person who runs the server can see everything.
+
+So this is made for you, your friends or your team. It is not made for strangers who sign up. If you want to work with somebody you do not know well, open the shared project from an account without `--admin` that has no other projects.
+
+## Passwords and lost devices
+
+- **Somebody forgot their password:** `occ_server user reset ben` prints a new link. The old password stops working at once, and Ben is logged out everywhere.
+- **You forgot your own:** the same command with your login. Whoever has the terminal of the server always gets in.
+- **A device was lost or stolen:** `occ_server user sessions revoke ben` logs Ben out everywhere. His password stays. If the device knew it, use `reset`.
+- **Too many wrong passwords:** after ten, that login has to wait 15 minutes. Windows that are open go on working.
+- **On a device that is not yours,** log out when you are done. Otherwise you stay logged in until you have not used it for 14 days, and for at most 30.
+
+## Update
+
+```sh
+git pull
+./docker/upgrade-headless.sh --web
+```
+
+This makes a backup, builds the new version and puts it in place. If the new version does not start, the old one comes back. Tell the others first: for a few minutes the editor does not answer. To go back later, use `./docker/upgrade-headless.sh --rollback --web`. [More about upgrades](HEADLESS.md#upgrade-and-go-back)
+
+Always add `--web`, also when another guide says to run `install-headless.sh` or `upgrade-headless.sh`. If you installed with `--agent`, add that as well.
+
+## Backups
+
+Make a backup every night on another disk: see [Backup and restore](HEADLESS.md#backup-and-restore). It has all projects and media, the accounts with their passwords, and who may open what. After a restore on a new server everybody has to log in again, and somebody whom you had disabled after the backup is no longer disabled, so look at `occ_server user list`. A library that has accounts keeps its own.
+
+Not in it are the keys of providers, the file `.env` and the certificate. Keep a copy of `.env`. After a move to another server, repeat step 5.
+
+For the commands in that guide, use these two in place of the ones it defines:
+
+```sh
+occ_compose() {
+  docker compose -f docker-compose.headless.yml -f docker-compose.web.yml "$@"
+}
+occ_server() {
+  occ_compose exec -T server occ "$@" < /dev/null
+}
+```
+
+## Change the address
+
+Change `OCC_WEB_HOST` in `.env`, and run `./docker/install-headless.sh --web --reuse-image`. Accounts and projects stay. Everybody has to log in again at the new address. Before you change it, let everybody open the editor once more, so that nothing that a browser has not sent yet stays behind at the old address. Links to choose a password that have not been used need the new address, so make new ones.
+
+If another program uses the port 443 or 80, add other ones, for example:
+
+```
+OCC_WEB_PORT=8443
+OCC_WEB_HTTP_PORT=8080
+```
+
+The address is then `https://192.168.1.20:8443`. On a public domain this does not work, because Let's Encrypt asks at the usual ports.
+
+## If something does not work
+
+| What you see | What to do |
+| --- | --- |
+| The installer says `Set OCC_WEB_HOST` | Write the address into `.env`: step 3. |
+| The installer says `port is already allocated` or `address already in use` | Another program has the port: [use other ones](#change-the-address). |
+| The browser says that the connection is not private | At home and in a private network: step 5. On a public domain, see the next line. |
+| No connection on a public domain | `occ_compose logs --tail 50 web` says why there is no certificate. Usually the name does not lead to this server yet, or port 80 or 443 is closed. |
+| No connection at home | Is the device in the same network, and not in one for guests? Does `hostname -I` still show the number in `.env`? |
+| `502` | The service is starting or has stopped. `occ_server status` says what is wrong, and `occ_compose logs --tail 50 server` shows its last messages. |
+| The link to choose a password has expired or was used | `occ_server user reset <login>` prints a new one. |
+| An empty page, or an error about SSL, at another address of the server | The editor answers only at the address in `.env`. Use that one. |
+
+`occ_compose` is defined under [Backups](#backups).
+
+## How it is protected
+
+Everything goes through [Caddy](https://caddyserver.com), a second container that encrypts the connection. It is the only one that others can reach, and it passes on only what is meant for the editor. The address for machine keys and for the operator stays closed, as without `--web`. Passwords are stored as scrypt hashes, and sessions and links only as checksums.
+
+With `--web` the service itself can reach the internet and your local network, because agents, generation and online media need that. Without it, [it cannot](HEADLESS.md#model-providers).
+
+To remove the web editor and keep the service and all projects:
+
+```sh
+docker compose -f docker-compose.headless.yml -f docker-compose.web.yml rm --stop --force web
+./docker/install-headless.sh
+```

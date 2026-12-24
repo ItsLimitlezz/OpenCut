@@ -1,6 +1,6 @@
 # Headless OpenChatCut
 
-The service runs the offline editing tools and the renderer on a CPU-only Linux server, without a desktop, web editor or user accounts. One trusted operator runs it. Other machines work on its projects over SSH with [keys that can be limited and revoked](REMOTE.md). The renderer uses a bundled headless Chromium process. The container has no network, so cloud providers and other outbound services are unavailable unless you [open it](#model-providers). Speech is recognized on the server itself. An export or a transcription that a restart interrupts goes on by itself: see [Jobs and restarts](#jobs-and-restarts).
+The service runs the offline editing tools and the renderer on a CPU-only Linux server, without a desktop, web editor or user accounts. One trusted operator runs it. To edit in a browser, with a login for each person, add the [web editor](WEB.md). Other machines work on its projects over SSH with [keys that can be limited and revoked](REMOTE.md). The renderer uses a bundled headless Chromium process. The container has no network, so cloud providers and other outbound services are unavailable unless you [open it](#model-providers). Speech is recognized on the server itself. An export or a transcription that a restart interrupts goes on by itself: see [Jobs and restarts](#jobs-and-restarts).
 
 ## Install and check
 
@@ -73,7 +73,7 @@ Use `occ_compose down` to remove the service while preserving the volumes. Avoid
 
 ## Upgrade and go back
 
-Update the checkout to the release you want, then run:
+Update the checkout to the release you want, then run the script with the options that you installed with, `--agent` or `--web`:
 
 ```sh
 ./docker/upgrade-headless.sh
@@ -87,7 +87,7 @@ The script builds the new image and makes a [backup](#backup-and-restore) while 
 - **If the new version does not become ready,** the script shows its log and starts the previous image again. If the new version had changed the format of the library, it also restores the backup. If the previous version is not ready either, for example because the disk is full, the script says so and leaves it installed.
 - **If it is interrupted,** for example by a lost connection or a restart of the server, run it again. It first settles what was left: it keeps a new version that is ready, and goes back otherwise. The service can be stopped until then. Over SSH, run it in `tmux` or `screen`.
 
-To go back later, for example because the new version has a bug, run this from the same checkout:
+To go back later, for example because the new version has a bug, run this from the same checkout, again with those options:
 
 ```sh
 ./docker/upgrade-headless.sh --rollback
@@ -147,7 +147,7 @@ Credentials are replaced by `[redacted]` before anything is written or printed: 
 
 ## Backup and restore
 
-`occ backup` copies the whole library to another folder while the service goes on working. It has the projects with their versions, the media in the library, exports, uploads, unfinished jobs, what agents asked for, machine keys, skills and plugins. Each backup has everything that a restore needs. A file that several backups share is stored once.
+`occ backup` copies the whole library to another folder while the service goes on working. It has the projects with their versions, the media in the library, exports, uploads, unfinished jobs, what agents asked for, machine keys, the accounts of the web editor, skills and plugins. Each backup has everything that a restore needs. A file that several backups share is stored once.
 
 Not in a backup:
 
@@ -198,6 +198,7 @@ occ_compose run --rm --no-deps server media relink /import --apply   # Only if o
 - **Nothing is deleted.** `--replace` moves the current library to a folder `replaced-<time>` inside `server-data`. The command prints where. Delete that folder when you no longer need it. Media that only the current library has stays in place.
 - **A damaged backup or a full disk changes nothing.** All files are prepared and checked first, so `server-data` needs room for a second copy of the database, the exports and the changed media. If the restore is interrupted after that, the service refuses to start until you run `occ_compose run --rm --no-deps server backup restore`, which finishes it.
 - **Machine keys are revoked**, because a backup may still have a key that you revoked later. Create new ones, or add `--keep-keys` if you know that all keys of the backup may be used. A key that the current library knows as revoked stays revoked.
+- **Accounts of the web editor** come back only if the library has none. What it knows about its people is newer than the backup.
 - **Relink before you start the service.** An unfinished export whose original is missing fails. `relink` searches a folder for files with the size and checksum of the missing originals, whatever they are called now. Without `--apply` it only reports. Originals that were imported by an older version have no checksum. They are listed as `unsure`, and `--accept-unverified` takes them where only one file fits. A file of another size at the path of an original does not count as the original.
 
 ### Unfinished jobs after a restore

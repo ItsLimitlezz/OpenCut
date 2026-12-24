@@ -19,6 +19,13 @@ Usage
   occ key create <name> --scopes read,edit|all [--project <project>] [--expires-in 30d] [--json]
   occ key list [--json]
   occ key revoke <id> [--json]
+  occ user add <login> [--name <name>] [--admin] [--web-origin <origin>] [--json]
+  occ user list [--json]
+  occ user disable|enable <login> [--json]
+  occ user reset <login> [--web-origin <origin>] [--json]
+  occ user grant <login> <project> --role owner|editor|viewer [--json]
+  occ user revoke <login> <project> [--json]
+  occ user sessions revoke <login> [--json]
   occ backup create --to <folder> [--with-originals] [--json]
   occ backup list --from <folder> [--json]
   occ backup verify [<id>] --from <folder> [--json]
@@ -98,6 +105,11 @@ Service
   The exit code is 1 if it is not ready and 6 if it does not answer. \`occ logs\` prints the
   newest entries of the log in the library of this machine, also when no service runs.
   Credentials are not in the log.
+
+Web editor
+  \`occ user\` decides who may log in to the web editor and open which projects. \`add\`
+  and \`reset\` print a link with which the person chooses a password. The first account
+  needs --admin. An admin can open every project and use what costs money.
 
 Projects
   <project> accepts a full id, a unique id prefix, or a unique name.`;

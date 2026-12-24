@@ -4,20 +4,27 @@ set -eu
 cd "$(dirname "$0")/.."
 image=--build
 agent=
+web=
 for option; do
   case "$option" in
     --reuse-image) image='--no-build --pull never' ;;
     # Every run decides anew: without this option the container has no network.
     --agent) agent='-f docker-compose.headless.agent.yml' ;;
-    *) echo "Usage: $0 [--reuse-image] [--agent]" >&2; exit 2 ;;
+    --web) web='-f docker-compose.web.yml' ;;
+    *) echo "Usage: $0 [--reuse-image] [--agent] [--web]" >&2; exit 2 ;;
   esac
 done
-# shellcheck disable=SC2086 # $agent and $image are several words, or none.
+# shellcheck disable=SC2086 # $agent, $web and $image are several words, or none.
 compose() {
-  docker compose -f docker-compose.headless.yml $agent "$@"
+  docker compose -f docker-compose.headless.yml $agent $web "$@"
 }
 compose version >/dev/null
 compose config --quiet # Otherwise each command below repeats what is missing in .env.
+if [ -z "$web" ] && compose ps --all --format '{{.Service}}' | grep -qx web; then
+  printf '%s\n' 'This server has the web editor. Add --web to keep it, or remove it first:' \
+    'docker compose -f docker-compose.headless.yml -f docker-compose.web.yml rm --stop --force web' >&2
+  exit 1
+fi
 # shellcheck disable=SC2086
 set -- $image
 # A container that is still failing would make this run fail too, even when its cause is fixed.
@@ -29,5 +36,20 @@ if ! compose up "$@" --detach --wait --wait-timeout 120 server; then
   exit 1
 fi
 compose exec -T server occ doctor
+if [ -n "$web" ]; then
+  # Always a new container, because Docker does not notice a change of the Caddyfile.
+  # shellcheck disable=SC2086
+  if ! compose up $image --detach --wait --wait-timeout 60 --no-deps --force-recreate web; then
+    compose logs --tail 20 web >&2
+    exit 1
+  fi
+  # shellcheck disable=SC2016 # The container knows it.
+  compose exec -T server sh -c 'echo "The web editor is at $OPENCHATCUT_WEB_ORIGIN"'
+  case "$(compose exec -T server occ user list)" in
+    Nobody*) printf '%s\n' 'Make the first account, with a name of your own instead of anna:' \
+      'docker compose -f docker-compose.headless.yml exec -T server occ user add anna --admin' ;;
+  esac
+  exit
+fi
 printf '%s\n' 'Headless service ready. List projects with' \
   'docker compose -f docker-compose.headless.yml exec -T server occ project list'

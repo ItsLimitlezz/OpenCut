@@ -1,0 +1,18 @@
+# The door of the web editor: encrypts everything between the browsers and the server, and renews its
+# certificate by itself. The settings come from .env, through docker-compose.web.yml. See docker/WEB.md.
+{
+	# Nothing here is changed while it runs, and other containers must not be able to.
+	admin off
+	# In a container there is no list of trusted certificates to add its own to.
+	skip_install_trust
+	# A browser does not say which server it wants when the address is a number.
+	default_sni {$OCC_WEB_HOST}
+}
+
+https://{$OCC_WEB_HOST}:{$OCC_WEB_PORT} {
+	{$OCC_WEB_TLS}
+	# The program of the editor is several megabytes, and a third of that when compressed.
+	encode /assets/* zstd gzip
+	# Caddy adds the address of the browser itself and drops what the browser claims about it.
+	reverse_proxy server:5201
+}

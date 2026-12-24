@@ -2,7 +2,7 @@
 # Put the version in this checkout in place of the installed one, after a backup. If it does not
 # become ready, the previous image comes back, with the library as it was if the new one changed it.
 # After an interruption at any point, run this again: it first settles what was left.
-# Takes the options with which the service was installed, such as --agent.
+# Takes the options with which the service was installed, such as --agent or --web.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -114,7 +114,8 @@ for option; do
   case "$option" in
     --rollback) rollback=yes ;;
     --agent) options="$options $option" files="$files -f docker-compose.headless.agent.yml" ;;
-    *) say "Usage: $0 [--rollback] [--agent]"; exit 2 ;;
+    --web) options="$options $option" files="$files -f docker-compose.web.yml" ;;
+    *) say "Usage: $0 [--rollback] [--agent] [--web]"; exit 2 ;;
   esac
 done
 compose version > /dev/null
@@ -125,10 +126,18 @@ image=$(compose config --images server)
 held=${image%:*}:installed
 
 container=$(installed_container)
-if [ -n "$container" ] && [ -z "$options" ] \
+has_agent=
+case "$options" in *--agent*) has_agent=yes ;; esac
+if [ -n "$container" ] && [ -z "$has_agent" ] \
   && docker inspect --format '{{json .Config.Env}}' "$container" | grep -q '"OPENCHATCUT_PROVIDER_KEYS_FILE='; then
   say 'This server has the built-in agent. Add --agent, or it would be off afterwards.' \
-    'To switch it off, run ./docker/install-headless.sh --reuse-image first.'
+    "To switch it off, run ./docker/install-headless.sh --reuse-image$options first."
+  exit 1
+fi
+has_web=
+case "$options" in *--web*) has_web=yes ;; esac
+if [ -z "$has_web" ] && compose ps --all --format '{{.Service}}' | grep -qx web; then
+  say "This server has the web editor. Add --web, or it would be gone afterwards."
   exit 1
 fi
 
@@ -156,6 +165,7 @@ previous=$(image_of "$container")
 
 hold
 compose build server || keep_installed 'The build failed.'
+[ -z "$has_web" ] || compose pull web || keep_installed 'The proxy could not be downloaded.'
 if [ "$(docker image inspect --format '{{.Id}}' "$image")" = "$previous" ]; then
   let_go
   say 'This version is installed already.'

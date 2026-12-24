@@ -15,6 +15,8 @@ writeFileSync(join(DIR, 'docker'), `#!/bin/sh
 echo "$*" >> '${LOG}'
 case " $* " in
   *" config "*) [ -z "\${BROKEN-}" ] || { echo 'OCC_PROVIDER_KEYS_FILE is missing' >&2; exit 1; } ;;
+  *"{{.Service}}"*) echo "\${SERVICES-server}" ;;
+  *" user list "*) echo "\${PEOPLE-Nobody yet.}" ;;
   *" ps "*) echo "\${HEALTH-healthy}" ;;
 esac
 `);
@@ -22,10 +24,10 @@ chmodSync(join(DIR, 'docker'), 0o755);
 
 function install(options, env = {}) {
   writeFileSync(LOG, '');
-  const { status, stderr } = spawnSync('sh', [join(ROOT, 'docker/install-headless.sh'), ...options], {
+  const { status, stdout, stderr } = spawnSync('sh', [join(ROOT, 'docker/install-headless.sh'), ...options], {
     encoding: 'utf8', env: { PATH: `${DIR}:${process.env.PATH}`, ...env },
   });
-  return { status, stderr, calls: readFileSync(LOG, 'utf8').trim().split('\n') };
+  return { status, stdout, stderr, calls: readFileSync(LOG, 'utf8').trim().split('\n') };
 }
 const up = ({ status, stderr, calls }) => {
   assert.equal(status, 0, stderr);
@@ -43,6 +45,27 @@ for (const options of [['--agent', '--reuse-image'], ['--reuse-image', '--agent'
 }
 assert(install(['--agent']).calls.every((call) => call.startsWith(agent)));
 
+// The web editor: the server first, then a new proxy in front of it.
+const web = `${base} -f docker-compose.web.yml`;
+for (const [options, prefix, image] of [
+  [['--web'], web, '--build'],
+  [['--web', '--agent', '--reuse-image'], `${agent} -f docker-compose.web.yml`, '--no-build --pull never'],
+]) {
+  const { status, stderr, calls } = install(options, { SERVICES: 'web' });
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(calls.filter((call) => call.includes(' up ')), [
+    `${prefix} up ${image} ${rest}`,
+    `${prefix} up ${image} --detach --wait --wait-timeout 60 --no-deps --force-recreate web`,
+  ]);
+  assert(calls.every((call) => call.startsWith(prefix)));
+}
+assert.match(install(['--web']).stdout, /user add anna --admin/);
+assert.doesNotMatch(install(['--web'], { PEOPLE: 'LOGIN  NAME' }).stdout, /user add/);
+const forgotten = install([], { SERVICES: 'server\nweb' });
+assert.equal(forgotten.status, 1);
+assert.match(forgotten.stderr, /Add --web/);
+assert(!forgotten.calls.some((call) => call.includes(' up ')), 'nothing has changed');
+
 const unknown = install(['--agent', '--network']);
 assert.equal(unknown.status, 2);
 assert.match(unknown.stderr, /--reuse-image.*--agent/);
@@ -52,7 +75,9 @@ assert.equal(broken.status, 1);
 assert.equal(broken.stderr.split('\n').filter(Boolean).length, 1);
 
 // Only the added file opens the network, and neither lets anyone in.
-const read = (name) => yaml.load(readFileSync(join(ROOT, name), 'utf8')).services.server;
+const RESET = new yaml.Type('!reset', { kind: 'scalar', construct: () => 'reset' });
+const services = (name) => yaml.load(readFileSync(join(ROOT, name), 'utf8'), { schema: yaml.DEFAULT_SCHEMA.extend([RESET]) }).services;
+const read = (name) => services(name).server;
 const closed = read('docker-compose.headless.yml');
 const open = read('docker-compose.headless.agent.yml');
 assert.equal(closed.network_mode, 'none');
@@ -61,5 +86,20 @@ assert.deepEqual([closed.ports, open.ports], [undefined, undefined]);
 const [keys] = open.volumes;
 assert.equal(keys.target, open.environment.OPENCHATCUT_PROVIDER_KEYS_FILE);
 assert.equal(keys.read_only, true);
+
+
+// With the web editor only the proxy lets anyone in. Both files and the image agree on the ports.
+const { server, web: proxy } = services('docker-compose.web.yml');
+assert.deepEqual([server.ports, server.network_mode], [undefined, 'reset']);
+assert.deepEqual(proxy.ports.map((port) => port.replace(/\/udp$/, '').split(':').at(-1)).sort(), ['-443}', '-443}', '80']);
+assert(server.command.includes('--web-origin') && server.command.includes(server.environment.OPENCHATCUT_WEB_ORIGIN));
+assert.match(proxy.image, /^caddy:[\d.]+-alpine@sha256:[\da-f]{64}$/);
+const caddyfile = readFileSync(join(ROOT, 'docker/Caddyfile'), 'utf8');
+for (const [, name] of caddyfile.matchAll(/\{\$(\w+)\}/g)) assert(name in proxy.environment, name);
+assert.match(caddyfile, /^\tadmin off$/m);
+assert.match(caddyfile, /reverse_proxy server:5201\n/);
+const dockerfile = readFileSync(join(ROOT, 'Dockerfile'), 'utf8');
+const [, stage] = dockerfile.split(`FROM headless AS ${server.build.target}\n`);
+assert.match(stage.split('\nFROM ')[0], /TCP-LISTEN:5201\S* TCP:127\.0\.0\.1:5200 & exec occ /);
 
 console.log('install-headless.verify: options, a missing setting and the network passed');
