@@ -328,7 +328,7 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
       : msg ? { text: msg, color: ON } : null;
 
   return (
-    <div style={overlay} onMouseDown={requestClose}>
+    <div className="cc-float" style={overlay} onMouseDown={requestClose}>
       <div style={panel} onMouseDown={(e) => e.stopPropagation()}>
         <header style={head}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

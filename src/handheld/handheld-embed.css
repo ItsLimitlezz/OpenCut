@@ -8,6 +8,11 @@
  * a whole, because their boxes are laid out in px. Panels are not: they place
  * menus by screen position, which zoom would throw off. --hh-unit is the scale
  * that still has to be applied by hand.
+ *
+ * Boxes without a class of their own are marked with .cc-float. A selector on
+ * their inline style ([style*='position: fixed'] button) would have the browser
+ * restyle everything inside an element whenever its style changes, which the
+ * player does on every frame.
  */
 html[data-cc-ui='handheld'] { --hh-unit:var(--hh-scale, 1); }
 html[data-cc-ui='handheld'] :is(.hh-dialogs > *, #root > div:has(> .cc-window-titlebar)) { --hh-unit:1; zoom:var(--hh-scale, 1); }
@@ -31,7 +36,7 @@ html[data-cc-ui='handheld'] .cc-export-content:has(.cc-export-error) { scroll-pa
 html[data-cc-ui='handheld'] :is(
   .cc-library-panel, .cc-inspector, .cc-chat-panel, .cc-export-panel, .cc-window-titlebar, main:not(.hh-viewer),
   .cc-modal, .cc-caption-style-menu, .cc-media-popover, .cc-chat-popover, .cc-track-create-menu, .cc-asset-menu-portal, .cc-media-blank-menu,
-  .cc-review-popover, .cc-timeline-toolbar, .hh-timeline-tabs, [role='dialog']:not([class*='hh-']), [style*='position: fixed']:not([class*='hh-'])
+  .cc-review-popover, .cc-timeline-toolbar, .hh-timeline-tabs, [role='dialog']:not([class*='hh-']), .hh-dialogs, .cc-float
 ) {
   & :is(button, span, small, label, p, div, li, a, input, select, textarea, summary, strong, b, em, i, h3, h4, code, pre, td, th, output, figcaption, kbd):not(
     .cc-preview-canvas *, [style*='font-size: 15'], [style*='font-size: 16'], [style*='font-size: 17'], [style*='font-size: 18'], [style*='font-size: 2']
@@ -60,8 +65,8 @@ html[data-cc-ui='handheld'] :is(.cc-main-tabs, .cc-insp-header) { display:none !
 html[data-cc-ui='handheld'] :is(.cc-library-panel, .cc-inspector) { flex:1; width:100% !important; min-height:0; border:0 !important; }
 
 /* Tab rows scroll sideways instead of squeezing their labels together. */
-html[data-cc-ui='handheld'] .cc-library-panel [style*='overflow-x: auto'] > button { flex:none; }
-html[data-cc-ui='handheld'] .cc-library-panel :is([style*='overflow-x: auto'], .cc-tpl-cats)::-webkit-scrollbar { display:none; }
+html[data-cc-ui='handheld'] .cc-library-panel .cc-library-tabs > button { flex:none; }
+html[data-cc-ui='handheld'] .cc-library-panel :is(.cc-library-tabs, .cc-tpl-cats)::-webkit-scrollbar { display:none; }
 
 html[data-cc-ui='handheld'] .cc-preview-empty { width:auto; height:auto; min-width:12rem; min-height:9rem; font-size:.9375rem; }
 
