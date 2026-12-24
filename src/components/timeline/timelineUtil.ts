@@ -89,7 +89,7 @@ function trackItemWindowIndex(items: readonly TimelineItem[]): TimelineTrackItem
   return { items: sorted, maxEndFrames };
 }
 
-export function buildTimelineIndexes(state: TimelineState): TimelineIndexes {
+export function buildTimelineIndexes(state: Pick<TimelineState, 'items' | 'transitions'>): TimelineIndexes {
   const itemsByTrack = new Map<TrackId, TimelineItem[]>();
   const itemById = new Map<string, TimelineItem>();
   const itemOrderById = new Map<string, number>();

@@ -9,7 +9,6 @@ import {
 } from '../../editor/types';
 import { upsertKeyframe } from '../../editor/keyframes';
 import { getKeyframePropertyDefinition } from '../../editor/keyframeRegistry';
-import { remainingSourceFrames, sourceFramesToTimelineFrames } from '../../editor/sourceLimit';
 import {
   collectTimelineSnapPoints, snapDraggedEdges, sortTimelineSnapPoints,
   type SnapHold, type SnapPoint,
@@ -22,10 +21,9 @@ import {
   resolveItemDragSelection,
 } from '../../captions/captionGroupMove';
 import { emitSelectionRef, resolveTimelinePick, type TimelinePickDrag } from '../../agent/selection-refs';
-import { hasOperationalTranscript } from '../../transcript/types';
-import { isWindowedMotionGraphic } from '../../editor/motionGraphicTime';
 import { SNAP_PX, type Drag, type DragMode, type EditMode } from './timelineUtil';
-import { commitTimelineDragGesture, predecessorRightEdge } from './timelineDragCommit';
+import { commitTimelineDragGesture } from './timelineDragCommit';
+import { trimLeftFloor, trimRightSourceCap } from './timelineTrimLimits';
 export { commitTimelineDragGesture } from './timelineDragCommit';
 
 export interface PenDrag {
@@ -177,39 +175,6 @@ export function useTimelinePointer(deps: PointerDeps) {
     snapHold.current = result.hold;
     return result;
   };
-  /**
-   * The maximum number of frames the right handle can be dragged to the right: the remaining length of the source asset minus the current duration. Unable to determine (picture/MG/
-   * Word Driven Audio) Return to Infinity. Variable speed stretching does not consume additional source frames, so there is no limit to that mode.
-   */
-  const trimRightCap = (id: string, baseDur: number): number => {
-    if (editMode === 'rate-stretch') return Infinity;
-    const it = state.items.find((x) => x.id === id);
-    if (!it) return Infinity;
-    const limit = remainingSourceFrames(it, it.srcInFrame ?? 0, state.assets);
-    return limit === null ? Infinity : limit - baseDur;
-  };
-  /**
-   * The minimum (most-negative) delta the left handle may reach: it cannot extend
-   * past the nearest preceding same-track clip's right edge (or timeline zero).
-   * Mirrors commitTrimGesture so the preview does not show an overlap the commit
-   * would clamp away.
-   */
-  const trimLeftFloor = (id: string, baseStart: number): number => {
-    const it = state.items.find((x) => x.id === id);
-    if (!it) return -baseStart;
-    let floor = -baseStart;
-    if (it.kind === 'video' || it.kind === 'audio' || it.kind === 'sequence' || isWindowedMotionGraphic(it)) {
-      const wordDriven = it.kind === 'audio' && hasOperationalTranscript(it);
-      const sourceBacktrack = wordDriven
-        ? (it.srcInFrame ?? 0)
-        : sourceFramesToTimelineFrames(it, it.srcInFrame ?? 0);
-      floor = Math.max(floor, -Math.floor(sourceBacktrack));
-    }
-    return Math.max(
-      floor,
-      predecessorRightEdge(state, id, it.track, baseStart) - baseStart,
-    );
-  };
   const applyPointerMove = (clientX: number, clientY: number, publish = true) => {
     const currentMarquee = marqueeRef.current;
     if (currentMarquee) {
@@ -247,10 +212,12 @@ export function useTimelinePointer(deps: PointerDeps) {
     }
     const snapped = applySnap(currentDrag.mode, currentDrag.baseStart, currentDrag.baseDur, rawDelta);
     const cap = currentDrag.mode === 'trim-right'
-      ? trimRightCap(currentDrag.id, currentDrag.baseDur)
+      // Variable speed stretching does not consume additional source frames, so there is no limit to that mode.
+      && editMode !== 'rate-stretch'
+      ? trimRightSourceCap(state, currentDrag.id, currentDrag.baseDur)
       : Infinity;
     const floor = currentDrag.mode === 'trim-left'
-      ? trimLeftFloor(currentDrag.id, currentDrag.baseStart)
+      ? trimLeftFloor(state, currentDrag.id, currentDrag.baseStart)
       : -Infinity;
     const selectionDelta = currentDrag.mode === 'move'
       ? clampTimelineSelectionDelta(
