@@ -1,6 +1,6 @@
 // The service is killed at every step between the request for an external action and the end of it.
 // The next one never sends a request again, and finds out what became of it if the provider can tell.
-import { createTestProject, principal, TEST_ROOT } from './test-library.ts';
+import { createTestProject, principal, storeKeyOfPrincipal, TEST_ROOT } from './test-library.ts';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -18,7 +18,8 @@ import { recordStore } from './records.ts';
 const logged: string[] = [];
 console.error = (...line: unknown[]) => { logged.push(line.map(String).join(' ')); };
 
-const caller = principal(['read', 'propose', 'review']);
+const caller = principal(['read', 'propose', 'review', 'agent']);
+await storeKeyOfPrincipal(caller.scopes);
 const { id: projectId, revision } = await createTestProject();
 const never = new AbortController().signal;
 
@@ -135,10 +136,10 @@ for (const [tool, status, jobId] of [['fake_video', 'submitted', true], ['fake_b
   assert.deepEqual([action.status, sent], ['outcome_unknown', 1]);
 }
 
-// A service that cannot start because of its actions leaves nothing running: another may use the library then.
-{
-  const unreadable = join(runtimeProfile().rootDir, 'headless', 'actions', projectId, `${randomUUID()}.json`);
-  mkdirSync(unreadable);
+// A service that cannot start because of its records leaves nothing running: another may use the library then.
+for (const kind of ['actions', 'agent-runs']) {
+  const unreadable = join(runtimeProfile().rootDir, 'headless', kind, projectId, `${randomUUID()}.json`);
+  mkdirSync(unreadable, { recursive: true });
   const { setInterval } = globalThis;
   let timers = 0;
   globalThis.setInterval = ((...timer: Parameters<typeof setInterval>) => {

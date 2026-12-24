@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadProviderKeys } from './provider-keys.ts';
+import { ratesOf, setModelPrices } from './agent-models.ts';
+import { loadModelPrices, loadProviderKeys } from './provider-keys.ts';
 
 const CANARY = 'canary-91d0c7be44';
 const file = join(TEST_ROOT, 'provider-keys.env');
@@ -23,6 +24,19 @@ refused(TEST_ROOT, /EISDIR/); // Docker makes a folder where a mounted file is m
 const wrong = join(TEST_ROOT, 'wrong.env');
 writeFileSync(wrong, `ANTHROPIC_API_KEY=${CANARY}\n${places}`);
 refused(wrong, /LLM_ANTHROPIC_API_KEY=/);
+
+// Prices stand in the same file. A mistake in them stops the start instead of making models look free.
+const priced = join(TEST_ROOT, 'priced.env');
+const price = { input: 3, output: 15, cacheRead: 0.3 };
+const modelOf = (model: string) => ({ provider: 'anthropic', model }) as const;
+writeFileSync(priced, `LLM_ANTHROPIC_API_KEY=${CANARY}\nAGENT_MODEL_PRICES='${JSON.stringify({ 'anthropic/m': price })}'\n`);
+assert.equal(loadModelPrices(file), '');
+assert.deepEqual(loadProviderKeys(priced), { LLM_ANTHROPIC_API_KEY: CANARY });
+setModelPrices(loadModelPrices(priced));
+assert.deepEqual([ratesOf(modelOf('m')), ratesOf(modelOf('toString'))], [price, undefined]);
+for (const text of ['3', '{', '{"m":{"input":3,"output":15}}', '{"anthropic/m":{"input":3}}', '{"anthropic/m":{"input":-3,"output":15}}']) {
+  assert.throws(() => setModelPrices(text), /AGENT_MODEL_PRICES must be JSON/, text);
+}
 
 // The service: a start-up check that always fails tells what the settings are by then.
 const preload = join(TEST_ROOT, 'preload.mjs');
@@ -47,5 +61,9 @@ assert.equal(stopped.status, 1);
 assert.match(stopped.stderr, /provider keys file has none/);
 assert.doesNotMatch(stopped.stderr, /unexpected failure|settings:/);
 assert(!stopped.stderr.includes(CANARY));
+writeFileSync(priced, `LLM_ANTHROPIC_API_KEY=${CANARY}\nAGENT_MODEL_PRICES=cheap\n`);
+const mispriced = start(priced);
+assert.equal(mispriced.status, 1);
+assert.match(mispriced.stderr, /AGENT_MODEL_PRICES must be JSON/);
 
 console.log('provider-keys.verify: known settings, media places and refused files passed');

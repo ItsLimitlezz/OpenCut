@@ -8,6 +8,7 @@ import { announceChange, assertSameRequest, countPending, requestIdOf, type Tool
 import { type Actor, actorOf, ApiError, type JsonObject, type Principal } from './contract.ts';
 import { assertAllowedSteps, executeEditTool } from './edit-tools.ts';
 import { withLock } from './lock.ts';
+import { requireKeyOfRun } from './machine-keys.ts';
 import { recordStore, type StoredRecord } from './records.ts';
 import { type TimelineArguments, timelineView } from './timeline-view.ts';
 import { draftEdit, type EditResult, type EditStep, replaceDocument, requireProject } from './transaction.ts';
@@ -245,6 +246,7 @@ export function approveProposal(projectId: string, id: string, principal: Princi
     if (proposal.status === 'rejected') throw new ApiError('conflict', 'This proposal was already rejected.');
     const { baseRevision, resultRevision } = proposal;
     if (proposal.status === 'pending') {
+      if (proposal.runId) await requireKeyOfRun(proposal.createdBy.id, 'propose', 'edit');
       const doc = resultOf(proposal, await contents.read(projectId, id));
       const approval: Decision = { status: 'approved', decidedAt: Date.now(), decidedBy: actorOf(principal) };
       await replaceDocument({

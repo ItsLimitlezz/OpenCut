@@ -8,7 +8,7 @@ import { serviceStatus } from '../service-status.ts';
 export const serviceOperations: readonly Operation[] = [
   defineOperation({
     name: 'get_service_status',
-    description: 'Tell whether the service is ready to work, and if not, why. Also its version, free disk space, the unfinished jobs of all projects, how many approvals and questions wait for somebody, and the limits for jobs.',
+    description: 'Tell whether the service is ready to work, and if not, why. Also its version, free disk space, the unfinished jobs of all projects, how many approvals and questions wait for somebody, the model providers that are set up for the built-in agent, and the limits for jobs.',
     scope: 'operate',
     access: 'library',
     mutates: false,

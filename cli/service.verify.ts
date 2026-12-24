@@ -83,7 +83,7 @@ const [shown, json, extra] = await Promise.all([
   run(['status'], { OPENCHATCUT_PORT }), run(['status', '--json'], { OPENCHATCUT_PORT }), run(['status', 'now']),
 ]);
 assert.equal(shown.status, 0, shown.stderr);
-assert.match(shown.stdout, /^OpenChatCut \d\S+, up 0h \dm: ready\nok {4}database\nok {4}storage\nok {4}disk\nfree {2}library \d+\.\d GiB, .*\njobs {2}0 running, 0 queued, at most 50\nwait {2}0 approvals, 0 questions\n$/);
+assert.match(shown.stdout, /^OpenChatCut \d\S+, up 0h \dm: ready\nok {4}database\nok {4}storage\nok {4}disk\nfree {2}library \d+\.\d GiB, .*\njobs {2}0 running, 0 queued, at most 50\nwait {2}0 approvals, 0 questions\nagent off, because no model provider is set up\n$/);
 assert.deepEqual(JSON.parse(json.stdout).checks, passed);
 assert.equal(extra.status, 2);
 
@@ -94,7 +94,7 @@ if (!isRoot) {
   chmodSync(unreadable, 0);
   const { status, stdout } = await run(['status'], { OPENCHATCUT_PORT });
   assert.equal(status, 0);
-  assert.match(stdout, /\nwait {2}unknown, because the library cannot be read: see occ logs\n$/);
+  assert.match(stdout, /\nwait {2}unknown, because the library cannot be read: see occ logs\n/);
   chmodSync(unreadable, 0o700);
 }
 

@@ -1,6 +1,6 @@
 // External actions of an agent run: nothing is sent without an approval of exactly that request,
 // and never twice. The provider is a fake that counts what reaches it.
-import { contextFor, createTestProject, fillDisk, principal, refused, TEST_ROOT } from './test-library.ts';
+import { contextFor, createTestProject, fillDisk, principal, storeKeyOfPrincipal, refused, TEST_ROOT } from './test-library.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -27,7 +27,8 @@ console.error = (...line: unknown[]) => { logged.push(line.map(String).join(' ')
 const alive = setTimeout(() => { throw new Error('something never ended'); }, 180_000);
 
 const dispatcher = createDispatcher(approvalOperations);
-const agent = principal(['read', 'propose']);
+const agent = principal(['read', 'propose', 'agent']);
+await storeKeyOfPrincipal(agent.scopes);
 const reviewer: Principal = { ...principal(['review']), id: randomUUID(), name: 'reviewer' };
 const who = ({ id, name }: Principal) => ({ id, name });
 const run = (scope: Scope, name: string, args: JsonObject, signal?: AbortSignal) => (

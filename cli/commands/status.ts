@@ -9,7 +9,7 @@ const TIMEOUT_MS = 30_000;
 
 const gib = (bytes: number | null): string => (bytes === null ? 'unknown' : `${(bytes / 1024 ** 3).toFixed(1)} GiB`);
 
-function describe({ ok, version, uptimeSeconds, checks, freeDiskBytes, jobs, waiting, limits }: ServiceStatus): string {
+function describe({ ok, version, uptimeSeconds, checks, freeDiskBytes, jobs, waiting, modelProviders, limits }: ServiceStatus): string {
   const minutes = Math.floor(uptimeSeconds / 60);
   return [
     `OpenChatCut ${version}, up ${Math.floor(minutes / 60)}h ${minutes % 60}m: ${ok ? 'ready' : 'not ready'}`,
@@ -20,6 +20,7 @@ function describe({ ok, version, uptimeSeconds, checks, freeDiskBytes, jobs, wai
       `      ${id}  ${kind}  ${status}  ${Math.floor(progress * 100)}%  project ${projectId}`
     )),
     `wait  ${waiting ? `${waiting.approvals} approvals, ${waiting.questions} questions` : 'unknown, because the library cannot be read: see occ logs'}`,
+    modelProviders.length ? `agent ${modelProviders.join(', ')}` : 'agent off, because no model provider is set up',
   ].join('\n');
 }
 

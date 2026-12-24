@@ -8,6 +8,7 @@ import {
 } from './agent-requests.ts';
 import { type Actor, actorOf, ApiError, type JsonObject, type Principal, serviceStopping } from './contract.ts';
 import { withLock } from './lock.ts';
+import { requireKeyOfRun } from './machine-keys.ts';
 import { recordStore } from './records.ts';
 import { argumentValidator } from './schema.ts';
 import { requireProject, requireRevision } from './transaction.ts';
@@ -253,6 +254,7 @@ async function submitApproved(action: ActionRecord, principal: Principal): Promi
     throw new ApiError('conflict', 'The stored request of this action is damaged. Reject it, so that the run can request it again.');
   }
   if (!registered.has(tool)) throw new ApiError('conflict', `This service does not know the action "${tool}" any more. Reject it.`);
+  await requireKeyOfRun(action.createdBy.id, 'agent');
   await requireRevision(projectId, revision).catch(async (error: unknown) => {
     if (error instanceof ApiError && error.code === 'stale_revision') await change(action, { status: 'stale' });
     throw error;

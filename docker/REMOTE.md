@@ -263,9 +263,70 @@ occ remote approve_proposal --project "$project" --args "{\"proposalId\":\"$prop
 
 `read_proposal` shows the timeline as it would become. `reject_proposal` turns it down and takes a `reason`. If the project changes first, approval fails with `stale_revision`, and the edit has to be proposed again.
 
+### Give the built-in agent a task
+
+The service has an agent that edits by itself, if its operator has set up a [model provider](HEADLESS.md#the-built-in-agent). It costs what its model costs. Start it with a request ID of your own. That becomes the ID of the run, and sending the same request again never starts a second one:
+
+```sh
+run=$(node -p 'crypto.randomUUID()')
+occ remote start_agent_run --project "$project" --args "$(
+  jq -n --arg id "$run" '{
+    requestId: $id,
+    prompt: "Put a title with the text Hello over the first second.",
+    budget: {maxRequests: 30}
+  }'
+)"
+follow() { occ remote get_agent_run --project "$project" --args "{\"runId\":\"$run\",\"waitSeconds\":55}"; }
+follow | jq '.run | {status, waitingFor, answer, error, usage}'
+```
+
+`follow` answers when the run needs you or is over, and after 55 seconds at the latest. Run it again while `status` is `running`. You can also disconnect and come back later:
+
+| Status | Meaning |
+| --- | --- |
+| `running` | It works. `steps` shows what it did |
+| `waiting` | It needs you. `waitingFor` has the ID of an approval or of a question |
+| `paused` | It stopped before the end, for example because its budget is used up or the provider did not answer. `error` says why |
+| `completed` | It is done, and `answer` is what it says about it |
+| `failed`, `cancelled` | It is over. What it had changed until then stays |
+
+Here it waits with an edit. Look at the exact change, and approve it:
+
+```sh
+approval=$(follow | jq -er '.run.waitingFor[0].approvalId')
+occ remote list_approvals --project "$project" --args "{\"runId\":\"$run\",\"status\":\"pending\"}"
+occ remote approve_action --project "$project" --args "{\"approvalId\":\"$approval\"}"
+follow | jq '.run | {status, answer}'
+```
+
+If it waits again, decide again. `reject_action` changes nothing in the project, and the agent hears your `reason`. If the project has changed since the agent asked, the approval fails with `stale_revision`. Then reject it with that reason, and the agent looks at the project again.
+
+Let a paused run go on, here with room for more requests. It still knows everything from before:
+
+```sh
+occ remote continue_agent_run --project "$project" --args "$(
+  jq -n --arg id "$(node -p 'crypto.randomUUID()')" --arg run "$run" \
+    '{runId: $run, requestId: $id, message: "Go on.", budget: {maxRequests: 60}}'
+)"
+```
+
+This fails with `conflict` if the run is not paused. A run that is `completed` is over: give the next task to a new one. `cancel_agent_run` stops a run for good, and `list_agent_runs` lists them.
+
+`policy` in `start_agent_run` says what the agent may do. Your key needs the scope, too:
+
+| Policy | Values | Scope |
+| --- | --- | --- |
+| `edits` | `ask` (default): each edit waits for you. `apply`: at once. `deny`: only look | `propose` for `ask`, `edit` for `apply` |
+| `export` | `deny` (default) or `allow` | `export` |
+| `paid`, `upload` | `deny` (default) or `ask`: each action waits for you | None for the run. Approving needs `review` |
+
+`budget` limits the whole run: `maxRequests`, `maxTokens` and, if the operator has set prices, `maxCostUsd`. `usage` shows what it has used, with `costUsd` as `null` and a note if the price is not known.
+
+To let somebody give tasks without being able to approve what comes of them, make them a key with `read,propose,agent`, and keep `review` for yourself.
+
 ### What an agent asks for
 
-An agent that runs on the server proposes its edits in the same way. It can also ask for actions outside the project, which cost money or send something away, and ask you questions. It waits for you, also across a restart of the service.
+The built-in agent proposes its edits in the same way. It can also ask for actions outside the project, which cost money or send something away, and ask you questions. It waits for you, also across a restart of the service.
 
 `list_approvals` shows both kinds together: `"kind": "edit"` is a proposal with its `changes`, and `"kind": "action"` an external action with its `input` and an `estimate`. In the estimate, `costUsd` is `null` if the price is not known, and `note` says why.
 
@@ -396,7 +457,7 @@ occ remote get_service_status --token-file ~/.config/occ/monitor-token
 occ remote read_service_log --token-file ~/.config/occ/monitor-token --args '{"level":"error","limit":20}'
 ```
 
-`get_service_status` returns `ok`, the `checks` behind it, free disk space, the unfinished jobs of all projects and the limits for jobs. `read_service_log` returns the newest entries, the oldest of them first. `limit` takes 1 to 500. `level` is `info` for everything, `warn` or `error`. Credentials and the folders of the server are left out. If a call fails with an `errorId`, the entry with that id says why.
+`get_service_status` returns `ok`, the `checks` behind it, free disk space, the unfinished jobs of all projects, the model providers of the built-in agent and the limits for jobs. `read_service_log` returns the newest entries, the oldest of them first. `limit` takes 1 to 500. `level` is `info` for everything, `warn` or `error`. Credentials and the folders of the server are left out. If a call fails with an `errorId`, the entry with that id says why.
 
 `GET /healthz` and `GET /readyz` need no key: see [Health, status and log](HEADLESS.md#health-status-and-log). A project can have 20 unfinished jobs and the whole service 50. Beyond that, starting one fails with `conflict`.
 
@@ -420,7 +481,7 @@ With `--json`, errors are JSON too, one object per line on stderr, with the erro
 
 | Scope | Allows |
 | --- | --- |
-| `read` | Read projects, timelines, versions, proposals, approvals, questions and jobs, look at frames, and download exports |
+| `read` | Read projects, timelines, versions, proposals, approvals, questions, jobs and agent runs, look at frames, and download exports |
 | `create` | Create projects |
 | `import` | List the approved media roots and import files from them |
 | `upload` | Upload files and import them |
@@ -428,6 +489,7 @@ With `--json`, errors are JSON too, one object per line on stderr, with the erro
 | `propose` | Propose edits |
 | `review` | Approve and reject proposals and the external actions that agents ask for, which can cost money, and answer their questions |
 | `export` | Start and cancel exports, delete exported files |
+| `agent` | [Give tasks to the built-in agent](#give-the-built-in-agent-a-task), which costs what its model costs, and continue and cancel its runs |
 | `operate` | Read the [state and the log of the service](#watch-the-service) |
 
 What a key does not protect against:
@@ -437,6 +499,7 @@ What a key does not protect against:
 - **Bad edits.** `edit` can empty a timeline, and enough edits push out the automatic versions. A revision is a short checksum: it catches every normal change, but a client with `edit` could build a cut on purpose that has the same revision as an older one. Use `propose` for anyone you want to check, and `save_version` before large changes.
 - **Load.** `upload` and `export` can fill the disk and keep the processor busy. `edit` can keep it busy for hours, with `start_transcription`. `read` can keep it busy too, with `render_frames`.
 - **The log.** `operate` shows ids of all projects, names of media files and the errors of every client. Give it only to whoever looks after the service.
+- **Money for models.** `agent` can start runs that use up to the budget that they name. Set a limit in the account of the provider too.
 - **A copied token.** It works for whoever has it until it expires or is revoked.
 
 No key can delete a project, make other keys or reach files outside the media roots.
@@ -468,4 +531,4 @@ occ_server key list
 occ_server key revoke KEY_ID
 ```
 
-The next request with that key is refused with exit code 4. The service needs no restart. A job that the key already started continues.
+The next request with that key is refused with exit code 4. The service needs no restart. A job that the key already started continues. A run of the built-in agent that it started ends before its next request to the model, and nothing that it asked for can be approved any more.

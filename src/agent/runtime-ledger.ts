@@ -57,6 +57,11 @@ const RUN_OWNER_INSTANCE_ID = runOwnerInstanceId();
 export function currentAgentRunOwnerInstanceId(): string {
   return RUN_OWNER_INSTANCE_ID;
 }
+/**
+ * Unfinished runs without a lease that the headless service will go on with, however long that takes.
+ * The end of another run, such as an edit session, must not mark them as interrupted. Empty elsewhere.
+ */
+export const HOSTED_RUN_IDS = new Set<string>();
 const ACTIVE_RECORDERS = new Map<string, Set<AgentRunRecorder>>();
 
 export async function stopAgentRunLeases(projectId: string): Promise<void> {
@@ -167,7 +172,7 @@ export class AgentRunRecorder {
     await recoverInterruptedAgentRuns(
       this.projectId,
       Date.now(),
-      runIds,
+      new Set([...HOSTED_RUN_IDS, this.runId]),
       runIds,
       RUN_OWNER_INSTANCE_ID,
       this.leaseToken,
@@ -180,7 +185,7 @@ export class AgentRunRecorder {
     await recoverInterruptedAgentRuns(
       this.projectId,
       Date.now(),
-      runIds,
+      new Set([...HOSTED_RUN_IDS, this.runId]),
       runIds,
       RUN_OWNER_INSTANCE_ID,
       this.leaseToken,

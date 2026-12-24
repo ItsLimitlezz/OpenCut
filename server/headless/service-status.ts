@@ -9,6 +9,7 @@ import { resolveMaxActiveExports } from '../plugins/export-runtime.ts';
 import { getStoredEntry } from '../plugins/project-store.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import { countPendingActions } from './agent-actions.ts';
+import { configuredProviders } from './agent-models.ts';
 import { countPendingQuestions } from './agent-questions.ts';
 import { DEFAULT_LIMITS, freeBytes } from './job-limits.ts';
 import type { Job } from './job-record.ts';
@@ -42,6 +43,8 @@ export interface ServiceStatus extends Readiness {
    * proposed edit. Null if the library cannot be read.
    */
   readonly waiting: { readonly approvals: number; readonly questions: number } | null;
+  /** Of the built-in agent, which needs one. Never their keys. */
+  readonly modelProviders: readonly string[];
   readonly limits: {
     readonly unfinishedJobs: number;
     readonly unfinishedJobsPerProject: number;
@@ -133,6 +136,7 @@ export async function serviceStatus(): Promise<ServiceStatus> {
       )),
     },
     waiting: await waitingRequests(),
+    modelProviders: configuredProviders(),
     limits: {
       unfinishedJobs: MAX_UNFINISHED.library,
       unfinishedJobsPerProject: MAX_UNFINISHED.project,

@@ -128,7 +128,7 @@ occ_server logs --lines 50
 occ_server logs --level error
 ```
 
-`occ status` asks the running service. It shows whether the service is ready, its version, free disk space, the unfinished jobs of all projects, and how many approvals and questions of agents wait for you. Projects in the trash do not count. The exit code is 1 if the service is not ready and 6 if it does not answer. With `--json` it also shows the limits for jobs. A service on another port needs `OPENCHATCUT_PORT`. If `OCC_URL` and `OCC_TOKEN_FILE` are set, it asks the service there, with a key that has the scope `operate`.
+`occ status` asks the running service. It shows whether the service is ready, its version, free disk space, the unfinished jobs of all projects, how many approvals and questions of agents wait for you, and the model providers of the built-in agent. Projects in the trash do not count. The exit code is 1 if the service is not ready and 6 if it does not answer. With `--json` it also shows the limits for jobs. A service on another port needs `OPENCHATCUT_PORT`. If `OCC_URL` and `OCC_TOKEN_FILE` are set, it asks the service there, with a key that has the scope `operate`.
 
 Monitoring can use two addresses, which need no key:
 
@@ -151,7 +151,7 @@ Not in a backup:
 
 - **Originals under `/import`**, which the service never copies. The backup knows their size and checksum, so they can be found again. Keep a copy of them, or store them too with `--with-originals`.
 - **Secrets**: the keys of providers, also those in the file that `OCC_PROVIDER_KEYS_FILE` names, the operator's `mcp-token` and the sign-in of xAI. The backup knows which ones the library had, and the restore lists those that are missing. Set them up again.
-- **What the built-in agent needs to go on with an unfinished run**, in the web editor and in the service. The editor shows such runs as interrupted.
+- **What the built-in agent needs to go on with an unfinished run**, in the web editor and in the service. The editor shows such runs as interrupted, and runs of the service fail.
 
 A backup shows everything that is in the projects, so protect its folder like the library. Only its owner can read it. Do not use one folder for the backups of two libraries.
 
@@ -289,6 +289,31 @@ The action `generate_video` exists if the [keys file](#model-providers) has the 
 - **The result** waits as an upload. The `output` of the completed job has its `uploadId`: `import_upload` adds the video to the media pool. Unlike other uploads it does not expire. `cancel_upload` deletes it.
 - **One approval sends at most one request.** If the service is stopped or killed between the request and its answer, the approval becomes `outcome_unknown` and the job fails with `submission_unknown`. Nothing is sent again. Then look at the account of the provider. Gemini answers only when the video is made, so do not restart the service while such a job is in the phase `sending`.
 - **If there is no video,** the `error` of the job says why. `provider_refused` means that the provider turned the request down. After `video_failed`, the message names the task at the provider, whose account may still have the video. `cancel_job` ends only the job here. The provider may charge for it all the same.
+## The built-in agent
+
+With a model provider set up, the service can edit by itself: a client gives it a task with `start_agent_run`, and nobody needs to have the project open. [Give the built-in agent a task](REMOTE.md#give-the-built-in-agent-a-task) shows how. `occ_server status` has a last line such as `agent anthropic`, or says that the agent is off, and `occ doctor` has the check `agent`. Both name providers only, never a key.
+
+These lines in the file with the provider keys decide what it uses:
+
+- `LLM_PROVIDER` is the provider for tasks that name none. It is not needed if only one has a key. The model comes from its own line, such as `LLM_ANTHROPIC_MODEL`.
+- `AGENT_MODEL_PRICES` says what models cost, in US dollars per million tokens. The service knows no prices by itself. Without this line it counts tokens only, shows the cost as `null`, and refuses tasks with a limit in dollars. Take the prices from your provider. The numbers here are only an example:
+
+  ```sh
+  AGENT_MODEL_PRICES='{"anthropic/MODEL":{"input":3,"output":15,"cacheRead":0.3,"cacheWrite":3.75}}'
+  ```
+
+  Without `cacheRead` and `cacheWrite`, those tokens count at the price of `input`. The service does not start if the line is not valid.
+- `AGENT_MODEL_CAPABILITY_OVERRIDES` describes a model that OpenChatCut does not know. Without its context window, a task with it is refused: `[{"backend":"api","provider":"openai","modelId":"MODEL","contextWindowTokens":128000,"supportsImages":true}]`. The agent looks at frames only if its model takes images.
+
+What it may do:
+
+- **Its key decides.** A run has the scopes and the project of the key that started it, and less if its policy says so. Before each request to the model, each change, each export and each paid action the service looks whether that key still exists. After you revoke it, the run ends.
+- **Its policy decides, not the model.** By default it proposes edits and waits for somebody to approve them, and it may not export, spend money or send anything away. Actions that cost money or send something away can never be allowed in advance: each one waits for an approval. See [Paid actions](#paid-actions).
+- **Your project goes to the provider.** The model sees the timeline, the transcripts, names of files and, if it takes images, frames.
+
+A run goes on after a stop, a crash or a restart, about half a minute later if the service was killed. A tool that was interrupted is repeated with the project as the agent knew it, so an edit is made once and nothing is paid twice. A run that waits for an approval keeps waiting under the same id. Runs stop before the next request to the model when their budget is used up, and can then be continued with a larger one. By default that is 60 requests and 2 million tokens. The service keeps the newest 200 finished runs of a project and deletes all of them with the project.
+
+A backup has the runs, but not the talk with the model. After a restore, unfinished runs fail and say so. Start them again.
 
 ## Verify a build
 

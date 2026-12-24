@@ -51,6 +51,7 @@ const project = await createTestProject();
     freeDiskBytes: free,
     jobs: { running: 0, queued: 0, unfinished: [] },
     waiting: { approvals: 0, questions: 0 },
+    modelProviders: [],
   });
   assert.match(version, /^\d+\.\d+/);
   assert(Number.isInteger(uptimeSeconds));

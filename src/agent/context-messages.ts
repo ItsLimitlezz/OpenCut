@@ -38,6 +38,13 @@ export function estimateTextTokens(text: string): number {
   return Math.ceil(ascii / ASCII_CHARS_PER_TOKEN + nonAscii / NON_ASCII_CHARS_PER_TOKEN);
 }
 
+/** Pictures in a result count like other pictures: their base64 says nothing about their tokens. */
+function outputTokens(output: unknown): number {
+  const { type, value } = Object(output) as { readonly type?: unknown; readonly value?: unknown };
+  const isPlain = type === 'content' && Array.isArray(value) && value.every((part) => part.type === 'text' || part.type === 'file');
+  return isPlain ? contentTokens(value) : estimateTextTokens(safeJson(output));
+}
+
 export function contentTokens(content: unknown): number {
   if (typeof content === 'string') return estimateTextTokens(content);
   if (!Array.isArray(content)) return 0;
@@ -46,7 +53,7 @@ export function contentTokens(content: unknown): number {
     if (typeof part.text === 'string') return tokens + estimateTextTokens(part.text);
     if (part.type === 'file') return tokens + MODEL_MEDIA_TOKEN_ESTIMATE;
     if (part.type === 'tool-call') return tokens + estimateTextTokens(safeJson(part.input));
-    if (part.type === 'tool-result') return tokens + estimateTextTokens(safeJson(part.output));
+    if (part.type === 'tool-result') return tokens + outputTokens(part.output);
     return tokens;
   }, 0);
 }

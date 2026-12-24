@@ -1,7 +1,14 @@
 import type { ModelMessage } from 'ai';
+import { toolResultModelOutput } from '../../src/agent/tool-result-output';
 import type { RunRecoveryRun } from './run-recovery-store-records';
 
 type ToolOutput = Extract<Extract<ModelMessage, { role: 'tool' }>['content'][number], { type: 'tool-result' }>['output'];
+
+/** Pictures must not reach the model as text, which would cost far more than it can hold. */
+function outputOf({ success, result }: RunRecoveryRun['tools'][number]): ToolOutput {
+  if (success && result && typeof result === 'object' && '__images' in result) return toolResultModelOutput(result);
+  return { type: success ? 'json' : 'error-json', value: result ?? null } as ToolOutput;
+}
 
 /** Complete only the interrupted request's confirmed calls, then add the user's next instruction. */
 export function buildRunContinuationMessages(run: RunRecoveryRun, message: string): ModelMessage[] {
@@ -15,7 +22,7 @@ export function buildRunContinuationMessages(run: RunRecoveryRun, message: strin
       })) });
       messages.push({ role: 'tool', content: outcomes.map((tool) => ({
         type: 'tool-result', toolCallId: tool.toolCallId, toolName: tool.name,
-        output: { type: tool.success ? 'json' : 'error-json', value: tool.result ?? null } as ToolOutput,
+        output: outputOf(tool),
       })) });
     }
   }

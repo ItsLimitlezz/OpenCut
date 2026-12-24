@@ -20,7 +20,12 @@ Files: tools carry no file bytes. Send and fetch them over HTTP on this same ser
 - Upload: create_upload, then PUT the file to uploadPath?offset=N in chunks of at most chunkBytes (Content-Type: application/octet-stream), then complete_upload and import_upload.
 - Download: get_artifact, then GET its downloadPath.
 
-Exports and transcriptions run in the background: start_export and start_transcription return a job, and get_job with waitSeconds waits for it.`;
+Exports and transcriptions run in the background: start_export and start_transcription return a job, and get_job with waitSeconds waits for it.
+
+Built-in agent: start_agent_run gives a task to an agent on this server, which edits by itself and costs what its model costs. Follow it with get_agent_run and waitSeconds.
+- status "waiting": it needs a decision. list_approvals shows the exact edit or action and its price. Ask your user before you approve anything that costs money or sends something away, then call approve_action or reject_action with the approvalId. Answer its questions with answer_question. An approval that fails with stale_revision can never succeed: reject it with that reason, and the agent does it again.
+- status "paused": error says why. continue_agent_run goes on, with a larger budget if that was the reason.
+- status "completed": answer says what it did. Check the result with read_timeline and render_frames.`;
 
 function toolResult(result: JsonObject, isError = false): CallToolResult {
   // The text names the images in the order in which they follow it, without their bytes.

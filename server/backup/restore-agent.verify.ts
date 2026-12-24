@@ -7,12 +7,13 @@ import { appendFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { type ActionRecord, approveAction, findAction, rejectAction, requestAction, waitForAction } from '../headless/agent-actions.ts';
 import { answerQuestion, askQuestion, listQuestions } from '../headless/agent-questions.ts';
+import { type AgentRun, agentRuns } from '../headless/agent-run-record.ts';
+import { continueAgentRun, readAgentRun } from '../headless/agent-runs.ts';
 import { fake, type FakeInput, requestsTo } from '../headless/agent-test-actions.ts';
 import { OPERATOR as caller } from '../headless/contract.ts';
 import { createHeadlessApi } from '../headless/http.ts';
 import { approveProposal, createProposal } from '../headless/proposals.ts';
-import { recordStore, type StoredRecord } from '../headless/records.ts';
-import { type RestorableRun, whyRestoredRunEnds } from '../headless/restored.ts';
+import { recordStore } from '../headless/records.ts';
 import { withAtomicProjectStore } from '../plugins/project-store.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import { checkLibrary } from '../storage/library-check.ts';
@@ -54,10 +55,13 @@ const edit = await createProposal({
   projectId, expectedRevision: revision, summary: 'Move it', principal: caller, origin: { runId: 'run-1', toolCallId: 'edit' },
   edits: [{ tool: 'move_item', args: { itemId: 'item-1', startFrame: 90 } }],
 });
-type Run = StoredRecord & RestorableRun;
-const runs = recordStore<Run>('agent-runs', (value) => value as unknown as Run);
-const [run, paused, ended] = ['running', 'paused', 'completed'].map((status): Run => ({ id: randomUUID(), projectId, createdAt: 1, status })) as [Run, Run, Run];
-for (const one of [run, paused, ended]) await runs.write(one);
+const [run, paused, ended] = (['running', 'paused', 'completed'] as const).map((status): AgentRun => ({
+  id: randomUUID(), projectId, createdAt: 1, status, createdBy: caller, request: { prompt: 'Cut it' }, provider: 'openai', model: 'fake', revision,
+  policy: { edits: 'ask', export: 'deny', paid: 'ask', upload: 'ask' }, budget: { maxRequests: 9, maxTokens: 9 }, imageChars: 0,
+  usage: { requests: 1, inputTokens: 1, outputTokens: 1, costUsd: null } as AgentRun['usage'], continuations: [],
+  steps: [{ toolCallId: 'edit', tool: 'apply_edit', status: status === 'running' ? 'running' : 'done', revision, startedAt: 1 }],
+})) as [AgentRun, AgentRun, AgentRun];
+for (const one of [run, paused, ended]) await agentRuns.write(one);
 const { files } = await createBackup({ to: from, withOriginals: false });
 for (const [kind, count] of Object.entries({ actions: 7, questions: 1, proposals: 1, 'proposal-contents': 1, 'agent-runs': 3 })) {
   assert.equal(files.filter(({ path }) => path.startsWith(`headless/${kind}/${projectId}/`)).length, count, kind);
@@ -100,12 +104,13 @@ assert.equal(requestsTo(fake.provider).length, requests.length + 1);
 assert.deepEqual((await listQuestions(projectId)).map(({ status }) => status), ['withdrawn']);
 await refused(answerQuestion(projectId, question.id, { message: 'Calm' }, caller), 'conflict', /has ended/);
 for (const { id } of [run, paused]) {
-  const restored = (await runs.read(projectId, id))!;
-  assert(restored.restoredAt! > 1);
-  assert.match(whyRestoredRunEnds(restored)!, /backup.*start a new run/);
+  const restored = await readAgentRun(projectId, id, 5_000, signal);
+  assert.equal(restored.status, 'failed');
+  assert.match(String(restored.error), /backup.*start a new run/);
+  assert.notEqual((restored.steps as AgentRun['steps'])[0]!.status, 'running');
+  await refused(continueAgentRun({ projectId, runId: id, requestId: randomUUID(), message: 'Go on' }, caller), 'conflict', /./);
 }
-assert.deepEqual(await runs.read(projectId, ended.id), ended);
-assert.equal(whyRestoredRunEnds(run), undefined, 'after a mere restart it may go on');
+assert.deepEqual(await agentRuns.read(projectId, ended.id), ended);
 // An edit costs nothing and only counts in this library, so it can still be approved.
 assert.equal((await approveProposal(projectId, edit.id, caller)).proposal.status, 'approved');
 assert.deepEqual((await checkLibrary())!.problems, []);

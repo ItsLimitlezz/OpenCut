@@ -27,7 +27,7 @@ const MAX_BYTES = 64 * 1024;
 export const RUN_ID = { type: 'string', minLength: 1, maxLength: 200, description: 'Only what this agent run asked for.' };
 
 /** The same call always gets the same id. */
-export function requestIdOf(kind: 'edit' | 'action' | 'question', projectId: string, { runId, toolCallId }: ToolCall): string {
+export function requestIdOf(kind: 'edit' | 'action' | 'question' | 'job', projectId: string, { runId, toolCallId }: ToolCall): string {
   const hex = createHash('sha256').update(JSON.stringify([kind, projectId, runId, toolCallId])).digest('hex');
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, '$1-$2-$3-$4-$5');
 }

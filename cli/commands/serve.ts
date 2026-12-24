@@ -11,7 +11,8 @@ import { isPathInside } from '../../server/directory-watch-import.ts';
 import { registerVideoAction } from '../../server/headless/actions/video.ts';
 import { API_PREFIX, ApiError } from '../../server/headless/contract.ts';
 import { createHeadlessApi } from '../../server/headless/http.ts';
-import { loadProviderKeys } from '../../server/headless/provider-keys.ts';
+import { setModelPrices } from '../../server/headless/agent-models.ts';
+import { loadModelPrices, loadProviderKeys } from '../../server/headless/provider-keys.ts';
 import { NOT_RUNNING, readiness } from '../../server/headless/service-status.ts';
 import { loopbackHost, trustedLoopback } from '../../server/project-store-http-auth.ts';
 import { runtimeProfile } from '../../server/runtime-profile.ts';
@@ -84,6 +85,7 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
   if (roots === inbox) await mkdir(inbox, { recursive: true, mode: 0o700 });
   try {
     seedKeystore({ ...loadProviderKeys(), AGENT_IMPORT_ROOTS: roots });
+    setModelPrices(loadModelPrices());
   } catch (error) {
     throw new CliError((error as Error).message);
   }
