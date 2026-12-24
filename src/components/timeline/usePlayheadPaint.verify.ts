@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import type { TimelineState } from '../../editor/types';
 import {
+  audibleAudioItemAt,
   audioMediaTimeToTimelineFrame,
   type AudibleAudioItem,
 } from './usePlayheadPaint';
@@ -45,6 +47,20 @@ assert.equal(
 // stays exact.
 assert.equal(audioMediaTimeToTimelineFrame(0.5, { ...base, srcInFrame: 30 }, 30), -15);
 
+// Only an audible audio item may own the clock.
+const clip = { id: 'a', name: 'a', track: 'A1', startFrame: 10, durationInFrames: 20, src: '/a.mp3' };
+const stateWith = (item: object, tracks = {}) => ({
+  fps: 30, width: 1920, height: 1080, selectedId: null, tracks, items: [{ ...clip, ...item }],
+}) as unknown as TimelineState;
+assert.deepEqual(
+  audibleAudioItemAt(stateWith({ kind: 'audio', playbackRate: 2, srcInFrame: 5 }), 10),
+  { startFrame: 10, playbackRate: 2, srcInFrame: 5, src: '/a.mp3' },
+);
+assert.equal(audibleAudioItemAt(stateWith({ kind: 'video' }), 10), null, 'only audio items qualify for the audio clock');
+assert.equal(audibleAudioItemAt(stateWith({ kind: 'audio', volume: 0 }), 10), null);
+assert.equal(audibleAudioItemAt(stateWith({ kind: 'audio' }, { A1: { muted: true } }), 10), null);
+assert.equal(audibleAudioItemAt(stateWith({ kind: 'audio' }), 30), null, 'the item end is exclusive');
+
 // Wiring assertions: the controller must expose the audible audio item and the
 // paint hook must actually run the audio-clock loop while playing.
 const controllerSource = readFileSync(new URL('./useTimelineController.ts', import.meta.url), 'utf8');
@@ -52,11 +68,6 @@ assert.match(
   controllerSource,
   /getAudibleItem = useCallback\(\(playheadFrame: number\): AudibleAudioItem \| null =>/,
   'controller must expose the audible audio item for marking mode',
-);
-assert.match(
-  controllerSource,
-  /it\.kind === 'audio' && !!it\.src/,
-  'only audio items qualify for the audio clock',
 );
 
 const paintSource = readFileSync(new URL('./usePlayheadPaint.ts', import.meta.url), 'utf8');

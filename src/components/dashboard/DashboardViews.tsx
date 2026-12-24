@@ -6,6 +6,8 @@ import { mayUseProviders, onOwnMachine } from '../../hosted/availability';
 import type { ProjectMeta } from '../../persist/projectStoreCoordinators';
 import { theme } from '../../theme';
 import { useT } from '../../i18n/locale';
+import { HandheldExits } from '../../handheld/HandheldSwitch';
+import { getUiMode } from '../../handheld/uiMode';
 import { DashboardHeaderLinks } from '../DashboardHeaderLinks';
 import { BrandMark, Icon, OpenChatCutWordmark } from '../icons';
 import { bindAction } from '../../shortcuts/actionRegistry';
@@ -76,6 +78,7 @@ export function DashboardTitlebarContent({ model }: { model: DashboardModel }) {
         <LocaleToggle />
         <SkinPicker />
         {mayUseProviders() && <button onClick={() => model.setDialog('settings', true)} data-tip={t('设置 · API 密钥')} aria-label={t('设置 · API 密钥')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="sliders" size={16} /></button>}
+        {getUiMode() === 'handheld' && <HandheldExits />}
         {hosted && <HostedAccount user={hosted.user} />}
       </span>
     </>
@@ -127,7 +130,13 @@ function ProjectName({ project, model }: { project: ProjectMeta; model: Dashboar
 function ProjectActions({ project, props, model }: { project: ProjectMeta; props: DashboardProps; model: DashboardModel }) {
   const t = useT();
   if (model.rename.confirmId === project.id) {
+    // The button keeps asking on the desktop. By pad or touch it would lie under the next press on this card.
+    const handheld = getUiMode() === 'handheld';
+    const takeBack = handheld ? () => model.rename.setConfirmId(null) : undefined;
     return <button
+      autoFocus={handheld}
+      onBlur={takeBack}
+      onKeyDown={takeBack && ((event) => { if (event.key === 'Escape') takeBack(); })}
       onClick={() => {
         void model.transfer.run(props.onDelete(project.id).then(() => (hostedPage()
           ? t('已将「{name}」移到服务器的回收站', { name: project.name })
@@ -174,7 +183,7 @@ function ProjectGrid({ props, model }: { props: DashboardProps; model: Dashboard
   return (
     <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(232px, 1fr))', alignItems: 'start', gap: 16 }}>
-        <button onClick={props.onNew} style={newCard} title={t('新建工程')}>
+        <button data-hh-autofocus="" onClick={props.onNew} style={newCard} title={t('新建工程')}>
           <span style={{ color: theme.textDim, lineHeight: 0 }}><Icon name="plus" size={28} /></span>
           <span style={{ fontSize: 13, color: theme.textDim }}>{t('新建工程')}</span>
         </button>

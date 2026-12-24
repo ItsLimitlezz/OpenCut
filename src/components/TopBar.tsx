@@ -14,6 +14,7 @@ import { ALL_LOCALES, getLocale, setLocale, useT } from '../i18n/locale';
 import { invokeAction, bindAction } from '../shortcuts/actionRegistry';
 import { DesktopWindowControls } from './DesktopWindowControls';
 import { TopBarIconButton } from './TopBarIconButton';
+import { HandheldSwitch } from '../handheld/HandheldSwitch';
 
 // Lazy, like the dashboard's copy of this dialog. A static import here put the
 // whole MCP guide into the editor's eager chunk and made every lazy() built on
@@ -108,6 +109,7 @@ export function TopBar({ projectId, projectName, canUndo, canRedo, exporting, ex
       {hosted ? <HostedExports projectId={projectId} /> : <ExportHistory />}
       <LocaleToggle />
       {mayUseProviders() && <span className="cc-spare"><TopBarIconButton icon="layoutPanel" label={t('切换面板布局')} onClick={() => invokeAction('toggle-layout', undefined, 'toolbar')} /></span>}
+      <HandheldSwitch />
       {!isViewer && <button onClick={() => invokeAction('open-export', undefined, 'toolbar')}
         className="cc-tip cc-tip-r"
         data-tip={exporting ? t('查看后台导出任务') : t('导出 MP4')}

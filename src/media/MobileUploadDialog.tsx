@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { toDataURL } from 'qrcode';
 import { Icon } from '../components/icons';
 import { useT } from '../i18n/locale';
+import { promptDialog } from '../handheld/dialogs/dialogs';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { MobileUploadRecord, MobileUploadSession } from './mobileUploadApi';
 import { useMobileUploadSession } from './useMobileUploadSession';
@@ -42,7 +43,7 @@ function SessionBody({ session, imported }: { session: MobileUploadSession; impo
   const seconds = Math.max(0, Math.ceil((session.expiresAt - now) / CLOCK_INTERVAL_MS));
   const copyLink = () => {
     void navigator.clipboard.writeText(selectedUrl)
-      .catch(() => { window.prompt(t('复制失败，请手动复制链接'), selectedUrl); });
+      .catch(() => promptDialog(t('复制失败，请手动复制链接'), selectedUrl));
   };
   return <div className="cc-mobile-upload-body">
     <div className="cc-mobile-upload-qr">{qrDataUrl ? <img src={qrDataUrl} alt={t('手机上传二维码')} /> : <span>{t(qrError ? '二维码生成失败，请复制链接' : '正在生成二维码…')}</span>}</div>

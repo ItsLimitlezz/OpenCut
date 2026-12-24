@@ -69,7 +69,11 @@ export interface ChatPanelProps {
   onImportMedia: ChatMediaImporter;
   /** Open the settings dialog, optionally on a specific vendor page (capability-gap banner, missing-pack button). */
   onOpenSettings?: (route?: string) => void;
+  /** For layouts that hide the panel: what the agent is doing, and whether it waits for a decision. */
+  onStatusChange?: (status: ChatStatus) => void;
 }
+
+export type ChatStatus = 'idle' | 'running' | 'review';
 
 export interface ChatComposerController {
   input: string;
@@ -396,6 +400,17 @@ function usePanelEffects(props: ChatPanelProps, agent: AgentController, composer
   }, [applyProposal, composer.autoApply, proposal]);
 }
 
+function useStatusReport(
+  { onStatusChange }: ChatPanelProps,
+  agent: AgentController,
+  external: ExternalProposalController,
+  autoApply: boolean,
+): void {
+  const waiting = (agent.proposal && !autoApply) || external.proposal || external.pendingGuard;
+  const status: ChatStatus = waiting ? 'review' : agent.running ? 'running' : 'idle';
+  useEffect(() => { onStatusChange?.(status); }, [onStatusChange, status]);
+}
+
 function useChangeLogSlot(): HTMLElement | null {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => setSlot(document.getElementById('cc-agent-change-log-slot')), []);
@@ -417,6 +432,7 @@ export function useChatPanelController(props: ChatPanelProps): ChatPanelControll
   useComposerSeed(composer, props.seed, props.collapsed);
   useChatAutoScroll(scroll, agent.messages, agent.running, agent.proposal);
   usePanelEffects(props, agent, composer);
+  useStatusReport(props, agent, externalProposal, composer.autoApply);
   const actions = useChatActions(props, t, agent, composer);
   const references = chatReferences(props.ctx);
   const run = useRunPresentation(agent.messages, agent.running);

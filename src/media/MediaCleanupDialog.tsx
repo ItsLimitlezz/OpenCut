@@ -72,7 +72,7 @@ export function MediaCleanupDialog({ onClose }: MediaCleanupDialogProps) {
   };
 
   return (
-    <div style={overlay} onClick={onClose}>
+    <div className="cc-float" style={overlay} onClick={onClose}>
       <div style={panel} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 16px', borderBottom: `0.5px solid ${theme.border}` }}>
           <span style={{ color: theme.accent, display: 'inline-flex' }}><Icon name="trash" size={15} /></span>

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { MediaAsset } from '../editor/types';
+import { getUiMode } from '../handheld/uiMode';
 
 export interface TranscriptViewerState {
   /** Pool assets carrying a non-empty transcript, in display order. */
@@ -27,7 +28,8 @@ export function useTranscriptViewer(assets: MediaAsset[]): TranscriptViewerState
   const viewerAsset = viewerIndex >= 0 ? transcriptEntries[viewerIndex] : undefined;
   const openTranscriptViewer = useCallback((id: string) => {
     const desktop = window.openChatCutDesktop;
-    if (desktop?.openTranscriptWindow) {
+    // A second window over the full-screen handheld layout could not be closed with a controller.
+    if (desktop?.openTranscriptWindow && getUiMode() !== 'handheld') {
       const index = transcriptEntries.findIndex((asset) => asset.id === id);
       void desktop.openTranscriptWindow({
         entries: transcriptEntries.map((asset) => ({

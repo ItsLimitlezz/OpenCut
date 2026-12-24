@@ -345,6 +345,7 @@ export function ChatComposer(props: ChatComposerProps) {
       <textarea
         ref={taRef}
         data-cc-chat-composer
+        data-hh-autofocus
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onCompositionStart={() => { composing.current = true; }}

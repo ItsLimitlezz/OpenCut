@@ -20,6 +20,7 @@ import type { DisplayMessage } from '../../agent/agent-session';
 import { readStoredServerRun } from '../../agent/serverRunSessionStorage';
 import type { ChatPanelController } from './chatPanelController';
 import { CapabilityBanner } from './CapabilityGapBanner';
+import { useHandheldChatFollow } from './useChatScrollController';
 
 const MESSAGE_WINDOW_SIZE = 40;
 
@@ -205,6 +206,7 @@ function ScrollNavigation({ controller }: { controller: ChatPanelController }) {
 
 function MessageWorkspace({ controller }: { controller: ChatPanelController }) {
   const { agent, scroll } = controller;
+  useHandheldChatFollow(scroll);
   return <div className="cc-chat-messages-shell">
     <div ref={scroll.scrollRef} onScroll={scroll.onScroll}
       className={`cc-chat-messages${agent.messages.length === 0 ? ' empty' : ''}`}>

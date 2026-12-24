@@ -41,7 +41,7 @@ export function ExportHistory() {
       <TopBarIconButton icon="download" label={t('导出历史')} onClick={() => setOpen(true)} />
 
       {open && (
-        <div onClick={() => setOpen(false)} style={backdrop}>
+        <div className="cc-float" onClick={() => setOpen(false)} style={backdrop}>
           <div onClick={(e) => e.stopPropagation()} style={card}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '13px 16px', borderBottom: `0.5px solid ${theme.border}` }}>
               <span style={{ color: theme.accent, lineHeight: 0 }}><Icon name="download" size={17} /></span>

@@ -2,6 +2,7 @@
 // watches, which wait passively for files to appear, this runs a one-shot
 // scan/import of explicitly requested paths. Local access is enabled by default;
 // an explicit AGENT_IMPORT_ROOTS value optionally restricts it.
+import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { lstat, realpath, stat, readdir } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
@@ -55,6 +56,14 @@ export function authorizedRoots(): readonly string[] {
  *  empty allowlist must refuse instead of exposing every path on the machine. */
 export function agentImportRootsConfigured(): boolean {
   return authorizedRoots().length > 0;
+}
+
+/** Where browsing starts when no folder was asked for: the home folder, or the
+ *  first allowed folder when the allowlist leaves the home folder out. */
+export function defaultMediaDirectory(): string {
+  const home = homedir();
+  const roots = authorizedRoots();
+  return roots.length && !pathAllowedByRoots(roots, home) ? roots[0]! : home;
 }
 
 async function canonicalRoots(roots: readonly string[]): Promise<string[]> {

@@ -85,7 +85,7 @@ declare global {
       importAgentPaths(request: AgentPathImportRequest): Promise<AgentPathImportResult>;
       readLocalTextFile(request: AgentLocalTextRequest): Promise<AgentLocalTextResult>;
       subscribeImportDirectory(listener: (event: DirectoryImportEvent) => void): () => void;
-      windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale' | 'restart-storage'): Promise<void>;
+      windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale' | 'enter-handheld' | 'leave-handheld' | 'restart-storage'): Promise<void>;
       zoomStep(step: number | 'reset'): Promise<void>;
       subscribeUiScale(listener: (scale: number) => void): () => void;
       openTranscriptWindow(payload: TranscriptWindowPayload): Promise<void>;

@@ -9,6 +9,7 @@ import exportPanel from './exportPanel';
 import fx from './fx';
 import generate from './generate';
 import hostedSession from './hostedSession';
+import handheld from './handheld';
 import library from './library';
 import localModels from './localModels';
 import mcpGuide from './mcpGuide';
@@ -25,6 +26,6 @@ import transcript from './transcript';
 export const TH: Record<string, string> = Object.assign(
   {}, hostedSession,
   audio, captions, chat, components, editor, exportPanel, fx, generate,
-  library, media, progress, review, script, settings, timeline, topbar, transcript,
+  handheld, library, media, progress, review, script, settings, timeline, topbar, transcript,
   localModels, mcpGuide, hostedTransfer,
 );

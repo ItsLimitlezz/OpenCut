@@ -1,5 +1,5 @@
 import { Icon } from '../../components/icons';
-import { WorkflowDialog } from '../../components/WorkflowDialog';
+import { openWorkflowDialog, WorkflowDialog } from '../../components/WorkflowDialog';
 import { useT } from '../../i18n/locale';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { duties, runTeam, type Ask, type Role, type Review, type TeamTimeline } from './review';
@@ -138,14 +138,14 @@ export function TeamReview({ busy, projectId, capture, model }: Props) {
   useEffect(() => {
     if (!busy && snapshot && autoOpen.current && dialog.current) {
       autoOpen.current = false;
-      dialog.current.showModal();
+      openWorkflowDialog(dialog.current);
     }
   }, [busy, snapshot]);
 
   if (!snapshot) return null;
   return <>
     <button className="cc-team-open cc-tip cc-tip-r" type="button" disabled={busy} aria-label={labels.button} data-tip={labels.title}
-      onClick={() => dialog.current?.showModal()}>
+      onClick={() => { if (dialog.current) openWorkflowDialog(dialog.current); }}>
       <Icon name="users" size={14} />
     </button>
     <WorkflowDialog ref={dialog} className="cc-team-review" title={labels.title}
