@@ -148,7 +148,7 @@ if (process.platform !== 'win32') assert.equal(statSync(to).mode & 0o077, 0);
   assert(await repository.has({ sha256: originals[0]!.sha256!, sizeBytes: originals[0]!.sizeBytes! }));
 }
 
-// An export that is deleted while the backup runs takes its record along.
+// An export that is deleted while the backup runs takes its record along, and one that ends only its links.
 {
   const { list } = artifactStore;
   const file = join(artifactStore.directory(projectId), `${artifact.id}.wav`);
@@ -156,13 +156,14 @@ if (process.platform !== 'win32') assert.equal(statSync(to).mode & 0o077, 0);
   let calls = 0;
   Object.getPrototypeOf(repository).temporary = function (this: unknown) {
     // The database comes first, and the records are read by then.
-    if ((calls += 1) === 1) rmSync(file);
+    if ((calls += 1) === 1) for (const path of [file, link]) rmSync(path);
     return temporary.call(this);
   };
   const manifest = await create();
   Object.getPrototypeOf(repository).temporary = temporary;
   assert.equal((await list(projectId)).length, 1);
   assert.deepEqual(paths(manifest).filter((path) => path.includes('artifacts')), []);
+  assert.match(await repository.readObject(manifest.files.find(({ path }) => path.startsWith('headless/job-inputs/'))!), /outside\.wav/);
 }
 
 // Records that change while the database is being taken do not fit to it, so they are read again.
@@ -181,11 +182,17 @@ if (process.platform !== 'win32') assert.equal(statSync(to).mode & 0o077, 0);
   assert.equal(JSON.parse(await repository.readObject(manifest.files.find(({ path }) => path.startsWith('headless/jobs/'))!)).attempt, 12);
 }
 
-// Two at once would get in each other's way.
+// Two at once would get in each other's way. What a killed one was writing goes away with the next.
 {
+  const half = join(to, 'tmp', 'half');
+  mkdirSync(dirname(half), { recursive: true });
+  writeFileSync(half, 'x');
   const release = claimFile(join(to, 'lock'), '');
   await refused(create(), 'conflict', /still running/);
+  assert(existsSync(half));
   release();
+  await create();
+  assert(!existsSync(half));
 }
 writeFileSync(restoreJournal(rootDir), '{}');
 await assert.rejects(create(), /interrupted/);
@@ -226,9 +233,9 @@ rmSync(restoreJournal(rootDir));
     ['damaged', [`${id}: ${damaged!.path}`]], ['missing', [`${id}: ${missing!.path}`]],
   ]);
   await refused(repository.extract(damaged!, join(TEST_ROOT, 'out.wav')), 'checksum_mismatch');
-  // The next backup stores the missing one again.
-  await create();
-  assert(existsSync(file(missing!)));
+  // Once the damaged one is deleted too, the next backup stores both again.
+  rmSync(join(to, problems.find(({ problem }) => problem === 'damaged')!.file));
+  assert.deepEqual(await repository.verify([await create()]), []);
 }
 appendFileSync(join(to, 'format.json'), ' ');
 await refused(openRepository(to), 'conflict', /newer version/);

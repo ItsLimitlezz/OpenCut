@@ -11,13 +11,13 @@ import { type FrozenInput, isFinished, type Job, requeued } from '../headless/jo
 import { entriesOf } from '../headless/records.ts';
 import { claimLibrary } from '../headless/service-lock.ts';
 import { uploadDir } from '../media-dir.ts';
-import { mediaReferenceManifestPath, resolveMediaReference, writeMediaReference } from '../media-references.ts';
+import { mediaReferenceManifestPath, recordedMediaSource, writeMediaReference } from '../media-references.ts';
 import { atomicWriteFile } from '../plugins/project-store-durable.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import { checkDatabase } from '../storage/sqlite-copy.ts';
 import { SQLITE_BUSY } from '../storage/sqlite-store.ts';
 import { restoreJournal } from '../storage/unfinished-restore.ts';
-import { areaFolder, DATABASE, EXTRAS, PUBLISHED, RUN_RECOVERY, secretFiles } from './library.ts';
+import { areaFolder, DATABASE, EXTRAS, isInPlace, PUBLISHED, RUN_RECOVERY, secretFiles } from './library.ts';
 import type { BackupFile, Manifest, StoredObject } from './manifest.ts';
 import { openRepository, type Repository } from './repository.ts';
 import { finishInterruptedSwap, type Move, swapIn } from './swap.ts';
@@ -41,7 +41,7 @@ export interface RestoreReport {
   /** Jobs that were waiting or running. The next start of the service goes on with them. */
   readonly unfinishedJobs: number;
   readonly revokedKeys: number;
-  /** Media that was imported from a path at which there is no such file here. */
+  /** Media that was imported from a path at which there is no such file here, or another one. */
   readonly brokenOriginals: ReadonlyArray<{ readonly name: string; readonly sourcePath: string }>;
   /** Media that was already missing when the backup was made. */
   readonly missing: readonly string[];
@@ -85,23 +85,39 @@ function assertUnused(path: string): void {
   }
 }
 
+/** Undefined for a damaged record. It is restored as it is: the service leaves it out, like before the backup. */
+function recordIn<T extends object>(text: string, reviver?: (key: string, value: unknown) => unknown): T | undefined {
+  try {
+    const value: unknown = JSON.parse(text, reviver);
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as T : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The files of the backup as they are to be on this machine. */
 async function restoredText({ path }: BackupFile, text: string, now: number, mediaFolders: readonly string[]): Promise<string> {
   if (path === PUBLISHED) {
     // What this library has published since the backup must not be published again.
-    const current = await readFile(join(areaFolder('library'), path), 'utf8').catch(() => '{}');
-    return JSON.stringify({ ...JSON.parse(text), ...JSON.parse(current) });
+    const current = await readFile(join(areaFolder('library'), path), 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (current === undefined) return text;
+    const [before, since] = [recordIn(text), recordIn(current)];
+    if (!before || !since) return before ? current : text; // The damaged one, which stops all publishing.
+    return JSON.stringify({ ...before, ...since });
   }
   if (path.startsWith('headless/jobs/')) {
-    const job = JSON.parse(text) as Job;
+    const job = recordIn<Job>(text);
     // Its processes and temporary folder belong to the original, which may still be running.
-    return isFinished(job) ? text : JSON.stringify({ ...requeued(job), restoredAt: now } satisfies Job);
+    return !job || isFinished(job) ? text : JSON.stringify({ ...requeued(job), restoredAt: now } satisfies Job);
   }
   if (!path.startsWith('headless/job-inputs/')) return text;
-  const input = JSON.parse(text, (_key, value: unknown) => {
+  const input = recordIn<FrozenInput>(text, (_key, value) => {
     const folder = typeof value === 'string' && mediaFolders.find((candidate) => value.startsWith(candidate) && /^[\\/]/.test(value.slice(candidate.length)));
     return folder ? join(uploadDir(), (value as string).slice(folder.length)) : value;
-  }) as FrozenInput;
+  });
+  if (!Array.isArray(input?.leftovers)) return text;
   // The service removes these when the job has ended.
   return JSON.stringify({ ...input, leftovers: input.leftovers.filter((path) => isPathInside(uploadDir(), path)) });
 }
@@ -116,7 +132,8 @@ async function stageLibrary(repository: Repository, { files, mediaFolders }: Man
       continue;
     }
     const text = await restoredText(file, await repository.readObject(file), now, mediaFolders);
-    if (file.path.startsWith('headless/jobs/') && !isFinished(JSON.parse(text) as Job)) unfinishedJobs += 1;
+    const job = file.path.startsWith('headless/jobs/') ? recordIn<Job>(text) : undefined;
+    if (job && !isFinished(job)) unfinishedJobs += 1;
     await mkdir(dirname(target), { recursive: true, mode: 0o700 });
     await atomicWriteFile(target, text);
   }
@@ -140,9 +157,11 @@ async function stageKeys(repository: Repository, { files }: Manifest, stage: Sta
   const keys = new Map<string, string>();
   let revokedKeys = 0;
   for (const file of files.filter(({ area }) => area === 'keys')) {
-    const key = JSON.parse(await repository.readObject(file)) as { revokedAt?: number };
-    if (!keepKeys && key.revokedAt === undefined) revokedKeys += 1;
-    keys.set(file.path, JSON.stringify(keepKeys ? key : { ...key, revokedAt: key.revokedAt ?? now }));
+    const text = await repository.readObject(file);
+    const key = recordIn<{ revokedAt?: number }>(text);
+    const isRevoked = !keepKeys && key !== undefined && key.revokedAt === undefined;
+    if (isRevoked) revokedKeys += 1;
+    keys.set(file.path, isRevoked ? JSON.stringify({ ...key, revokedAt: now }) : text);
   }
   if (keepKeys) for (const name of await entriesOf(areaFolder('keys'))) keys.set(name, await readFile(join(areaFolder('keys'), name), 'utf8'));
   await mkdir(join(stage.folder, 'machines'), { recursive: true, mode: 0o700 });
@@ -151,8 +170,11 @@ async function stageKeys(repository: Repository, { files }: Manifest, stage: Sta
 }
 
 /** Only adds media, and replaces what differs: a library that goes back to an older state still has most of it. */
-async function stageMedia(repository: Repository, { files, originals }: Manifest, stage: Stage): Promise<Move[]> {
+async function stageMedia(
+  repository: Repository, { files, originals }: Manifest, stage: Stage,
+): Promise<{ readonly moves: Move[] } & Pick<RestoreReport, 'brokenOriginals'>> {
   const moves: Move[] = [];
+  const brokenOriginals: Array<{ name: string; sourcePath: string }> = [];
   const stageFile = async (name: string, object: StoredObject & Partial<BackupFile>) => {
     const present = join(stage.root, name);
     if (existsSync(present) && await sha256File(present) === object.sha256) return;
@@ -161,13 +183,17 @@ async function stageMedia(repository: Repository, { files, originals }: Manifest
   };
   for (const file of files.filter(({ area }) => area === 'media')) await stageFile(file.path, file);
   for (const { name, sourcePath, sizeBytes, sha256, mtimeMs, isStored } of originals) {
-    if (isStored) await stageFile(name, { sizeBytes: sizeBytes!, sha256: sha256!, mtimeMs });
-    else if (!resolveMediaReference(stage.root, name)) { // One that works here may have been relinked since.
-      await writeMediaReference(stage.folder, name, { sourcePath, sizeBytes, sha256 });
-      moves.push(move(stage, mediaReferenceManifestPath('', name)));
+    if (isStored) {
+      await stageFile(name, { sizeBytes: sizeBytes!, sha256: sha256!, mtimeMs });
+      continue;
     }
+    const present = recordedMediaSource(stage.root, name);
+    if (present && await isInPlace({ ...present, sizeBytes })) continue; // It may have been relinked since.
+    await writeMediaReference(stage.folder, name, { sourcePath, sizeBytes, sha256 });
+    moves.push(move(stage, mediaReferenceManifestPath('', name)));
+    if (!existsSync(join(stage.root, name)) && !await isInPlace({ sourcePath, sizeBytes })) brokenOriginals.push({ name, sourcePath });
   }
-  return moves;
+  return { moves, brokenOriginals };
 }
 
 async function isOccupied(): Promise<boolean> {
@@ -202,7 +228,8 @@ export async function restoreBackup({ from, id, replace, keepKeys }: RestoreRequ
       for (const folder of folders) await mkdir(folder, { recursive: true, mode: 0o700 });
       const { moves: libraryMoves, unfinishedJobs } = await stageLibrary(repository, manifest, library, now);
       const { moves: keyMoves, revokedKeys } = await stageKeys(repository, manifest, keys, keepKeys, now);
-      const moves = [...await stageMedia(repository, manifest, media), ...keyMoves, ...libraryMoves];
+      const { moves: mediaMoves, brokenOriginals } = await stageMedia(repository, manifest, media);
+      const moves = [...mediaMoves, ...keyMoves, ...libraryMoves];
       const present = new Set(secretFiles().map(({ name }) => name));
       const report: RestoreReport = {
         id: manifest.id,
@@ -210,9 +237,7 @@ export async function restoreBackup({ from, id, replace, keepKeys }: RestoreRequ
         createdAt: manifest.createdAt,
         unfinishedJobs,
         revokedKeys,
-        brokenOriginals: manifest.originals
-          .filter(({ name, sourcePath, isStored }) => !isStored && !existsSync(sourcePath) && !resolveMediaReference(media.root, name))
-          .map(({ name, sourcePath }) => ({ name, sourcePath })),
+        brokenOriginals,
         missing: manifest.missing,
         secrets: manifest.secrets.filter((name) => !present.has(name)),
         replaced: [library, keys, media].map(({ aside }) => aside).filter((aside) => (

@@ -2,8 +2,9 @@
 // a terminal on the server.
 import { createBackup } from '../../server/backup/create.ts';
 import type { Manifest } from '../../server/backup/manifest.ts';
-import { openRepository } from '../../server/backup/repository.ts';
+import { openRepository, type Repository } from '../../server/backup/repository.ts';
 import { restoreBackup } from '../../server/backup/restore.ts';
+import { ApiError } from '../../server/headless/contract.ts';
 import { flagBoolean, flagText, rejectUnknownFlags, type CommandLine } from '../args.ts';
 import { failure, EXIT_FAILURE, UsageError } from '../errors.ts';
 import { formatTimestamp, printJson, renderTable, writeStderr, writeStdout } from '../output.ts';
@@ -70,6 +71,21 @@ function named(names: readonly string[]): string {
   return [...names.slice(0, SHOWN), ...(rest > 0 ? [`and ${rest} more`] : [])].map((name) => `\n  ${name}`).join('');
 }
 
+/** One whose list of files is damaged must not hide the others. */
+async function readManifests(repository: Repository, ids: readonly string[]): Promise<{ readonly manifests: Manifest[]; readonly unreadable: string[] }> {
+  const manifests: Manifest[] = [];
+  const unreadable: string[] = [];
+  for (const id of ids) {
+    try {
+      manifests.push(await repository.manifest(id));
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 'checksum_mismatch') throw error;
+      unreadable.push(error.message);
+    }
+  }
+  return { manifests, unreadable };
+}
+
 async function createCommand(line: CommandLine, json: boolean): Promise<void> {
   rejectUnknownFlags(line, [...FLAGS, 'to', 'with-originals']);
   rejectExtraArguments(line, 0, 'backup create takes only --to');
@@ -91,19 +107,16 @@ async function listCommand(line: CommandLine, json: boolean): Promise<void> {
   rejectUnknownFlags(line, [...FLAGS, 'from']);
   rejectExtraArguments(line, 0, 'backup list takes only --from');
   const repository = await openRepository(requireFolder(line, 'from'));
-  const manifests: Manifest[] = [];
-  for (const id of await repository.ids()) manifests.push(await repository.manifest(id));
-  if (json) {
-    printJson(manifests.map(summary));
-    return;
-  }
-  writeStdout(renderTable(
+  const { manifests, unreadable } = await readManifests(repository, await repository.ids());
+  if (json) printJson(manifests.map(summary));
+  else writeStdout(renderTable(
     ['ID', 'CREATED (UTC)', 'VERSION', 'FILES', 'SIZE', 'ORIGINALS'],
     manifests.map((manifest) => {
       const { id, createdAt, appVersion, files, originals, originalsStored, sizeBytes } = summary(manifest);
       return [id, formatTimestamp(createdAt), appVersion, String(files), megabytes(sizeBytes), `${originalsStored} of ${originals}`];
     }),
   ));
+  if (unreadable.length) throw failure(EXIT_FAILURE, 'checksum_mismatch', unreadable.join('\n'));
 }
 
 async function verifyCommand(line: CommandLine, json: boolean): Promise<void> {
@@ -112,14 +125,16 @@ async function verifyCommand(line: CommandLine, json: boolean): Promise<void> {
   const repository = await openRepository(requireFolder(line, 'from'));
   const [chosen] = line.positionals;
   const ids = chosen === undefined ? await repository.ids() : [chosen];
-  const manifests: Manifest[] = [];
-  for (const id of ids) manifests.push(await repository.manifest(id));
+  const { manifests, unreadable } = await readManifests(repository, ids);
   const problems = await repository.verify(manifests);
-  if (problems.length) {
+  if (problems.length || unreadable.length) {
     const damaged = new Set(problems.flatMap(({ usedBy }) => usedBy.map((use) => use.split(':', 1)[0]!)));
+    const objects = problems.length
+      ? `Check the disk, delete the damaged files named here from the folder of the backups, and make a new backup. It stores them again if the library still has them.${named(problems.map(({ problem, file, usedBy }) => `${problem}  ${file}  ${usedBy[0]}${usedBy.length > 1 ? `, and ${usedBy.length - 1} more` : ''}`))}`
+      : '';
     throw failure(
       EXIT_FAILURE, 'checksum_mismatch',
-      `${damaged.size} of ${ids.length} backups are damaged. Make a new backup, and check the disk.${named(problems.flatMap(({ problem, usedBy }) => usedBy.map((use) => `${problem}  ${use}`)))}`,
+      [`${damaged.size + unreadable.length} of ${ids.length} backups are damaged.`, ...unreadable, objects].filter(Boolean).join('\n'),
       problems,
     );
   }
@@ -157,7 +172,7 @@ async function pruneCommand(line: CommandLine, json: boolean): Promise<void> {
   const folder = requireFolder(line, 'from');
   const keep = positiveInteger(flagText(line, 'keep') ?? '', 'keep');
   const repository = await openRepository(folder);
-  const release = repository.claim();
+  const release = await repository.claim();
   const result = await repository.prune(keep).finally(release);
   if (json) printJson(result);
   else writeStdout(`removed ${result.removed.length} backups, freed ${megabytes(result.freedBytes)}`);

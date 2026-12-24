@@ -180,7 +180,7 @@ occ_server backup list --from /backup
 occ_server backup verify --from /backup
 ```
 
-`verify` exits nonzero and names the damaged files.
+`verify` exits nonzero and names the damaged files. Delete those from the backup folder and make a new backup: it stores them again if the library still has them. Otherwise the new backup would go on using the damaged ones, because it does not read what is already stored.
 
 ### Restore
 
@@ -196,7 +196,7 @@ occ_compose run --rm --no-deps server media relink /import --apply   # Only if o
 - **Nothing is deleted.** `--replace` moves the current library to a folder `replaced-<time>` inside `server-data`. The command prints where. Delete that folder when you no longer need it. Media that only the current library has stays in place.
 - **A damaged backup or a full disk changes nothing.** All files are prepared and checked first, so `server-data` needs room for a second copy of the database, the exports and the changed media. If the restore is interrupted after that, the service refuses to start until you run `occ_compose run --rm --no-deps server backup restore`, which finishes it.
 - **Machine keys are revoked**, because a backup may still have a key that you revoked later. Create new ones, or add `--keep-keys` if you know that all keys of the backup may be used. A key that the current library knows as revoked stays revoked.
-- **Relink before you start the service.** An unfinished export whose original is missing fails. `relink` searches a folder for files with the size and checksum of the missing originals, whatever they are called now. Without `--apply` it only reports. Originals that were imported by an older version have no checksum. They are listed as `unsure`, and `--accept-unverified` takes them where only one file fits.
+- **Relink before you start the service.** An unfinished export whose original is missing fails. `relink` searches a folder for files with the size and checksum of the missing originals, whatever they are called now. Without `--apply` it only reports. Originals that were imported by an older version have no checksum. They are listed as `unsure`, and `--accept-unverified` takes them where only one file fits. A file of another size at the path of an original does not count as the original.
 
 ### Unfinished jobs after a restore
 

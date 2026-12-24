@@ -18,12 +18,25 @@ const FORMAT = { format: 'openchatcut-backup', version: 1 };
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 const isMissing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
 
+const objectPath = (sha256: string) => join('objects', sha256.slice(0, 2), sha256);
+
+export interface ObjectProblem extends StoredObject {
+  readonly problem: 'missing' | 'damaged';
+  /** Within the folder of the backups. The next backup stores the file again once this is gone. */
+  readonly file: string;
+  /** Backups with the path that the file has in them. */
+  readonly usedBy: readonly string[];
+}
+
 /** A file as it was when it was read. */
 export type FileState = Pick<BackupFile, 'sizeBytes' | 'sha256' | 'mode' | 'mtimeMs'>;
 
-/** Copy while hashing. The copy is on disk when this resolves. */
-async function copyHashed(source: string, target: string): Promise<FileState> {
-  const from = await open(source, 'r');
+/** Copy while hashing. The copy is on disk when this resolves. Undefined when there is no `source`. */
+async function copyHashed(source: string, target: string): Promise<FileState | undefined> {
+  const from = await open(source, 'r').catch((error: unknown) => {
+    if (!isMissing(error)) throw error;
+  });
+  if (!from) return undefined;
   try {
     // Before reading: a change from now on gives another time, so the next backup reads the file again.
     const { mode, mtimeMs } = await from.stat();
@@ -52,11 +65,21 @@ export class Repository {
     this.#root = root;
   }
 
-  #object = (sha256: string) => join(this.#root, 'objects', sha256.slice(0, 2), sha256);
+  #object = (sha256: string) => join(this.#root, objectPath(sha256));
 
-  /** One backup or clean-up at a time: a clean-up removes what a running backup counts on. */
-  claim(): () => void {
-    return claimFile(join(this.#root, 'lock'), 'Another backup is still running in this folder. Try again when it has ended.');
+  /**
+   * One backup or clean-up at a time: a clean-up removes what a running backup counts on.
+   * What a killed one was writing goes away, or a few of them would fill the disk.
+   */
+  async claim(): Promise<() => void> {
+    const release = claimFile(join(this.#root, 'lock'), 'Another backup is still running in this folder. Try again when it has ended.');
+    try {
+      await rm(join(this.#root, 'tmp'), { recursive: true, force: true });
+      return release;
+    } catch (error) {
+      release();
+      throw error;
+    }
   }
 
   async #storeObject(temporary: string, sha256: string): Promise<void> {
@@ -71,11 +94,8 @@ export class Repository {
     const temporary = await this.temporary();
     try {
       const file = await copyHashed(source, temporary);
-      if (!await this.has(file)) await this.#storeObject(temporary, file.sha256);
+      if (file && !await this.has(file)) await this.#storeObject(temporary, file.sha256);
       return file;
-    } catch (error) {
-      if (isMissing(error)) return undefined;
-      throw error;
     } finally {
       await rm(temporary, { force: true });
     }
@@ -105,11 +125,7 @@ export class Repository {
   /** Write an object to a new file. Throws when it is missing or damaged. */
   async extract({ sha256 }: StoredObject, target: string, { mode, mtimeMs }: Partial<Pick<BackupFile, 'mode' | 'mtimeMs'>> = {}): Promise<void> {
     await mkdir(dirname(target), { recursive: true, mode: 0o700 });
-    const copy = await copyHashed(this.#object(sha256), target).catch((error: unknown) => {
-      if (isMissing(error)) throw damaged(sha256);
-      throw error;
-    });
-    if (copy.sha256 !== sha256) throw damaged(sha256);
+    if ((await copyHashed(this.#object(sha256), target))?.sha256 !== sha256) throw damaged(sha256);
     if (mode !== undefined) await chmod(target, mode);
     if (mtimeMs !== undefined) await utimes(target, mtimeMs / 1000, mtimeMs / 1000);
   }
@@ -146,11 +162,11 @@ export class Repository {
       if (!(error instanceof SyntaxError)) throw error;
     }
     if (manifest?.id === id) return manifest;
-    throw new ApiError('checksum_mismatch', `The list of files of backup ${id} is damaged, or a newer version wrote it. Use another backup or a newer version.`);
+    throw new ApiError('checksum_mismatch', `The list of files of backup ${id} is damaged, or a newer version wrote it. Use a newer version or another backup. If it is damaged, delete snapshots/${id}.json in the folder of the backups.`);
   }
 
   /** What is wrong with the objects of these backups. Reads every byte once. */
-  async verify(manifests: readonly Manifest[]): Promise<Array<StoredObject & { readonly problem: 'missing' | 'damaged'; readonly usedBy: readonly string[] }>> {
+  async verify(manifests: readonly Manifest[]): Promise<ObjectProblem[]> {
     const users = new Map<string, { object: StoredObject; usedBy: string[] }>();
     for (const { id, object, path } of manifests.flatMap((manifest) => objectsOf(manifest).map((entry) => ({ id: manifest.id, ...entry })))) {
       const known = users.get(object.sha256);
@@ -163,7 +179,7 @@ export class Repository {
         if (isMissing(error)) return undefined;
         throw error;
       });
-      if (actual !== object.sha256) problems.push({ ...object, problem: actual ? 'damaged' as const : 'missing' as const, usedBy });
+      if (actual !== object.sha256) problems.push({ ...object, problem: actual ? 'damaged' as const : 'missing' as const, file: objectPath(object.sha256), usedBy });
     }
     return problems;
   }
@@ -176,7 +192,6 @@ export class Repository {
     // First, because a list that cannot be read may name objects that are still needed.
     for (const id of ids.slice(0, keep)) for (const { object } of objectsOf(await this.manifest(id))) needed.add(object.sha256);
     for (const id of removed) await rm(join(this.#root, 'snapshots', `${id}.json`));
-    await rm(join(this.#root, 'tmp'), { recursive: true, force: true });
     let freedBytes = 0;
     for (const folder of await entriesOf(join(this.#root, 'objects'))) {
       for (const sha256 of await entriesOf(join(this.#root, 'objects', folder))) {

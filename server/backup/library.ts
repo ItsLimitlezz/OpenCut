@@ -95,6 +95,12 @@ export interface LibraryMedia {
   readonly originals: ReadonlyMap<string, RecordedMediaSource & { readonly folder: string }>;
 }
 
+/** False also when another file has the path of the original by now, such as one from the same camera. */
+export async function isInPlace({ sourcePath, sizeBytes }: RecordedMediaSource): Promise<boolean> {
+  const info = await stat(sourcePath).catch(() => undefined);
+  return info !== undefined && info.isFile() && (sizeBytes === undefined || info.size === sizeBytes);
+}
+
 /** The same choice as resolveUploadFile(): the first folder wins, and in it the file before the reference. */
 export async function libraryMedia(): Promise<LibraryMedia> {
   const files = new Map<string, string>();

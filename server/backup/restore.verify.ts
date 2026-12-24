@@ -56,6 +56,13 @@ writeFileSync(join(rootDir, 'upload-post-publishes.json'), '{"a":"backup","b":"b
 writeFileSync(runtimeProfile().keystorePath, 'OPENAI_API_KEY=x');
 mkdirSync(join(rootDir, 'skills'));
 writeFileSync(join(rootDir, 'skills', 'cut.md'), 'skill');
+// Damaged records, which the service leaves out. They must not make the backup useless.
+const damaged = {
+  [`headless/jobs/${projectId}/${randomUUID()}.json`]: '{"status":"queued",',
+  [`headless/job-inputs/${projectId}/${randomUUID()}.json`]: '{"input":{}}',
+  [`project-store-auth-v1/machines/${randomUUID()}.json`]: 'null',
+};
+for (const [path, text] of Object.entries(damaged)) writeFileSync(join(rootDir, path), text);
 const { id } = await createBackup({ to: backups, withOriginals: false });
 
 interface Target { readonly root: string; readonly library: string; readonly keys: string; readonly media: string; readonly env: NodeJS.ProcessEnv }
@@ -102,6 +109,7 @@ const clean = target('clean');
   assert.equal(json(join(clean.media, '.references', 'outside.wav.json')).sourcePath, original);
   for (const path of [`headless/artifacts/${projectId}/${artifact.id}.wav`, 'skills/cut.md']) assert.equal(files[path], contents(rootDir)[path]!);
   assert.deepEqual(Object.keys(files).filter((path) => /restore|replaced|\.tmp|settings/.test(path)), []);
+  for (const [path, text] of Object.entries(damaged)) assert.equal(readFileSync(join(clean.library, path), 'utf8'), text);
 
   // Nothing of a job points to the original machine: its processes there may still run.
   const jobs = join(clean.library, 'headless', 'jobs', projectId);
@@ -220,6 +228,23 @@ function assertReplaced(there: Target): void {
   assert.equal(typeof json(join(moved.keys, `${phone.key.id}.json`)).revokedAt, 'number');
 }
 
+// Another file has the path of the original here. Taking it for the original would show other pictures.
+{
+  const there = target('same-path');
+  const bytes = readFileSync(original);
+  writeWav(original, 0.9, 5);
+  assert.deepEqual((await restore(there)).result.brokenOriginals, [{ name: 'outside.wav', sourcePath: original }]);
+  writeFileSync(original, bytes);
+}
+// Where nobody can tell any more what was published, nothing may be published.
+{
+  const there = target('unknown-publishes');
+  makeUsed(there);
+  writeFileSync(join(there.library, 'upload-post-publishes.json'), '{');
+  assert.equal((await restore(there, ['--replace'])).status, 0);
+  assert.equal(readFileSync(join(there.library, 'upload-post-publishes.json'), 'utf8'), '{');
+}
+
 // Stopped before every single step, here in this process because there are many. Until the restore is finished
 // nobody can use the library, and the next one finishes it.
 let steps = 0;
@@ -288,11 +313,18 @@ for (const killAt of [0, Math.floor(steps / 2)]) {
   const { result: [listed] } = await occ(['backup', 'list', '--from', backups], { env });
   assert.deepEqual([listed.id, listed.originals, listed.originalsStored, listed.missing], [id, 1, 0, []]);
   assert.deepEqual((await occ(['backup', 'verify', '--from', backups], { env })).result, { verified: [id] });
-  const damaged = await occ(['backup', 'verify', '--from', join(TEST_ROOT, 'flipped')], { env });
-  assert.deepEqual([damaged.status, damaged.error!.code], [1, 'checksum_mismatch']);
-  assert.match(damaged.error!.message, new RegExp(`damaged {2}${id}: inside\\.wav`));
+  const flipped = await occ(['backup', 'verify', '--from', join(TEST_ROOT, 'flipped')], { env });
+  assert.deepEqual([flipped.status, flipped.error!.code], [1, 'checksum_mismatch']);
+  assert.match(flipped.error!.message, new RegExp(`damaged {2}objects.*${id}: `));
   const own = { HOME: TEST_ROOT };
   const { result: second } = await occ(['backup', 'create', '--to', backups], { env: own });
+  // A damaged list of files says what to do, and hides no other backup.
+  const partly = join(TEST_ROOT, 'partly');
+  cpSync(backups, partly, { recursive: true });
+  writeFileSync(join(partly, 'snapshots', `${second.id}.json`), '{');
+  const list = await occ(['backup', 'list', '--from', partly], { env });
+  assert.deepEqual([list.status, list.result.map((one: { id: string }) => one.id)], [1, [id]]);
+  for (const { error } of [list, await occ(['backup', 'verify', '--from', partly], { env })]) assert.match(error!.message, new RegExp(`delete snapshots/${second.id}`));
   assert.deepEqual((await occ(['backup', 'prune', '--from', backups, '--keep', '1'], { env })).result.removed, [id]);
   assert.deepEqual((await occ(['backup', 'list', '--from', backups], { env })).result.map((one: { id: string }) => one.id), [second.id]);
   assert.equal((await occ(['backup', 'prune', '--from', backups, '--keep', '0'], { env })).status, 2);

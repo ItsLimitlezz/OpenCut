@@ -21,6 +21,8 @@ import type { BackupFile, Manifest, Original } from './manifest.ts';
 import { type FileState, openRepository, type Repository } from './repository.ts';
 
 const CAPTURE_ATTEMPTS = 10;
+/** An export links to the folders of originals, under names that only this machine has. */
+const LINK = /\/media\/uploads\/(export-references\/[0-9a-f-]{36}\/[^"/?#]+)/g;
 
 export interface BackupRequest {
   /** Folder of the backups. */
@@ -29,14 +31,36 @@ export interface BackupRequest {
   readonly withOriginals: boolean;
 }
 
+interface Capture extends ServiceFiles {
+  readonly database: DatabaseSync;
+  /** The originals behind the links in the inputs of exports, by address. */
+  readonly linked: ReadonlyMap<string, string>;
+}
+
+const isInput = (key: string) => key.startsWith('library:headless/job-inputs/');
+
+function linkedOriginals(records: ServiceFiles['records']): Map<string, string> {
+  const linked = new Map<string, string>();
+  for (const [key, text] of records) {
+    if (!isInput(key)) continue;
+    for (const [address, link] of text.matchAll(LINK)) {
+      const file = uploadReadDirs().map((folder) => join(folder, decodeURIComponent(link!))).find(existsSync);
+      if (file) linked.set(address, realpathSync(file));
+    }
+  }
+  return linked;
+}
+
 /** The records of the service and the database as they were at the same moment. Close the database. */
-async function capture(): Promise<ServiceFiles & { readonly database: DatabaseSync }> {
+async function capture(): Promise<Capture> {
   for (let attempt = 1; attempt <= CAPTURE_ATTEMPTS; attempt += 1) {
     const before = await readServiceFiles();
     const database = pinDatabase(join(areaFolder('library'), DATABASE));
     try {
+      // Before the second look: an export that ends removes its links, but only after it has changed its record.
+      const linked = linkedOriginals(before.records);
       const { records } = await readServiceFiles();
-      if (isDeepStrictEqual(records, before.records)) return { ...before, database };
+      if (isDeepStrictEqual(records, before.records)) return { ...before, database, linked };
     } catch (error) {
       database.close();
       throw error;
@@ -84,17 +108,14 @@ async function storeDatabase(repository: Repository, database: DatabaseSync): Pr
   }
 }
 
-/**
- * An export links to the folders of originals under names that only this machine has. In the backup its
- * input names the media itself, so that the restored job finds an original wherever it is by then.
- */
-function portableInput(text: string, originals: LibraryMedia['originals']): string {
-  return text.replace(/\/media\/uploads\/(export-references\/[0-9a-f-]{36}\/[^"/?#]+)/g, (address, link: string) => {
-    const linked = uploadReadDirs().map((folder) => join(folder, decodeURIComponent(link))).find(existsSync);
-    const file = linked && realpathSync(linked);
-    const name = file && [...originals].find(([candidate, { folder }]) => resolveMediaReference(folder, candidate) === file)?.[0];
-    return name ? `/media/uploads/${encodeURIComponent(name)}` : address;
-  });
+/** In the backup, the input of an export names the media itself, so that the restored job finds an original wherever it is by then. */
+function withoutLinks(records: ServiceFiles['records'], linked: Capture['linked'], originals: LibraryMedia['originals']): Map<string, string> {
+  const names = new Map<string | null, string>([...originals].map(([name, { folder }]) => [resolveMediaReference(folder, name), name]));
+  return new Map([...records].map(([key, text]) => [key, !isInput(key) ? text : text.replace(LINK, (address) => {
+    const file = linked.get(address);
+    const name = file === undefined ? undefined : names.get(file);
+    return name === undefined ? address : `/media/uploads/${encodeURIComponent(name)}`;
+  })]));
 }
 
 /** Hashes only what is new or has changed since the previous backup. */
@@ -169,20 +190,17 @@ export async function createBackup({ to, withOriginals }: BackupRequest): Promis
     }
   }
   const repository = await openRepository(folder, { create: true });
-  const release = repository.claim();
+  const release = await repository.claim();
   try {
     const [newest] = await repository.ids();
     // Only to save work, so a damaged one does not matter here.
     const previous = newest === undefined ? undefined : await repository.manifest(newest).catch(() => undefined);
     const storer = fileStorer(repository, previous);
     const createdAt = Date.now();
-    const { records: captured, files: serviceFiles, database } = await capture();
+    const { records: captured, files: serviceFiles, database, linked } = await capture();
     const { file: databaseFile, libraryFormat, used } = await storeDatabase(repository, database).finally(() => database.close());
     const media = await libraryMedia();
-    // Now, while the links of the exports are still there.
-    const records = new Map([...captured].map(([key, text]) => (
-      [key, key.startsWith('library:headless/job-inputs/') ? portableInput(text, media.originals) : text]
-    )));
+    const records = withoutLinks(captured, linked, media.originals);
     const files = [databaseFile, ...await storeServiceFiles(storer, serviceFiles, records)];
     for (const [key, text] of records) {
       const [area, path] = key.split(/:(.*)/s) as [BackupFile['area'], string];

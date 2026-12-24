@@ -1,8 +1,9 @@
 // Which files are taken for originals that are no longer where they were.
 import { refused, TEST_ROOT, writeWav } from '../headless/test-library.ts';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import fs, { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { dirname, join } from 'node:path';
 import { uploadDir } from '../media-dir.ts';
 import { recordedMediaSource, registerMediaReference, resolveMediaReference, writeMediaReference } from '../media-references.ts';
 import { sha256File } from '../../shared/node-content-hash.ts';
@@ -70,6 +71,29 @@ await refused(relinkMedia({ folder: join(disk, 'nothing'), apply: false, acceptU
   assert.deepEqual([looked.status, looked.result.applied, looked.result.notFound], [0, false, [lost]]);
   assert.equal((await occ(['media', 'relink', disk, '--apply'])).status, 1);
   assert.equal((await occ(['media', 'relink'])).status, 2);
+}
+
+// Another file has taken the path of the original, and that one is in a folder with very many files.
+{
+  const path = join(camera, 'A001.wav');
+  const full = join(disk, 'full', 'A001.wav');
+  mkdirSync(dirname(full), { recursive: true });
+  writeWav(full, 0.5, 9);
+  cpSync(full, path);
+  await registerMediaReference(uploadDir(), 'taken.wav', path, await sha256File(path));
+  writeWav(path, 0.8, 10);
+  const { readdir, stat } = fs.promises;
+  const entry = { isDirectory: () => false, isFile: () => true };
+  const many = Array.from({ length: 200_000 }, (_, index) => ({ ...entry, name: `phantom-${index}` }));
+  Object.assign(fs.promises, {
+    readdir: async (...args: Parameters<typeof readdir>) => [...await readdir(...args), ...(args[0] === dirname(full) ? many : [])],
+    stat: async (...args: Parameters<typeof stat>) => (String(args[0]).includes('phantom-') ? { size: 1 } : stat(...args)),
+  });
+  syncBuiltinESMExports();
+  const { found } = await search();
+  Object.assign(fs.promises, { readdir, stat });
+  syncBuiltinESMExports();
+  assert.deepEqual(found, [{ name: 'taken.wav', sourcePath: path, path: full }]);
 }
 
 console.log('relink.verify: ok');
