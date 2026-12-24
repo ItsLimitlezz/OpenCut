@@ -51,7 +51,8 @@ export async function startExportJob(
   let queued = false;
   try {
     const operationId = exportOperationId(body);
-    const uuid = randomUUID();
+    // The clean-up looks up what the editor still offers its user by the id in the file name.
+    const uuid = operationId ?? randomUUID();
     const outDir = uploadDir();
     const filename = exportJobFilename(uuid, plan.media.ext);
     const filepath = join(outDir, filename);

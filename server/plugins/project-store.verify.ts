@@ -89,11 +89,34 @@ async function verifyConcurrentProjectIndexUpdates(): Promise<void> {
   assert.deepEqual(ids, new Set([first.id, second.id]));
 }
 
+async function verifyAtomicTransactions(): Promise<void> {
+  const { getStoredEntry, setStoredEntry, withAtomicProjectStore } = await import('./project-store.ts');
+  await setStoredEntry('atomic-check', 1);
+  await assert.rejects(withAtomicProjectStore((store) => {
+    store.writeEntry('atomic-check', 2);
+    throw new Error('changed my mind');
+  }), /changed my mind/);
+  assert.equal((await getStoredEntry('atomic-check')).value, 1);
+
+  // SQLite gives up after 5 seconds when another process keeps writing. That is no reason to fail.
+  const attempts = (failures: number) => {
+    let left = failures;
+    return withAtomicProjectStore((store) => {
+      store.writeEntry('atomic-check', left);
+      if (left-- > 0) throw Object.assign(new Error('database is locked'), { errcode: 5 });
+    });
+  };
+  await attempts(3);
+  assert.equal((await getStoredEntry('atomic-check')).value, 0);
+  await assert.rejects(attempts(4), /locked/);
+}
+
 const storeRoot = await mkdtemp(join(tmpdir(), 'openchatcut-project-store-'));
 try {
   await verifyAtomicWriteOrdering();
   await verifyCorruptEntryIsolation(storeRoot);
   await verifyConcurrentProjectIndexUpdates();
+  await verifyAtomicTransactions();
 } finally {
   // runtimeProfile captures HOME at module load; storage modules load inside the isolated scenario.
   const { resetSearchForTests } = await import('../storage/fulltext-search.ts');

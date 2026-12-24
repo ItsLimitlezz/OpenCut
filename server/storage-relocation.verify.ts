@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { getLoadablePath } from 'sqlite-vec';
@@ -29,19 +29,38 @@ try {
   await writeFile(join(media, '.references', 'video.mov.json'), JSON.stringify({ sourcePath: join(fixture, 'original.mov') }));
   await writeFile(join(media, 'video.normalized.mp4'), 'fixture-video');
   await writeFile(config, 'UNRELATED_SETTING=preserved\n');
+  const privateFiles = [join('project-store-auth-v1', 'machines', 'key.json'), join('headless', 'artifacts', 'p1', 'export.mp4')];
+  for (const file of privateFiles) {
+    await mkdir(dirname(join(source, file)), { recursive: true, mode: 0o700 });
+    await writeFile(join(source, file), file);
+  }
+  await chmod(join(media, '.references'), 0o700);
   const plan: StorageRelocation = { version: 1, id: randomUUID(), source, destination, sourceMedia: media,
     destinationMedia, dataDir: destination, previousDataDir: source, state: 'queued', mediaSetting: destinationMedia };
-  assert.equal((await previewStorageRelocation(plan)).files, 3);
+  assert.equal((await previewStorageRelocation(plan)).files, 5);
   await assert.rejects(previewStorageRelocation(plan, async () => 1), /空间不足/);
   await assert.rejects(previewStorageRelocation({ ...plan, destination: join(source, 'child') }), /互相包含/);
   await queueStorageRelocation(plan, home);
   // WAL-only committed rows must survive the backup; fixtures intentionally hold a read/write connection.
-  assert.equal(await runPendingStorageRelocation(config, home), true);
+  const umask = process.umask(0);
+  await chmod(media, 0o550);
+  assert.equal(await runPendingStorageRelocation(config, home).finally(() => chmod(media, 0o755)), true);
+  process.umask(umask);
   db.close();
   sourceDb = undefined;
   assert.equal(readDataDirPointer(home), destination);
   assert.equal(await readPendingRelocation(home), null);
   assert.ok(existsSync(join(source, 'project-store-v1.sqlite3')), 'original database retained');
+  for (const file of privateFiles) {
+    assert.equal(await readFile(join(destination, file), 'utf8'), file);
+    if (process.platform === 'win32') continue;
+    for (let folder = dirname(file); folder !== '.'; folder = dirname(folder)) {
+      assert.equal((await stat(join(destination, folder))).mode & 0o777, 0o700, `${folder} stays private`);
+    }
+  }
+  if (process.platform !== 'win32') {
+    assert.equal((await stat(destinationMedia)).mode & 0o777, 0o750, 'the mode of its own original, but writable');
+  }
   assert.equal(await readFile(join(destinationMedia, '.references', 'video.mov.json'), 'utf8'), await readFile(join(media, '.references', 'video.mov.json'), 'utf8'));
   const copied = new DatabaseSync(join(destination, 'project-store-v1.sqlite3'), { allowExtension: true });
   destinationDb = copied;
@@ -67,10 +86,10 @@ try {
   await cancelStorageRelocation(home);
   assert.equal(await readPendingRelocation(home), null);
 
-  // Custom MEDIA_DIR staying in place copies only the project database.
+  // Custom MEDIA_DIR staying in place copies only the library.
   const keepMedia = { ...plan, destination: join(fixture, 'keep'), dataDir: join(fixture, 'keep'), destinationMedia: media };
-  assert.equal((await previewStorageRelocation(keepMedia)).files, 1);
-  console.log('storage-relocation.verify: WAL, FTS/vector, references, collision, cancellation, space and original retention passed');
+  assert.equal((await previewStorageRelocation(keepMedia)).files, 3);
+  console.log('storage-relocation.verify: WAL, FTS/vector, references, collision, cancellation, space, private folders and original retention passed');
 } finally {
   sourceDb?.close(); destinationDb?.close();
   await rm(fixture, { recursive: true, force: true });

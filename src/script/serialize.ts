@@ -28,7 +28,13 @@ export interface SilenceRow {
 }
 export type Row = SegRow | ClipRow | GapRow | SilenceRow;
 
-export interface Region { source: string; rows: Row[] }
+/** `source` names one speech clip of the track, or all other clips with that name. */
+export interface Region {
+  source: string;
+  rows: Row[];
+  /** The speech clip of a section without rows: all its words are deleted, but it still has its place. */
+  wordlessItemId?: string;
+}
 export interface TrackModel { track: string; trackId: TrackId; regions: Region[] }
 export interface SerializeTimelineOptions {
   trackId?: TrackId;
@@ -46,6 +52,9 @@ export function joinWords(tokens: string[]): string {
   return out;
 }
 
+/** The name of a clip as the parser reads it back: on one line, and never empty. */
+const titleOf = ({ name, kind }: TimelineItem): string => name.replace(/\s+/g, ' ').trim() || kind;
+
 /** canonical row model of a timeline — shared by serialize (render) and apply (diff base) */
 export function buildModel(state: TimelineState, options: SerializeTimelineOptions = {}): TrackModel[] {
   const tracks: TrackModel[] = [];
@@ -57,16 +66,24 @@ export function buildModel(state: TimelineState, options: SerializeTimelineOptio
     let cursor = 0;
     // per-source [cN] counters (numbering is per source across the track)
     const cCount = new Map<string, number>();
+    // The parts of a split clip have the same name.
+    const speech = new Set<string>();
+    const speechSource = (name: string): string => {
+      let source = name;
+      for (let part = 2; speech.has(source); part++) source = `${name} #${part}`;
+      speech.add(source);
+      return source;
+    };
     const push = (source: string, row: Row, freshRegion: boolean) => {
       const last = regions[regions.length - 1];
-      if (!freshRegion && last && last.source === source) last.rows.push(row);
+      if (!freshRegion && last && last.source === source && !last.wordlessItemId) last.rows.push(row);
       else regions.push({ source, rows: [row] });
     };
     for (const it of items) {
       if (it.startFrame > cursor) {
         const gap: GapRow = { kind: 'gap', frames: it.startFrame - cursor };
         if (regions.length) regions[regions.length - 1].rows.push(gap);
-        else regions.push({ source: it.name, rows: [gap] });
+        else regions.push({ source: titleOf(it), rows: [gap] });
       }
       if (hasOperationalTranscript(it)) {
         // a transcript item is always its own region → [sN] unambiguous per region
@@ -99,11 +116,12 @@ export function buildModel(state: TimelineState, options: SerializeTimelineOptio
           }
           rows.push({ kind: 'seg', sn: i + 1, itemId: it.id, wordGis: seg.words.map((w) => w.gi), keptText: joinWords(kept.map((w) => w.text)) });
         });
-        regions.push({ source: it.name, rows });
+        regions.push({ source: speechSource(titleOf(it)), rows, ...(rows.length ? {} : { wordlessItemId: it.id }) });
       } else {
-        const cn = (cCount.get(it.name) ?? 0) + 1;
-        cCount.set(it.name, cn);
-        push(it.name, { kind: 'clip', cn, itemId: it.id, frames: it.durationInFrames }, false);
+        const source = titleOf(it);
+        const cn = (cCount.get(source) ?? 0) + 1;
+        cCount.set(source, cn);
+        push(source, { kind: 'clip', cn, itemId: it.id, frames: it.durationInFrames }, false);
       }
       cursor = it.startFrame + it.durationInFrames;
     }

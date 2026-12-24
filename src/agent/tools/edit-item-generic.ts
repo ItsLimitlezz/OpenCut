@@ -4,12 +4,13 @@
 import type {
   ItemKeyframes, Keyframe, KeyframeProp, MediaAsset, TimelineItem, TimelineState,
 } from '../../editor/types';
-import { defaultTrackId, resolveTrackId, selectedIdsOf } from '../../editor/types';
+import { resolveTrackId, selectedIdsOf } from '../../editor/types';
 import { isValidEasing } from '../../editor/keyframes';
 import { validateBackgroundFillUpdate } from './edit-item-background-fill';
 import { getKeyframePropertyDefinition, KEYFRAME_PROPS, supportsKeyframeProperty } from '../../editor/keyframeRegistry';
 import { planSlip } from '../../editor/slip';
-import { rejectUnknownFields } from './edit-item-fields';
+import { rejectUnknownFields, unknownPropsError } from './edit-item-fields';
+import { trackForAdd } from './clip-placement';
 import { flexCropMergePatch } from '../../editor/flexCrop';
 import { clampNum, parseFiltersArg, parseTransformArg } from './edit-item-visual';
 import { validateMediaSourceUpdate } from './edit-item-media-ops';
@@ -203,7 +204,11 @@ export function validateGenericUpdate(
   const sourceTiming = validateSourceFrameUpdate(it, entry);
   if (sourceTiming.error) return sourceTiming;
   Object.assign(plan, sourceTiming);
-  if (entry.props && typeof entry.props === 'object') plan.props = entry.props;
+  if (entry.props && typeof entry.props === 'object') {
+    const unknownProps = unknownPropsError(it, entry.props as Record<string, unknown>);
+    if (unknownProps) return { error: unknownProps };
+    plan.props = entry.props;
+  }
   if (finiteNum(entry.volume) !== undefined) plan.volume = Math.max(0, Math.min(2, finiteNum(entry.volume)!));
   const fps = state.fps || 30;
   const toFrames = (v: unknown): number | undefined =>
@@ -353,9 +358,8 @@ export function validateAuthoredAdd(
   if (entry.assetId !== undefined) {
     return { error: `${type} is authored — do not pass assetId; set text/color/name props directly` };
   }
-  const track = resolveTrackId(state, entry.track ?? entry.trackId ?? 'V1', 'video')
-    ?? defaultTrackId(state, 'video');
-  if (!track) return { error: 'no video track for placement — create one with edit_track first' };
+  const { track, error } = trackForAdd(state, entry.track ?? entry.trackId, 'video');
+  if (error !== undefined) return { error };
   const startFrame = finiteNum(entry.startFrame) ?? finiteNum(entry.fromFrame);
   const durationInFrames = finiteNum(entry.durationInFrames);
   const name = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : undefined;
@@ -432,9 +436,8 @@ export function validateGenericAdd(
     return { error: `asset ${asset.id} is kind=${asset.kind}, not ${type} — pass type:"${asset.kind}"` };
   }
   const family = type === 'audio' ? 'audio' : 'video';
-  const track = resolveTrackId(state, entry.track ?? entry.trackId ?? (family === 'audio' ? 'A1' : 'V1'), family)
-    ?? defaultTrackId(state, family);
-  if (!track) return { error: `no ${family} track for placement — create one with edit_track first` };
+  const { track, error } = trackForAdd(state, entry.track ?? entry.trackId, family);
+  if (error !== undefined) return { error };
   const startFrame = finiteNum(entry.startFrame) ?? finiteNum(entry.fromFrame);
   const durationInFrames = finiteNum(entry.durationInFrames);
   const sourceWindow = validateSourceWindow(type, asset, state.fps || 30, entry, durationInFrames);

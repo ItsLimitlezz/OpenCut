@@ -2,6 +2,7 @@ export { TIMELINE_TOOL_SCHEMAS, TIMELINE_TOOL_NAMES } from './schemas/timeline-t
 import type { AgentContext } from '../context';
 import { ASPECT_PRESETS, ratioLabel, type AspectFit, type ProjectDoc, type Timeline } from '../../editor/types';
 import { resolveTimelineRenderPlan, sequenceReferenceError, sequenceReferencesTo, type SequenceReference } from '../../editor/sequenceGraph';
+import { notAddedError, startForAdd, startNote, trackForAdd } from './clip-placement';
 
 // manage_timelines — ONE action-based tool, not separate create/switch tools.
 // Mutating actions flow through propose→apply via the project-level draft;
@@ -15,7 +16,7 @@ type Args = Record<string, unknown>;
 function resolveDims(a: { ratio?: unknown; width?: unknown; height?: unknown }): { width: number; height: number } | null | { error: string } {
   if (typeof a.ratio === 'string' && a.ratio) {
     const preset = ASPECT_PRESETS.find((p) => p.label === a.ratio);
-    return preset ? { width: preset.width, height: preset.height } : { error: `unknown ratio ${a.ratio}（可选 ${ASPECT_PRESETS.map((p) => p.label).join('/')}）` };
+    return preset ? { width: preset.width, height: preset.height } : { error: `unknown ratio ${a.ratio} (use ${ASPECT_PRESETS.map((p) => p.label).join('/')})` };
   }
   if (typeof a.width === 'number' && typeof a.height === 'number' && a.width > 0 && a.height > 0) {
     return { width: Math.round(a.width), height: Math.round(a.height) };
@@ -34,7 +35,7 @@ const describe = (t: Timeline, doc: ProjectDoc) => ({
   active: t.id === doc.activeTimelineId, hidden: t.hidden ?? false,
   clips: t.items.length,
   nestedInstances: t.items.filter((item) => item.kind === 'sequence').length,
-  durationInFrames: resolveTimelineRenderPlan(doc, t.id).durationInFrames,
+  durationInFrames: t.items.length ? resolveTimelineRenderPlan(doc, t.id).durationInFrames : 0,
 });
 
 export async function execTimelineTool(name: string, args: Args, ctx: AgentContext): Promise<unknown> {
@@ -86,6 +87,9 @@ export async function execTimelineTool(name: string, args: Args, ctx: AgentConte
     case 'update': {
       const t = args.timelineId ? findTimeline(doc, args.timelineId) : findTimeline(doc, doc.activeTimelineId);
       if (!t) return { error: `no timeline ${args.timelineId}` };
+      if (args.hidden === true && doc.timelines.every((other) => other.hidden || other.id === t.id)) {
+        return { error: 'The last visible timeline cannot be hidden.' };
+      }
       const changed: string[] = [];
       if (typeof args.name === 'string' && args.name.trim()) {
         ctx.commands.renameTimeline(t.id, args.name.trim());
@@ -105,7 +109,7 @@ export async function execTimelineTool(name: string, args: Args, ctx: AgentConte
         ctx.commands.setTimelineHidden(t.id, args.hidden);
         changed.push('hidden');
       }
-      if (!changed.length) return { error: 'update 需要 name / ratio / width+height / fit / hidden 至少一项' };
+      if (!changed.length) return { error: 'update needs at least one of name / ratio / width+height / fit / hidden' };
       const after = ctx.getDoc();
       const updated = findTimeline(after, t.id);
       return { ok: true, changed, timeline: updated ? describe(updated, after) : t.id };
@@ -118,9 +122,12 @@ export async function execTimelineTool(name: string, args: Args, ctx: AgentConte
       if (!owner) return { error: `no active timeline ${doc.activeTimelineId}` };
       const referenceError = sequenceReferenceError(doc, owner.id, target.id);
       if (referenceError) return { error: referenceError.message, sequenceError: referenceError.toJSON() };
+      const { track, error } = trackForAdd(ctx.getState(), args.track, 'video');
+      if (error !== undefined) return { error };
+      const startFrame = startForAdd(args.startFrame);
       const addResult = ctx.commands.addSequence(target.id, {
-        track: typeof args.track === 'string' ? args.track : undefined,
-        startFrame: typeof args.startFrame === 'number' ? Math.max(0, Math.round(args.startFrame)) : undefined,
+        track,
+        startFrame,
         sourceStartFrame: typeof args.sourceStartFrame === 'number' ? Math.max(0, Math.round(args.sourceStartFrame)) : undefined,
         sourceDurationInFrames: typeof args.sourceDurationInFrames === 'number' ? Math.max(1, Math.round(args.sourceDurationInFrames)) : undefined,
         playbackRate: typeof args.playbackRate === 'number' ? args.playbackRate : undefined,
@@ -131,9 +138,8 @@ export async function execTimelineTool(name: string, args: Args, ctx: AgentConte
           ...(addResult.sequenceError ? { sequenceError: addResult.sequenceError } : {}),
         };
       }
-      const itemId = addResult.itemId;
-      const instance = ctx.getState().items.find((item) => item.id === itemId);
-      return { ok: true, item: instance ?? { id: itemId, timelineId: target.id } };
+      const item = ctx.getState().items.find(({ id }) => id === addResult.itemId);
+      return item ? { ok: true, item, ...startNote(startFrame, item) } : { error: notAddedError(ctx.getState(), track) };
     }
 
     case 'delete': {
@@ -151,10 +157,10 @@ export async function execTimelineTool(name: string, args: Args, ctx: AgentConte
         ctx.commands.deleteTimeline(t.id);
         deleted.push(t.name);
       }
-      return { ok: deleted.length > 0, deleted, ...(kept.length ? { kept, note: '至少保留一条序列、被嵌套实例引用或未找到的已跳过' } : {}), ...(blocked.length ? { blocked } : {}) };
+      return { ok: deleted.length > 0, deleted, ...(kept.length ? { kept, note: 'Skipped: not found, used as a nested sequence, or the last timeline, which cannot be deleted' } : {}), ...(blocked.length ? { blocked } : {}) };
     }
 
     default:
-      return { error: `unknown action ${args.action}（可选 list/create/duplicate/switch/update/delete/insert）` };
+      return { error: `unknown action ${args.action} (use list/create/duplicate/switch/update/delete/insert)` };
   }
 }

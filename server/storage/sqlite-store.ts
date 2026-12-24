@@ -124,6 +124,8 @@ export interface SQLiteImmediateStore {
   readEntry(key: string): StoredEntryValue;
   writeEntry(key: string, value: unknown): void;
   deleteEntry(key: string): void;
+  /** Remove every key whose parsed owning project id matches exactly. */
+  deleteProjectEntries(projectId: string): void;
 }
 
 function immediateStore(db: DatabaseSync): SQLiteImmediateStore {
@@ -139,7 +141,16 @@ function immediateStore(db: DatabaseSync): SQLiteImmediateStore {
     },
     writeEntry: (key, value) => { write.run(key, encode(value)); },
     deleteEntry: (key) => { remove.run(key); },
+    deleteProjectEntries: (projectId) => {
+      const rows = db.prepare('SELECT k FROM kv').all() as Array<{ k: string }>;
+      for (const { k } of rows) if (projectIdFromProjectStoreKey(k) === projectId) remove.run(k);
+    },
   };
+}
+
+/** Undo a failed transaction. SQLite may have done so already, for example on a full disk. */
+function rollback(db: DatabaseSync): void {
+  try { db.exec('ROLLBACK'); } catch { /* preserve the error that ended the transaction */ }
 }
 
 /** Execute a synchronous read/validate/write state transition under SQLite's writer lock. */
@@ -151,8 +162,27 @@ export function sqliteImmediateTransaction<T>(work: (store: SQLiteImmediateStore
     db.exec('COMMIT');
     return result;
   } catch (error) {
-    db.exec('ROLLBACK');
+    rollback(db);
     throw error;
+  }
+}
+
+export const SQLITE_BUSY = 5;
+const LOCK_ATTEMPTS = 4;
+
+/**
+ * As sqliteImmediateTransaction, but patient while another process keeps writing. SQLite waits
+ * 5 seconds for the lock and blocks this whole process meanwhile, so everything else gets a
+ * moment before the next attempt.
+ */
+export async function sqlitePatientTransaction<T>(work: (store: SQLiteImmediateStore) => T): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return sqliteImmediateTransaction(work);
+    } catch (error) {
+      if (attempt === LOCK_ATTEMPTS || (error as { errcode?: number }).errcode !== SQLITE_BUSY) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
   }
 }
 
@@ -193,7 +223,7 @@ export async function sqliteWriteAll(entries: Record<string, unknown>): Promise<
     for (const [key, value] of Object.entries(entries)) stmt.run(key, encode(value));
     db.exec('COMMIT');
   } catch (error) {
-    db.exec('ROLLBACK');
+    rollback(db);
     throw error;
   }
 }
@@ -201,21 +231,4 @@ export async function sqliteWriteAll(entries: Record<string, unknown>): Promise<
 /** Single key delete (equivalent of durableRemove(entryPath)). */
 export async function sqliteDeleteEntry(key: string): Promise<void> {
   requireDatabase().prepare('DELETE FROM kv WHERE k = ?').run(key);
-}
-
-/** Remove every key whose parsed owning project id matches exactly. */
-export async function sqliteDeleteProjectEntries(projectId: string): Promise<void> {
-  const db = requireDatabase();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const rows = db.prepare('SELECT k FROM kv').all() as Array<{ k: string }>;
-    const remove = db.prepare('DELETE FROM kv WHERE k = ?');
-    for (const row of rows) {
-      if (projectIdFromProjectStoreKey(row.k) === projectId) remove.run(row.k);
-    }
-    db.exec('COMMIT');
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
 }

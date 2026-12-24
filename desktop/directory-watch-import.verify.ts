@@ -115,6 +115,7 @@ assert.deepEqual(
   asPosixPaths(duplicate.removed),
   new Set([
     '/uploads/id.mov', '/uploads/id.mp4', '/uploads/id.alpha.webm',
+    '/uploads/id.normalized.mp4', '/uploads/.id.normalized.mp4.normalization.json',
     '/uploads/.references/id.mov.json',
   ]),
   'duplicate hashes must delete every original/proxy/normalization candidate',
@@ -131,6 +132,7 @@ assert.deepEqual(
   asPosixPaths(probeFailure.removed),
   new Set([
     '/uploads/id.mov', '/uploads/id.mp4', '/uploads/id.alpha.webm',
+    '/uploads/id.normalized.mp4', '/uploads/.id.normalized.mp4.normalization.json',
     '/uploads/.references/id.mov.json',
   ]),
   'probe failure must remove all newly created output candidates',
@@ -151,6 +153,7 @@ assert.deepEqual(
   asPosixPaths(cancelledCopy.removed),
   new Set([
     '/uploads/id.mov', '/uploads/id.mp4', '/uploads/id.alpha.webm',
+    '/uploads/id.normalized.mp4', '/uploads/.id.normalized.mp4.normalization.json',
     '/uploads/.references/id.mov.json',
   ]),
   'cancellation winning after copy must clean the unpublished copy',
@@ -177,6 +180,7 @@ assert.deepEqual(
   asPosixPaths(cancelledNormalize.removed),
   new Set([
     '/uploads/id.mov', '/uploads/id.mp4', '/uploads/id.alpha.webm',
+    '/uploads/id.normalized.mp4', '/uploads/.id.normalized.mp4.normalization.json',
     '/uploads/.references/id.mov.json',
   ]),
   'stop must abort backend normalization and remove every owned output before settling',
@@ -195,8 +199,10 @@ assert.deepEqual(
   asPosixPaths(destinationChanged.removed),
   new Set([
     '/uploads/id.mov', '/uploads/id.mp4', '/uploads/id.alpha.webm',
+    '/uploads/id.normalized.mp4', '/uploads/.id.normalized.mp4.normalization.json',
     '/uploads/.references/id.mov.json',
     '/changed/id.mov', '/changed/id.mp4', '/changed/id.alpha.webm',
+    '/changed/id.normalized.mp4', '/changed/.id.normalized.mp4.normalization.json',
     '/changed/.references/id.mov.json',
   ]),
   'MEDIA_DIR changes during copy must clean both pinned and newly selected destinations',
@@ -216,6 +222,7 @@ if (transparentResult.status === 'imported') {
     asPosixPaths(transparentResult.prepared.createdPaths),
     new Set([
       '/uploads/id.mov', '/uploads/id.mp4', '/uploads/id.alpha.webm',
+      '/uploads/id.normalized.mp4', '/uploads/.id.normalized.mp4.normalization.json',
       '/uploads/.references/id.mov.json',
     ]),
     'the opaque grant must retain every possible renderer output for later ack cleanup',
@@ -232,6 +239,27 @@ assert.deepEqual(
   'a file changing during the stability check must be retried without copying',
 );
 assert.equal(changingSource.imports, 0);
+
+const mismatch = new Error('not a video');
+const checkedPaths: string[] = [];
+const wrongFormat = harness({
+  assertMediaFormat: async (path) => { checkedPaths.push(path); throw mismatch; },
+});
+const reported: unknown[] = [];
+assert.deepEqual(
+  await importDirectoryCandidate(
+    { ...request(), reportError: (error) => { reported.push(error); } }, wrongFormat.dependencies,
+  ),
+  { status: 'retry', retryImmediately: false },
+  'a file that is not what its name says must remain retryable',
+);
+assert.deepEqual(reported, [mismatch]);
+assert.equal(wrongFormat.imports, 0, 'the format check must happen before the copy');
+assert.equal(
+  (await importDirectoryCandidate({ ...request(), name: 'logo.svg' }, wrongFormat.dependencies)).status,
+  'imported',
+);
+assert.deepEqual(checkedPaths, [SOURCE], 'an SVG has no media format to check');
 
 const hashes = new Set<string>();
 const firstBatch = harness();

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AbsoluteFill, Img, OffthreadVideo, continueRender, delayRender, getRemotionEnvironment, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Img, Internals, OffthreadVideo, continueRender, delayRender, getRemotionEnvironment, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Video as MediaVideo } from '@remotion/media';
 import { NonBlockingVideoBuffer } from '../media/NonBlockingVideoBuffer';
 import { createGlRuntime, type GlRuntime } from './runtime';
@@ -68,6 +68,8 @@ export function ClipFx({ item, fit, width, height, frameOffset = 0, onPreviewSta
   const frame = useCurrentFrame() + frameOffset;
   const { fps } = useVideoConfig();
   const isRendering = getRemotionEnvironment().isRendering;
+  // An export of the sound alone mounts no pictures, so waiting for them would never end.
+  const pictures = Internals.useVideoEnabled();
   // Same decoder as the plain layers (RuntimeVideo): a Windows export must not
   // reach the WebCodecs decode through an effect clip either (#162), and one
   // decoder per export keeps effect inputs in lockstep with their neighbours.
@@ -142,7 +144,7 @@ export function ClipFx({ item, fit, width, height, frameOffset = 0, onPreviewSta
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || active.length === 0) return;
+    if (!canvas || !pictures || active.length === 0) return;
     const handle = isRendering ? delayRender(`clip-fx ${active.map(({ def }) => def.id).join(',')}`) : null;
     let done = false;
     const wait = createWaitScheduler(isRendering);
@@ -216,7 +218,7 @@ export function ClipFx({ item, fit, width, height, frameOffset = 0, onPreviewSta
     };
     tick();
     return () => { wait.cancel(); finish(); };
-  }, [active, definitionKey, fit, staging, item.id, item.kind, frame, fps, isRendering, renderKey, onPreviewStatus]);
+  }, [active, definitionKey, fit, staging, item.id, item.kind, frame, fps, isRendering, pictures, renderKey, onPreviewStatus]);
 
   useEffect(() => () => {
     disposeRuntimeSlot(runtimeRef);

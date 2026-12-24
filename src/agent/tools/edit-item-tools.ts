@@ -4,7 +4,7 @@ import { makeDraft } from '../../editor/store';
 import type { DraftEngine } from '../../editor/store';
 import { executeAtomicEditBatch } from './edit-item-batch';
 import type { EditItemOperation } from './edit-item-batch';
-import { commitPlan } from './edit-item-commit';
+import { commitPlan, resultNow } from './edit-item-commit';
 import type { Args, OpResult } from './edit-item-shared';
 import { validateAdd, validateDelete, validateUpdate } from './edit-item-validate';
 
@@ -41,6 +41,7 @@ export async function execEditItemTool(
     },
     validate: validateOperation,
     apply: (draft, plan) => commitPlan(draft.context, plan, ripple),
+    settle: (draft, result) => resultNow(draft.context, result),
     publish: (draft) => ctx.commands.applyDoc(draft.engine.getDoc()),
   });
 }

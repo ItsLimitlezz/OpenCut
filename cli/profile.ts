@@ -8,7 +8,8 @@
 // freeze the profile before --data-dir could take effect. cli/cli.verify.ts asserts
 // the literal still matches the server's DATA_DIR_ENV.
 
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { UsageError } from './errors.ts';
 
 // Both cli/ and the bundled cli-dist/ are siblings of public/.
 export const CLI_PUBLIC_DIR = join(import.meta.dirname, '..', 'public');
@@ -19,8 +20,12 @@ export interface GlobalOptions {
 }
 
 export function applyGlobalOptions(options: GlobalOptions): void {
-  if (options.dataDir === undefined || !options.dataDir.trim()) return;
-  process.env[CLI_DATA_DIR_ENV] = options.dataDir.trim();
+  const dataDir = options.dataDir?.trim();
+  if (dataDir === undefined) return;
+  // An empty shell variable must not select the active library.
+  if (!dataDir) throw new UsageError('--data-dir is empty. Give the folder of a library.');
+  // Shells leave the ~ in --data-dir=~/library alone; runtime-profile.ts replaces it.
+  process.env[CLI_DATA_DIR_ENV] = /^~(\/|$)/.test(dataDir) ? dataDir : resolve(dataDir);
 }
 
 export interface ProfileReport {

@@ -31,10 +31,18 @@ function compact(it: LibraryItem) {
   };
 }
 
-export async function execLibraryTool(name: string, args: Args, ctx: AgentContext, harness?: HarnessToolExecutionContext): Promise<unknown> {
+export async function execLibraryTool(
+  name: string,
+  args: Args,
+  ctx: AgentContext,
+  harness?: HarnessToolExecutionContext,
+  /** Categories that the caller has no tools for. */
+  without: readonly LibraryCategory[] = [],
+): Promise<unknown> {
   if (name !== 'browse_library') return { error: `unknown tool ${name}` };
 
-  const all = buildLibraryItems(ctx.templates);
+  const categories = LIBRARY_CATEGORIES.filter((category) => !without.includes(category));
+  const all = buildLibraryItems(ctx.templates).filter(({ category }) => categories.includes(category));
   const id = typeof args.id === 'string' ? args.id.trim() : '';
   if (id) {
     const hit = all.find((x) => x.id === id || x.id.endsWith(id) || x.id.includes(id));
@@ -42,7 +50,7 @@ export async function execLibraryTool(name: string, args: Args, ctx: AgentContex
       return {
         error: `unknown library id ${id}`,
         hint: 'Call browse_library with category or query first.',
-        categories: LIBRARY_CATEGORIES,
+        categories,
       };
     }
     return {
@@ -60,7 +68,7 @@ export async function execLibraryTool(name: string, args: Args, ctx: AgentContex
   // overview: category only, no group/query
   if (cat && !group && !query) {
     const scoped = all.filter((x) => x.category === cat);
-    if (cat === 'audio-fx') {
+    if (cat === 'audio-fx' && scoped.length) {
       // Re-enabled open-box isolate_voice (ffmpeg). Still point agents at isolate_voice tool.
       const overview = libraryOverview(scoped);
       return {
@@ -77,14 +85,14 @@ export async function execLibraryTool(name: string, args: Args, ctx: AgentContex
   if (cat) list = list.filter((x) => x.category === cat);
   if (group) {
     const g = group.toLowerCase();
-    list = list.filter((x) => (x.group ?? '').toLowerCase() === g || (x.group ?? '').toLowerCase().includes(g));
+    list = list.filter((x) => (x.group ?? x.category).toLowerCase().includes(g));
   }
   if (query) list = list.filter((x) => scoreQuery(x, query));
 
   // no filters at all → top-level category counts
   if (!cat && !group && !query) {
     const counts: Record<string, number> = {};
-    for (const c of LIBRARY_CATEGORIES) counts[c] = all.filter((x) => x.category === c).length;
+    for (const c of categories) counts[c] = all.filter((x) => x.category === c).length;
     return {
       mode: 'root',
       categories: counts,

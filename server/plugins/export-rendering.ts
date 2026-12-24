@@ -113,7 +113,7 @@ export async function renderExportPlan(
     const oom = /(?:out of memory|heap|insufficient memory|memory)/i.test(message);
     throw new ExportFailureError(createExportFailure({
       stage: aborted ? 'cancel' : timedOut ? 'timeout' : failureStage,
-      code: aborted ? 'export_cancelled' : timedOut ? 'export_timeout'
+      code: aborted ? 'export_cancelled' : oom ? 'export_out_of_memory' : timedOut ? 'export_timeout'
         : failureStage === 'encode' ? 'export_encode_failed' : 'export_render_failed',
       retryable: !aborted && !oom,
       cleanupStatus,

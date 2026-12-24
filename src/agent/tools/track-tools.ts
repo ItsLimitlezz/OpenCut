@@ -111,7 +111,9 @@ export async function execTrackTool(name: string, args: Args, ctx: AgentContext)
         || !!captionsOnTrack(state, id));
       if (busy.length) return { error: 'track is not empty', tracks: busy.map((id) => describe(state, id)) };
       ctx.commands.deleteTracks(unique);
-      return { ok: true, deleted: unique, tracks: list(ctx.getState()) };
+      const after = ctx.getState();
+      if (timelineTrackIds(after).some((id) => unique.includes(id))) return { error: 'A timeline keeps at least one video track.', tracks: list(after) };
+      return { ok: true, deleted: unique, tracks: list(after) };
     }
 
     case 'tighten': {
@@ -157,6 +159,9 @@ export async function execTrackTool(name: string, args: Args, ctx: AgentContext)
         .filter((item) => item.track === id)
         .sort((a, b) => a.startFrame - b.startFrame)
         .map((item) => ({ id: item.id, startFrame: item.startFrame, durationInFrames: item.durationInFrames, name: item.name }));
+      if (after.filter((item) => unique.has(item.id)).some((item, index) => item.id !== orderedIds[index])) {
+        return { error: 'The clips keep their order: one after another they would run into a clip that itemIds does not name. Name every clip of the track.' };
+      }
       return { ok: true, action: 'reorder_items', track: trackAlias(ctx.getState(), id), orderedIds, items: after };
     }
 

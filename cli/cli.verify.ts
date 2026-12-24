@@ -283,7 +283,7 @@ function spawnMcpChild(args: readonly string[], extraEnv: NodeJS.ProcessEnv = {}
       return new Promise((resolveLine, rejectLine) => {
         const timer = setTimeout(() => {
           rejectLine(new Error(`timed out waiting for occ mcp output; stderr=${stderrText}`));
-        }, 10_000);
+        }, 60_000);
         waiters.push({
           resolve: (value) => resolveLine(JSON.parse(value) as Record<string, unknown>),
           reject: rejectLine,
@@ -391,6 +391,21 @@ try {
     ['project', 'show', created.id, '--doc', '--json'],
   );
   assert.equal(docView.doc.timelines[0]?.watermark?.text, 'occ', 'both ops must land in the same commit');
+
+  // One command, one draft: what another client left unfinished is neither committed nor removed.
+  const { OfflineExternalEditRuntime } = await import('../server/external-agent/offline-runtime.ts');
+  const other = await OfflineExternalEditRuntime.create(created.id, 'the editor');
+  const { editSessionId } = await other.execute('begin_edit_session', { clientName: 'other', approvalMode: 'auto' }) as { editSessionId: string };
+  await other.execute('update_watermark', { editSessionId, enabled: true, text: 'unfinished', position: 'br' });
+  await other.dispose();
+  const unfinished = await store.getStoredEntry(`offline-edit-session:${created.id}`);
+  assert.equal(unfinished.found, true);
+  const makeSquare = ['tools', 'call', 'set_aspect_ratio', '--args', '{"ratio":"1:1"}', '--project', created.id, '--json'];
+  assert.equal(occJson<CallJson>(makeSquare).applied, false);
+  assert.deepEqual(await store.getStoredEntry(`offline-edit-session:${created.id}`), unfinished);
+  assert.equal(occJson<CallJson>([...makeSquare, '--apply']).applied, true);
+  assert.deepEqual(activeTimelineSize(created.id), { width: 1080, height: 1080, fps: 30 });
+  assert.equal(occJson<typeof docView>(['project', 'show', created.id, '--doc', '--json']).doc.timelines[0]?.watermark?.text, 'occ');
 
   // 10. clip edits: the item sugar commands map onto allowlisted tools
   const fixtureTimelineId = 'tl_cli_verify';

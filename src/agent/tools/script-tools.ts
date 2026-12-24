@@ -18,7 +18,7 @@ function resolveRequestedTrack(args: Args, ctx: AgentContext): TrackId | undefin
   if (args.track === undefined || args.track === null || String(args.track).trim() === '') return undefined;
   const ref = String(args.track).trim();
   const trackId = resolveTrackId(ctx.getState(), ref);
-  if (!trackId) throw new Error(`轨道「${ref}」不存在`);
+  if (!trackId) throw new Error(`Track "${ref}" does not exist. Use a track from read_project`);
   return trackId;
 }
 
@@ -35,16 +35,14 @@ export async function execScriptTool(name: string, args: Args, ctx: AgentContext
     }
     case 'apply_script': {
       const md = String(args.timelineMd ?? '');
-      if (!md.trim()) return { error: 'timelineMd is required（传回完整编辑后的 timeline.md）' };
+      if (!md.trim()) return { error: 'timelineMd is required (send back the complete edited timeline.md)' };
       try {
         const trackId = resolveRequestedTrack(args, ctx);
-        if (args.preview === true) {
-          // dry-run against an inner scratch draft — nothing escapes it
-          const scratch = makeDraft(ctx.getDoc());
-          const r = applyScript(scratch.getState, scratch.commands, md, { trackId });
-          return { ok: true, preview: true, wouldRemove: r.removed, wouldChange: r.changes };
-        }
-        const r = applyScript(ctx.getState, ctx.commands, md, { trackId });
+        // Always on a scratch draft first: what fails halfway leaves nothing behind.
+        const scratch = makeDraft(ctx.getDoc());
+        const r = applyScript(scratch.getState, scratch.commands, md, { trackId });
+        if (args.preview === true) return { ok: true, preview: true, wouldRemove: r.removed, wouldChange: r.changes };
+        applyScript(ctx.getState, ctx.commands, md, { trackId });
         return { ok: true, removed: r.removed, changes: r.changes };
       } catch (e) {
         return { error: e instanceof Error ? e.message : String(e) };

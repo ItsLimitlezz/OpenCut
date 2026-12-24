@@ -12,9 +12,13 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { openBrowser } from '@remotion/renderer';
 import ffmpegPath from 'ffmpeg-static';
-import { renderClip, renderTimeline, renderTimelineStills, setUploadsDirProvider } from './render.mjs';
+import {
+  renderClip, renderTimeline, renderTimelineStills, setUploadsDirProvider, withAbortableCompositionSelection,
+} from './render.mjs';
 import { disposeServeBundle, getServeUrl } from './serve-bundle.mjs';
 import { resolveServerVideoDecoder } from './video-decoder.mjs';
 
@@ -103,14 +107,26 @@ function columns(frame, x0, x1) {
  */
 const playerSourceFrame = (position) => Math.floor((position * 1000 + 30) / 1001);
 
-async function audioRms(path) {
+const AUDIO_RATE = 48_000;
+
+async function audioSamples(path) {
   const { stdout } = await run(ffmpegPath, [
-    '-v', 'error', '-i', path, '-vn', '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1',
+    '-v', 'error', '-i', path, '-vn', '-ac', '1', '-ar', String(AUDIO_RATE), '-f', 's16le', 'pipe:1',
   ], { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 });
-  const samples = new Int16Array(stdout.buffer, stdout.byteOffset, Math.floor(stdout.length / 2));
+  return new Int16Array(stdout.buffer, stdout.byteOffset, Math.floor(stdout.length / 2));
+}
+
+function rmsOf(samples) {
   let sum = 0;
   for (const sample of samples) sum += (sample / 32768) ** 2;
   return samples.length ? Math.sqrt(sum / samples.length) : 0;
+}
+
+/** The loudness of each frame, to find one that lost its sound. */
+async function audioRmsPerFrame(path, frames) {
+  const samples = await audioSamples(path);
+  const length = AUDIO_RATE / FPS;
+  return Array.from({ length: frames }, (_, frame) => rmsOf(samples.subarray(frame * length, (frame + 1) * length)));
 }
 
 function timelineState(id, items, trackOrder = ['V1']) {
@@ -180,7 +196,7 @@ try {
       }
       selections.set(decoder, shown);
       if (label === 'normal') {
-        const rms = await audioRms(output);
+        const rms = rmsOf(await audioSamples(output));
         assert.ok(rms > 0.05, `${decoder} export lost the clip's own audio (RMS ${rms.toFixed(3)})`);
       }
     }
@@ -224,8 +240,11 @@ try {
           `${decoder} transition frame ${windowStart + index} ${side ? 'incoming' : 'outgoing'}`,
         )));
       assert.deepEqual(shown, expected, `${decoder} GL transition inputs must show the Player's frames on every window frame`);
+      const loudness = await audioRmsPerFrame(output, clipFrames * 2 - 1);
+      const silent = loudness.flatMap((rms, frame) => (rms > 0.05 ? [] : [frame]));
+      assert.deepEqual(silent, [], `${decoder} export lost the clips' sound on single frames`);
     }
-    console.log(`video-decoder-render.verify: ${DECODERS.join(' + ')} GL transition inputs match the Player on every window frame`);
+    console.log(`video-decoder-render.verify: ${DECODERS.join(' + ')} GL transition inputs match the Player on every window frame, and none is silent`);
   } else {
     console.log('video-decoder-render.verify: GL transition frame mapping skipped on Linux CI');
   }
@@ -309,6 +328,29 @@ try {
     );
   }
   console.log('video-decoder-render.verify: the decoder choice reaches exports, GL effect inputs, clip renders and stills');
+
+  // An export cancelled while Remotion opens its tab must not leave Remotion's own server open:
+  // a service that runs for months would lose a port with every such cancel.
+  const openServers = () => process.getActiveResourcesInfo().filter((type) => type === 'TCPServerWrap').length;
+  const cancel = new AbortController();
+  await assert.rejects(withAbortableCompositionSelection({
+    signal: cancel.signal,
+    selectionOptions: { serveUrl: await getServeUrl(), id: 'timeline', inputProps: { state: plainState } },
+    openBrowserImpl: async (...args) => {
+      const browser = await openBrowser(...args);
+      const { newPage } = browser;
+      browser.newPage = (options) => {
+        setImmediate(() => cancel.abort());
+        return newPage.call(browser, options);
+      };
+      return browser;
+    },
+    run: () => assert.fail('a cancelled selection must not render'),
+  }));
+  assert.ok(cancel.signal.aborted, 'the selection was cancelled while its tab opened');
+  for (const end = Date.now() + 10_000; openServers() && Date.now() < end;) await delay(50);
+  assert.equal(openServers(), 0, 'a cancelled selection leaves no server open');
+  console.log('video-decoder-render.verify: a cancelled selection closes the server Remotion opened for it');
 
   // The serve bundle's media/uploads links (a junction on Windows) to the
   // uploads directory, which here holds the fixtures: disposing the bundle

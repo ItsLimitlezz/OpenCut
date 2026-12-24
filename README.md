@@ -305,7 +305,7 @@ the legacy shared development store.
 
 Run `./docker/install-headless.sh` from this checkout with Docker Engine and Compose v2.24 or newer. The installer builds the CLI and renderer, starts a private service, and runs `occ doctor`. No display, desktop app, sign-in or published port is required.
 
-See the [headless operator guide](docker/HEADLESS.md) for a first edit, remote access over SSH, storage, credentials and verification.
+See the [headless operator guide](docker/HEADLESS.md) for installation, a first edit and storage. To edit from another machine over SSH, with the CLI, an MCP client or the HTTP API, see the [remote client guide](docker/REMOTE.md).
 
 ### Run with Docker
 

@@ -5,6 +5,7 @@ import { ffmpegBin, ffprobeBin } from './media-binaries.ts';
 import { ffmpegThreadArgs, spawnMediaProcess } from './media-process.ts';
 import { resolveUploadFile, uploadDir } from './media-dir.ts';
 import { registerMediaReference } from './media-references.ts';
+import { linkOrCopyFile } from './plugins/project-store-durable.ts';
 import { normalizeSha256Hash } from '../shared/content-hash.ts';
 import { sha256File } from '../shared/node-content-hash.ts';
 import {
@@ -125,6 +126,27 @@ export async function importLocalMedia(
   }
   await dependencies.registerReference(directory, storedName, sourcePath);
   return { src: `/media/uploads/${storedName}`, storedName, contentHash };
+}
+
+export interface LocalMediaStorage {
+  /** Put the file itself into the upload directory, not a reference to it: the source can
+   *  go afterwards, and deleting the asset frees its space. */
+  readonly store?: boolean;
+  /** Is told the name of each file before the upload directory gets it. */
+  readonly onStore?: (storedName: string) => Promise<void>;
+}
+
+/** importLocalMedia with this storage. */
+export function localMediaImporter({ store, onStore }: LocalMediaStorage) {
+  return (sourcePath: string, originalName: string): Promise<LocalMediaImport> => (
+    importLocalMedia(sourcePath, originalName, {
+      ...DEFAULT_LOCAL_MEDIA_IMPORT_DEPENDENCIES,
+      registerReference: async (directory, name, path) => {
+        await onStore?.(name);
+        await (store ? linkOrCopyFile(path, join(directory, name)) : registerMediaReference(directory, name, path));
+      },
+    })
+  );
 }
 
 /** Return null for ordinary MOV files and never replace or remove the original. */

@@ -1,4 +1,5 @@
 import type { ExternalEditSession } from '../../src/agent/external-edit-session.ts';
+import type { reconcileExternalEditSession } from '../../src/agent/external-edit-session-reconcile.ts';
 import { validateAgentToolInvocation } from '../../src/agent/execution-policy.ts';
 import type { AgentToolSchema } from '../../src/agent/tool-schema.ts';
 import { ExternalEditorCallError } from './broker.ts';
@@ -37,6 +38,8 @@ export interface OfflineEditPersistence {
   loadCheckpoint?: typeof loadOfflineEditCheckpoint;
   saveCheckpoint?: typeof saveOfflineEditCheckpoint;
   deleteCheckpoint?: typeof deleteOfflineEditCheckpoint;
+  /** How a draft takes in what is stored now. The default merges the two. */
+  reconcile?: typeof reconcileExternalEditSession;
 }
 
 export interface OfflineRuntimeDependencies {

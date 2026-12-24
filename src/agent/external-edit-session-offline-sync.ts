@@ -10,6 +10,7 @@ import {
 } from './external-edit-session.ts';
 import {
   reconcileExternalEditSessions,
+  type reconcileExternalEditSession,
   refreshRebasedDraftCheckpoints,
 } from './external-edit-session-reconcile.ts';
 import {
@@ -35,6 +36,8 @@ export interface OfflineSessionSyncInput<
       ownership: TClaim;
       canSave: () => boolean;
     }) => Promise<unknown>;
+    /** How a draft takes in what is stored now. The default merges the two. */
+    reconcile?: typeof reconcileExternalEditSession;
   };
   readonly disposed: boolean;
   readonly browserConnected: boolean;
@@ -95,6 +98,7 @@ export async function validateOfflineEditAvailability<
     live.doc,
     live.revision,
     (state, session) => input.publish(state, session),
+    input.persistence.reconcile,
   );
   if (reconciled.status === 'conflict') {
     input.failActiveSessions('stale');

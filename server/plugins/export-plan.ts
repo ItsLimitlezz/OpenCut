@@ -61,7 +61,8 @@ export interface ExportPlan {
   videoBitrate: number | undefined;
 }
 
-class ExportRequestError extends Error {}
+/** The request itself is wrong, whatever the project looks like. */
+export class ExportRequestError extends Error {}
 
 export function validateVideoParams(
   body: { resolution?: unknown; fps?: unknown; videoBitrate?: unknown } | null,

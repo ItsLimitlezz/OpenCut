@@ -107,7 +107,8 @@ export function editedDuration(it: TimelineItem, deleted: Set<number>, fps: numb
   // word-flow window). No legit video edit shrinks footage from a word op: silence compression
   // and deletions are audio-domain only, and video audio is never segmented.
   if (it.kind !== 'audio') return it.durationInFrames;
-  return Math.max(1, editedFrames(it.transcript!, deleted, fps, itemEditOpts(it)) - (it.srcInFrame ?? 0));
+  // The source start is a fraction if a linked clip plays at another speed, the length never is.
+  return Math.max(1, Math.floor(editedFrames(it.transcript!, deleted, fps, itemEditOpts(it)) - (it.srcInFrame ?? 0)));
 }
 
 /**
@@ -153,7 +154,7 @@ export function retimePatchForItem(s: TimelineState, target: TimelineItem, actio
       itemEditOpts(target),
     );
     srcInFrame = Math.min(srcInFrame ?? 0, Math.max(0, total - 1));
-    durationInFrames = Math.min(durationInFrames, Math.max(1, total - srcInFrame));
+    durationInFrames = Math.min(durationInFrames, Math.max(1, Math.floor(total - srcInFrame)));
   }
   const sourceLimit = remainingSourceFrames(target, srcInFrame ?? 0, s.assets);
   if (sourceLimit !== null) durationInFrames = Math.min(durationInFrames, sourceLimit);

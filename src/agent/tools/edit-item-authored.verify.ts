@@ -6,6 +6,8 @@ import {
   validateAuthoredAdd,
   validateGenericAdd,
 } from './edit-item-generic';
+import { commitPlan } from './edit-item-commit';
+import type { AgentContext } from '../context';
 import { makeDraft } from '../../editor/store';
 import { docFromTimeline } from '../../persist/projectStore';
 
@@ -72,5 +74,14 @@ const solidId = draft.commands.addSolidItem({
   name: String(solidPlan.name),
 });
 assert.equal(draft.getState().items.find((entry) => entry.id === solidId)?.kind, 'solid');
+
+// The result names a clip as the editor did, also one that came without a name.
+const ctx = { commands: draft.commands, getState: draft.getState } as unknown as AgentContext;
+for (const [type, name] of [['text', '文字'], ['solid', '纯色']] as const) {
+  const { placed } = commitPlan(ctx, validateAuthoredAdd(draft.getState(), { type })) as { placed: { itemId: string; name: string } };
+  const added = draft.getState().items.find((entry) => entry.id === placed.itemId);
+  assert.deepEqual([placed.name, added?.name], [name, name]);
+  if (type === 'text') assert.equal(added?.props?.text, '文字');
+}
 
 console.log('edit-item-authored.verify: ok');

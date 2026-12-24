@@ -1,4 +1,4 @@
-import type { ProjectDoc } from '../editor/types';
+import { selectedIdsOf, type ProjectDoc, type Timeline } from '../editor/types';
 
 /**
  * Result of reconciling an agent draft with changes that landed in the stored
@@ -66,6 +66,41 @@ function editContent(doc: ProjectDoc): JsonRecord {
 /** Whether two documents carry the same editable content (ignoring view state). */
 export function projectEditContentEqual(left: ProjectDoc, right: ProjectDoc): boolean {
   return same(editContent(left), editContent(right));
+}
+
+function withFieldsOf<T extends object>(target: T, source: object, keys: readonly string[]): T {
+  const record = target as JsonRecord;
+  const from = source as JsonRecord;
+  if (keys.every((key) => same(record[key], from[key]))) return target;
+  const copy = withoutKeys(record, keys);
+  for (const key of keys) if (from[key] !== undefined) copy[key] = cloneJson(from[key]);
+  return copy as T;
+}
+
+/** `timeline` with the selection of `live`, without the clips that are gone. */
+function withSelectionOf(timeline: Timeline, live: Timeline): Timeline {
+  const gone = new Set(live.items.map(({ id }) => id));
+  for (const { id } of timeline.items) gone.delete(id);
+  const selected = selectedIdsOf(live);
+  const selectedIds = selected.filter((id) => !gone.has(id));
+  const selection = selectedIds.length === selected.length ? live : { selectedIds, selectedId: selectedIds.at(-1) ?? null };
+  return withFieldsOf(timeline, selection, TIMELINE_VIEW_FIELDS);
+}
+
+/**
+ * `doc` with the view of `live`: its open timeline, unless `doc` deleted or hid that one, and
+ * its selection in every timeline both have. Returns `doc` itself when they already show the same.
+ */
+export function withViewOf(doc: ProjectDoc, live: ProjectDoc): ProjectDoc {
+  const liveTimelines = new Map(live.timelines.map((timeline) => [timeline.id, timeline]));
+  const timelines = doc.timelines.map((timeline) => {
+    const liveTimeline = liveTimelines.get(timeline.id);
+    return liveTimeline ? withSelectionOf(timeline, liveTimeline) : timeline;
+  });
+  const open = doc.timelines.find(({ id }) => id === live.activeTimelineId);
+  const stays = open && (!open.hidden || liveTimelines.get(open.id)?.hidden);
+  const project = stays ? withFieldsOf(doc, live, PROJECT_VIEW_FIELDS) : doc;
+  return timelines.every((timeline, index) => timeline === doc.timelines[index]) ? project : { ...project, timelines };
 }
 
 type ValueMerge =
@@ -254,32 +289,6 @@ export function mergeProjectEdit(
   if (!merged.ok) {
     return { status: 'conflict', conflicts: [...new Set(merged.conflicts)] };
   }
-  const live = cloneJson(theirs) as unknown as JsonRecord;
-  const result = merged.value as JsonRecord;
-  if ('activeTimelineId' in live) result.activeTimelineId = cloneJson(live.activeTimelineId);
-  else delete result.activeTimelineId;
-
-  const liveTimelines = new Map<string, JsonRecord>();
-  if (Array.isArray(live.timelines)) {
-    for (const timeline of live.timelines) {
-      if (isRecord(timeline) && typeof timeline.id === 'string') liveTimelines.set(timeline.id, timeline);
-    }
-  }
-  if (Array.isArray(result.timelines)) {
-    result.timelines = result.timelines.map((timeline) => {
-      if (!isRecord(timeline) || typeof timeline.id !== 'string') return timeline;
-      const liveTimeline = liveTimelines.get(timeline.id);
-      if (!liveTimeline) return timeline;
-      const copy: JsonRecord = { ...timeline };
-      for (const key of TIMELINE_VIEW_FIELDS) {
-        if (Object.prototype.hasOwnProperty.call(liveTimeline, key)) {
-          copy[key] = cloneJson(liveTimeline[key]);
-        } else {
-          delete copy[key];
-        }
-      }
-      return copy;
-    });
-  }
-  return { status: 'merged', doc: result as unknown as ProjectDoc };
+  const doc = { ...merged.value as ProjectDoc, activeTimelineId: ours.activeTimelineId };
+  return { status: 'merged', doc: withViewOf(doc, theirs) };
 }

@@ -329,6 +329,7 @@ export async function serveDiskFile(req: IncomingMessage, res: ServerResponse, f
   if (status === 206) headers['Content-Range'] = `bytes ${start}-${end}/${info.size}`;
   res.writeHead(status, headers);
   if (req.method === 'HEAD' || info.size === 0) { res.end(); return; }
+  if (res.destroyed) return; // pipeline() refuses a closed response and leaves the file open.
   await pipeline(createReadStream(file, { start, end }), res);
 }
 

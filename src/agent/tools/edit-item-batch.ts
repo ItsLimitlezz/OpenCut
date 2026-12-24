@@ -13,6 +13,8 @@ interface AtomicBatchCallbacks<Draft> {
   createDraft: () => Draft;
   validate: (draft: Draft, operation: EditItemOperation) => OpResult;
   apply: (draft: Draft, plan: OpResult) => OpResult;
+  /** A result as it is after the last operation. */
+  settle?: (draft: Draft, result: OpResult) => OpResult;
   /** One state replacement after every draft operation succeeds. */
   publish: (draft: Draft) => void;
 }
@@ -140,6 +142,6 @@ export function executeAtomicEditBatch<Draft>(
     atomic: true,
     validateOnly: false,
     ripple: args.ripple === true,
-    results,
+    results: results.map((result) => callbacks.settle?.(draft, result) ?? result),
   };
 }

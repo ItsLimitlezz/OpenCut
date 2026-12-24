@@ -29,7 +29,7 @@ export function projectStoreAuthDir(profile: RuntimeProfile = runtimeProfile()):
   return profile.authDir;
 }
 
-function loopbackHost(value: string | undefined): value is string {
+export function loopbackHost(value: string | undefined): value is string {
   if (!value) return false;
   const match = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::([1-9]\d{0,4}))?$/i.exec(value);
   return match !== null && (match[1] === undefined || Number(match[1]) <= 65535);

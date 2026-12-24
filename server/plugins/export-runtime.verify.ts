@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { exportScale } from './export-plan.ts';
@@ -14,6 +14,7 @@ const restoreHome = isolateVerifyHome(verifyHome);
 // Import after isolation: the generation-job store resolves its profile database
 // at import time, and this suite's snapshot write must stay in the throwaway home.
 const {
+  acquireExportPermit,
   assertNonEmptyExportBytes,
   cancelActiveExportJob,
   cleanupStaleExportFiles,
@@ -27,6 +28,7 @@ const {
   retimeVideoEncodingArgs,
   trackExportJobController,
 } = await import('./export-runtime.ts');
+const { startExportJob } = await import('./export-job-submission.ts');
 const { createGenerationJob, getGenerationJobSnapshot } = await import('./generation-jobs.ts');
 const { resetSqliteStoreForTests } = await import('../storage/sqlite-store.ts');
 
@@ -99,10 +101,12 @@ try {
   const retainedName = exportJobFilename('00000000-0000-4000-8000-000000000004', 'mp4');
   const promotedId = '00000000-0000-4000-8000-000000000005';
   const promotionSourceName = exportJobFilename(promotedId, 'mp4');
+  const retimedName = `${staleName}.retimed.mp4`;
   const unrelatedName = 'user-owned-video.mp4';
   const prefixedUserName = 'openchatcut-export-job-project.mp4';
   await Promise.all([
     writeFile(join(exportDir, staleName), 'stale export'),
+    writeFile(join(exportDir, retimedName), 'stale copy with another frame rate'),
     writeFile(join(exportDir, freshName), 'fresh export'),
     writeFile(join(exportDir, proresName), 'fresh prores export'),
     writeFile(join(exportDir, retainedName), 'recoverable stale export'),
@@ -112,6 +116,7 @@ try {
   ]);
   const staleDate = new Date(now - 2 * 60 * 60_000);
   await utimes(join(exportDir, staleName), staleDate, staleDate);
+  await utimes(join(exportDir, retimedName), staleDate, staleDate);
   await utimes(join(exportDir, retainedName), staleDate, staleDate);
   await utimes(join(exportDir, prefixedUserName), staleDate, staleDate);
   await utimes(join(exportDir, promotionSourceName), staleDate, staleDate);
@@ -132,8 +137,9 @@ try {
     retentionMs: 60 * 60_000,
     shouldRetain: (renderId) => renderId === '00000000-0000-4000-8000-000000000004',
   });
-  assert.equal(removed, 2);
+  assert.equal(removed, 3);
   assert.equal(existsSync(join(exportDir, staleName)), false, 'stale temporary export should be removed');
+  assert.equal(existsSync(join(exportDir, retimedName)), false, 'the copy that would have replaced it goes too');
   assert.equal(existsSync(join(exportDir, freshName)), true, 'fresh temporary export should be retained');
   assert.equal(existsSync(join(exportDir, proresName)), true, 'fresh prores temporary export should be retained');
   assert.equal(existsSync(join(exportDir, retainedName)), true,
@@ -169,6 +175,21 @@ const { jobId } = await createGenerationJob(
 trackExportJobController(jobId, controller);
 assert.equal(await cancelActiveExportJob(jobId), true);
 assert.equal(getGenerationJobSnapshot(jobId), undefined);
+
+// A render is found by the id of its operation. This one never gets its turn.
+{
+  const releasePermit = await acquireExportPermit();
+  const [operationId, waiting] = [randomUUID(), new AbortController()];
+  const title = { id: 'title', track: 'V1', startFrame: 0, durationInFrames: 30, name: 'Title', kind: 'text' as const };
+  const state = { fps: 30, width: 1920, height: 1080, selectedId: null, items: [title] };
+  await startExportJob({ state, operationId }, { controller: waiting });
+  waiting.abort();
+  let job = getGenerationJobSnapshot(operationId);
+  for (; job?.status !== 'failed'; job = getGenerationJobSnapshot(operationId)) await new Promise((resolve) => setTimeout(resolve, 5));
+  const { targetPath } = job.params.exportFailure as { targetPath: string };
+  assert.equal(basename(targetPath), exportJobFilename(operationId, 'mp4'));
+  releasePermit();
+}
 
 // Close the store before deleting the fixture, then restore the real profile home.
 resetSqliteStoreForTests();

@@ -25,10 +25,10 @@ import { createProjectDocumentStoreOperation } from './project-store-project-doc
 import {
   initializeSqliteProjectStore,
   sqliteDeleteEntry,
-  sqliteDeleteProjectEntries,
   sqliteReadAll,
   sqliteReadEntry,
   sqliteImmediateTransaction,
+  sqlitePatientTransaction,
   sqliteWriteAll,
   sqliteWriteEntry,
 } from '../storage/sqlite-store.ts';
@@ -61,8 +61,7 @@ async function writeStoredEntry(key: string, value: unknown): Promise<void> {
   indexStoreKey(key, value);
 }
 
-async function readDeletedProjects(): Promise<Record<string, number>> {
-  const row = await sqliteReadEntry(DELETED_PROJECTS_KV_KEY);
+function parseDeletedProjects(row: StoredEntryValue): Record<string, number> {
   if (!row.found) return {};
   if (!isProjectStoreRecord(row.value)) throw new Error('invalid deleted project registry');
   const entries = Object.entries(row.value);
@@ -70,6 +69,10 @@ async function readDeletedProjects(): Promise<Record<string, number>> {
     throw new Error('invalid deleted project registry');
   }
   return Object.fromEntries(entries) as Record<string, number>;
+}
+
+async function readDeletedProjects(): Promise<Record<string, number>> {
+  return parseDeletedProjects(await sqliteReadEntry(DELETED_PROJECTS_KV_KEY));
 }
 
 
@@ -115,20 +118,21 @@ export async function setStoredEntry(key: string, value: unknown): Promise<void>
     const projectId = projectIdFromProjectStoreKey(key);
     if (projectId && deletedIds.has(projectId)) return;
     if (key === 'projects') {
-      const current = await sqliteReadEntry('projects');
-      const safeCurrent = withoutDeletedProjects(
-        { projects: current.found ? current.value : [] },
-        deletedIds,
-      ).projects;
-      const safe = withoutDeletedProjects({ projects: value }, deletedIds).projects;
-      const merged = mergeProjectIndex(safeCurrent, safe);
-      const existing: unknown[] = [];
-      for (const item of merged) {
-        if (!isProjectStoreRecord(item) || typeof item.id !== 'string') continue;
-        const present = (await sqliteReadEntry(`project:${item.id}`)).found;
-        if (present) existing.push(item);
-      }
-      await writeStoredEntry(key, existing);
+      // One transaction, or a project that another process adds meanwhile is no longer listed.
+      const existing = sqliteImmediateTransaction((store) => {
+        const current = store.readEntry('projects');
+        const safeCurrent = withoutDeletedProjects(
+          { projects: current.found ? current.value : [] },
+          deletedIds,
+        ).projects;
+        const safe = withoutDeletedProjects({ projects: value }, deletedIds).projects;
+        const listed = mergeProjectIndex(safeCurrent, safe).filter((item) => (
+          isProjectStoreRecord(item) && typeof item.id === 'string' && store.readEntry(`project:${item.id}`).found
+        ));
+        store.writeEntry(key, listed);
+        return listed;
+      });
+      indexStoreKey(key, existing);
       return;
     }
     if (key.startsWith('agent-runtime:') || key.startsWith('agent-session-runtime:')
@@ -143,15 +147,20 @@ export async function setStoredEntry(key: string, value: unknown): Promise<void>
 }
 
 
-async function purgeProjectLocked(id: string): Promise<void> {
-  const deleted = await readDeletedProjects();
-  await sqliteWriteEntry(DELETED_PROJECTS_KV_KEY, { ...deleted, [id]: Date.now() });
-  await sqliteDeleteProjectEntries(id);
-  const current = await sqliteReadEntry('projects');
-  const projects = Array.isArray(current.value)
-    ? current.value.filter((item) => !isProjectStoreRecord(item) || item.id !== id)
-    : [];
-  await writeStoredEntry('projects', projects);
+/** All or nothing, and against the list of projects as it is at that moment. */
+function purgeProjectLocked(id: string): void {
+  const projects = sqliteImmediateTransaction((store) => {
+    const deleted = parseDeletedProjects(store.readEntry(DELETED_PROJECTS_KV_KEY));
+    store.writeEntry(DELETED_PROJECTS_KV_KEY, { ...deleted, [id]: Date.now() });
+    store.deleteProjectEntries(id);
+    const { value } = store.readEntry('projects');
+    const listed = Array.isArray(value)
+      ? value.filter((item) => !isProjectStoreRecord(item) || item.id !== id)
+      : [];
+    store.writeEntry('projects', listed);
+    return listed;
+  });
+  indexStoreKey('projects', projects);
 }
 
 export async function deleteStoredEntry(key: string): Promise<void> {
@@ -165,7 +174,7 @@ export async function deleteStoredEntry(key: string): Promise<void> {
     const projectId = PROJECT_DOCUMENT_KEY.exec(key)?.[1];
     if (projectId) {
       if (!VALID_PROJECT_ID.test(projectId)) throw new Error('invalid project id');
-      await purgeProjectLocked(projectId);
+      purgeProjectLocked(projectId);
       removeStoreKey(`chat:${projectId}`);
       removeStoreKey(`project:${projectId}`);
     } else {
@@ -215,6 +224,44 @@ export async function withSerializedProjectStore<T>(
     await initializeSqliteProjectStore();
     const deletedIds = new Set(Object.keys(await readDeletedProjects()));
     return work(createLockedProjectStore(deletedIds));
+  });
+}
+
+export interface AtomicProjectStore {
+  readEntry: (key: string) => StoredEntryValue;
+  writeEntry: (key: string, value: unknown) => void;
+}
+
+/**
+ * Run one synchronous read-check-write step under SQLite's writer lock. Unlike
+ * withSerializedProjectStore this also excludes other processes: an `occ` command
+ * beside a running service cannot commit between the check and the write. A throw
+ * rolls back every write. For project documents, their index, versions and
+ * ownership; agent sidecars need the merge rules of the async store.
+ */
+export async function withAtomicProjectStore<T>(work: (store: AtomicProjectStore) => T): Promise<T> {
+  return serializeProjectStore(async () => {
+    await initializeSqliteProjectStore();
+    const written = new Map<string, unknown>();
+    const result = await sqlitePatientTransaction((sqlite) => {
+      const deleted = parseDeletedProjects(sqlite.readEntry(DELETED_PROJECTS_KV_KEY));
+      const belongsToDeleted = (key: string): boolean => {
+        if (!isProjectStoreKey(key)) throw new Error('invalid project store entry key');
+        const projectId = projectIdFromProjectStoreKey(key);
+        return projectId !== undefined && Object.hasOwn(deleted, projectId);
+      };
+      return work({
+        readEntry: (key) => (belongsToDeleted(key) ? { found: false } : sqlite.readEntry(key)),
+        writeEntry: (key, value) => {
+          if (belongsToDeleted(key)) throw new Error('project was deleted');
+          sqlite.writeEntry(key, value);
+          written.set(key, value);
+        },
+      });
+    });
+    // The search index writes through its own connection, so it waits for the commit.
+    for (const [key, value] of written) indexStoreKey(key, value);
+    return result;
   });
 }
 

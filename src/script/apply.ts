@@ -8,8 +8,11 @@
 // (plan first, dispatch after = atomic).
 import type { TimelineItem, TimelineState, TrackId } from '../editor/types';
 import type { EditorCommands } from '../editor/store';
+import { linkedItemIds } from '../editor/linkGroups';
+import { lockedTrackError } from '../agent/tools/clip-placement';
 import { itemById, serializeTimeline, type Row, type SegRow, type SilenceRow } from './serialize';
-import { parseScript, type ParsedRun, type ParsedSegRow, type ParsedSilenceRow } from './parse';
+import { alignSentence } from './align';
+import { parseScript, type ParsedRow, type ParsedSegRow, type ParsedSilenceRow, type ParsedTrack } from './parse';
 import { hasOperationalTranscript } from '../transcript/types';
 
 type Cmds = Pick<EditorCommands, 'deleteWords' | 'toggleWord' | 'removeItem' | 'moveItem' | 'setGapCap' | 'reorderTrackItems'>;
@@ -23,66 +26,43 @@ export interface ApplyResult {
   changes: string[];
 }
 
-const norm = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-
-// consume words from `words[wi..]` whose normalized concat equals the run text
-function consumeRun(words: { text: string }[], wi: number, run: ParsedRun, line: number): number {
-  const target = norm(run.text);
-  if (!target) return wi; // punctuation-only run
-  let acc = '';
-  let i = wi;
-  while (i < words.length && acc.length < target.length) {
-    acc += norm(words[i].text);
-    i++;
-  }
-  if (acc !== target) {
-    throw new Error(`timeline.md 第 ${line} 行: 文本与源口播不匹配（"${run.text.slice(0, 20)}"）——只能删词/恢复词，不能改写口播`);
-  }
-  return i;
-}
-
 // plan of one transcript item's word edits
 interface WordPlan { item: TimelineItem; toDelete: number[]; toRestore: number[]; removeWhole: boolean }
 
 function planSegRows(item: TimelineItem, canonRows: SegRow[], parsedRows: ParsedSegRow[]): WordPlan {
-  if (!hasOperationalTranscript(item)) throw new Error(`「${item.name}」的转写已失效，请重新转写后再应用脚本编辑`);
+  if (!hasOperationalTranscript(item)) throw new Error(`The transcript of "${item.name}" is out of date. Transcribe it again before you apply script edits`);
   const words = item.transcript!;
   const currentDeleted = new Set(item.deletedWordIdx ?? []);
   const bySn = new Map<number, ParsedSegRow>();
   for (const r of parsedRows) {
-    if (r.occurrence !== undefined) throw new Error(`timeline.md 第 ${r.line} 行: [s${r.sn}@${r.occurrence}] 重复占位暂不支持`);
-    if (bySn.has(r.sn)) throw new Error(`timeline.md 第 ${r.line} 行: [s${r.sn}] 出现两次（重放暂不支持）`);
+    if (r.occurrence !== undefined) throw new Error(`timeline.md line ${r.line}: [s${r.sn}@${r.occurrence}] repeated segments are not supported yet`);
+    if (bySn.has(r.sn)) throw new Error(`timeline.md line ${r.line}: [s${r.sn}] appears twice (repeating a segment is not supported yet)`);
     bySn.set(r.sn, r);
   }
   const knownSns = new Set(canonRows.map((r) => r.sn));
   for (const r of parsedRows) {
-    if (!knownSns.has(r.sn)) throw new Error(`timeline.md 第 ${r.line} 行: [s${r.sn}] 不在当前时间线上（新增/重放暂不支持）`);
+    if (!knownSns.has(r.sn)) throw new Error(`timeline.md line ${r.line}: [s${r.sn}] is not on the current timeline (adding or repeating segments is not supported yet)`);
   }
   // v1: segment order within the item must be unchanged
   const parsedOrder = parsedRows.map((r) => r.sn);
   const canonOrder = canonRows.map((r) => r.sn).filter((sn) => bySn.has(sn));
   if (parsedOrder.join(',') !== canonOrder.join(',')) {
-    throw new Error(`「${item.name}」: 段落重排暂不支持（可整体移动素材行，不能在素材内部调换 [sN] 顺序）`);
+    throw new Error(`"${item.name}": segments cannot be reordered yet. Keep the [sN] order inside a source; you can only move the source as a whole`);
   }
 
   const desiredDeleted = new Set<number>();
   for (const canon of canonRows) {
     const parsed = bySn.get(canon.sn);
-    const segWords = canon.wordGis.map((gi) => words[gi]);
     if (!parsed || parsed.struck) {
       for (const gi of canon.wordGis) desiredDeleted.add(gi);
       continue;
     }
-    // align runs over the segment's FULL word list (deleted words included → restore works)
-    const consumed = new Set<number>(); // local indices kept
-    let wi = 0;
-    for (const run of parsed.runs) {
-      const start = wi;
-      wi = consumeRun(segWords, wi, run, parsed.line);
-      if (!run.struck) for (let k = start; k < wi; k++) consumed.add(k);
+    const kept = alignSentence(canon.wordGis.map((gi) => ({ text: words[gi]!.text, deleted: currentDeleted.has(gi) })), parsed.runs);
+    if (!Array.isArray(kept)) {
+      throw new Error(`timeline.md line ${parsed.line}: "${kept.text.slice(0, 20)}" does not match the spoken words. You can only delete words by striking them (~~word~~) or restore them, not rewrite them`);
     }
     canon.wordGis.forEach((gi, k) => {
-      if (!consumed.has(k)) desiredDeleted.add(gi);
+      if (!kept[k]) desiredDeleted.add(gi);
     });
   }
   // segments already fully deleted (not serialized) stay deleted
@@ -96,18 +76,20 @@ function planSegRows(item: TimelineItem, canonRows: SegRow[], parsedRows: Parsed
   return { item, toDelete, toRestore, removeWhole };
 }
 
+const textOf = (track: ParsedTrack): string => JSON.stringify(track, (key, value: unknown) => (key === 'line' ? undefined : value));
+
 /** diff an edited timeline.md against the live state and commit via commands.
  * Plans everything first; only dispatches when the whole script is valid. */
 export function applyScript(getState: () => TimelineState, commands: Cmds, md: string, options: ApplyScriptOptions = {}): ApplyResult {
   const base = getState();
   const parsed = parseScript(md);
   if (options.trackId && parsed.trackId && options.trackId !== parsed.trackId) {
-    throw new Error('timeline.md 的轨道作用域与 apply_script 指定轨道不一致');
+    throw new Error('timeline.md was read for a different track than the one passed to apply_script. Pass the same track');
   }
   const trackId = options.trackId ?? parsed.trackId ?? undefined;
-  const { model, stamp } = serializeTimeline(base, { trackId, showSilence: parsed.showSilence });
-  if (!parsed.stamp) throw new Error('缺少 script-stamp 注释——请保留 read_script 输出顶部的注释行');
-  if (parsed.stamp !== stamp) throw new Error('时间线已被外部修改（stale）——请重新 read_script 后再改');
+  const { md: current, model, stamp } = serializeTimeline(base, { trackId, showSilence: parsed.showSilence });
+  if (!parsed.stamp) throw new Error('The script-stamp comment is missing. Keep the comment lines at the top of the read_script output');
+  if (parsed.stamp !== stamp) throw new Error('The timeline has changed since read_script (stale). Run read_script again, then redo the edit');
 
   const items = itemById(base);
   const removed: string[] = [];
@@ -117,14 +99,17 @@ export function applyScript(getState: () => TimelineState, commands: Cmds, md: s
   const removeIds: string[] = [];
   // per track: ordered tokens for the repack pass
   type Token = { kind: 'gap'; frames: number } | { kind: 'item'; id: string };
-  const repack: { track: string; tokens: Token[] }[] = [];
+  const repack: { trackId: TrackId; tokens: Token[] }[] = [];
 
+  const unchanged = new Set(parseScript(current).tracks.map(textOf));
   for (const canonTrack of model) {
     const parsedTrack = parsed.tracks.find((t) => t.track === canonTrack.track);
-    if (!parsedTrack) throw new Error(`缺少 ## ${canonTrack.track} 轨道段——删空轨道请显式删除行，不要删掉整段`);
+    if (!parsedTrack) throw new Error(`The section ## ${canonTrack.track} is missing. To empty a track, delete its rows but keep the section`);
+    if (unchanged.has(textOf(parsedTrack))) continue; // However its clips lie: those of an old project may overlap.
 
     // canonical lookups for this track
     const canonSegByItem = new Map<string, SegRow[]>();
+    const transcriptItemBySource = new Map<string, string>();
     const clipByKey = new Map<string, Row & { kind: 'clip' }>();
     const silenceBySource = new Map<string, SilenceRow[]>();
     for (const region of canonTrack.regions) {
@@ -133,6 +118,7 @@ export function applyScript(getState: () => TimelineState, commands: Cmds, md: s
           const list = canonSegByItem.get(row.itemId) ?? [];
           list.push(row);
           canonSegByItem.set(row.itemId, list);
+          transcriptItemBySource.set(region.source, row.itemId);
         } else if (row.kind === 'clip') {
           clipByKey.set(`${region.source}#c${row.cn}`, row);
         } else if (row.kind === 'silence') {
@@ -142,29 +128,22 @@ export function applyScript(getState: () => TimelineState, commands: Cmds, md: s
         }
       }
     }
-    // transcript source → itemId (v1: one transcript item per source name per track)
-    const transcriptItemBySource = new Map<string, string>();
-    for (const [itemId] of canonSegByItem) {
-      const it = items.get(itemId)!;
-      if (transcriptItemBySource.has(it.name)) throw new Error(`同轨有两个同名口播素材「${it.name}」——v1 暂不支持（先重命名素材）`);
-      transcriptItemBySource.set(it.name, itemId);
-    }
 
-    // walk parsed rows: collect word edits + structural tokens
-    const tokens: Token[] = [];
-    const seenItems = new Set<string>();
-    const parsedSegByItem = new Map<string, ParsedSegRow[]>();
-    for (const region of parsedTrack.regions) {
-      if (parsed.showSilence) {
-        const canonical = silenceBySource.get(region.source) ?? [];
-        const edited = region.rows.filter((row): row is ParsedSilenceRow => row.kind === 'silence');
+    if (parsed.showSilence) {
+      // A gap before the first clip has a section of its own with the name of that clip.
+      const rowsBySource = new Map<string, ParsedRow[]>();
+      for (const { source, rows } of parsedTrack.regions) rowsBySource.set(source, [...rowsBySource.get(source) ?? [], ...rows]);
+      for (const [source, rows] of rowsBySource) {
+        if (!rows.some(({ kind }) => kind === 'seg' || kind === 'silence')) continue; // Its words are deleted, and their pauses with them.
+        const canonical = silenceBySource.get(source) ?? [];
+        const edited = rows.filter((row): row is ParsedSilenceRow => row.kind === 'silence');
         if (edited.length !== canonical.length) {
-          throw new Error(`「${region.source}」: silence 标记数量已改变——请保留标记并用 ~~...~~ 删除或用 → 压缩`);
+          throw new Error(`"${source}": the number of silence markers changed. Keep every marker; remove a pause with ~~...~~ or shorten it with →`);
         }
         edited.forEach((row, index) => {
           const canon = canonical[index]!;
           if (Math.abs(row.originalMs - canon.originalMs) > 1) {
-            throw new Error(`timeline.md 第 ${row.line} 行: silence 原始时长与源口播不一致`);
+            throw new Error(`timeline.md line ${row.line}: the original silence length does not match the source. Do not change it`);
           }
           const desired = row.struck ? 0 : row.targetMs;
           if (desired === undefined) {
@@ -174,13 +153,27 @@ export function applyScript(getState: () => TimelineState, commands: Cmds, md: s
           }
         });
       }
+    }
+
+    // walk parsed rows: collect word edits + structural tokens
+    const tokens: Token[] = [];
+    const seenItems = new Set<string>();
+    const parsedSegByItem = new Map<string, ParsedSegRow[]>();
+    // A gap before the first clip has a section of the same name, so the last one is that of the clip.
+    const wordless = new Map(canonTrack.regions.flatMap(({ source, wordlessItemId }) => {
+      const section = wordlessItemId && parsedTrack.regions.findLast((region) => region.source === source && region.rows.every(({ kind }) => kind === 'gap'));
+      return section ? [[section, wordlessItemId] as const] : [];
+    }));
+    for (const region of parsedTrack.regions) {
+      const wordlessItemId = wordless.get(region);
+      if (wordlessItemId) tokens.push({ kind: 'item', id: wordlessItemId });
       for (const row of region.rows) {
         if (row.kind === 'gap') {
           if (!row.struck) tokens.push({ kind: 'gap', frames: row.frames });
           else removed.push(`[gap ${row.frames}f]`);
         } else if (row.kind === 'clip') {
           const canon = clipByKey.get(`${region.source}#c${row.cn}`);
-          if (!canon) throw new Error(`timeline.md 第 ${row.line} 行: [c${row.cn}] 不在「${region.source}」下（新增片段请用 add 工具）`);
+          if (!canon) throw new Error(`timeline.md line ${row.line}: [c${row.cn}] is not under "${region.source}". To add a clip, use edit_item`);
           if (row.struck) {
             removeIds.push(canon.itemId);
             removed.push(`${region.source} [c${row.cn}]`);
@@ -190,7 +183,7 @@ export function applyScript(getState: () => TimelineState, commands: Cmds, md: s
           }
         } else if (row.kind === 'seg') {
           const itemId = transcriptItemBySource.get(region.source);
-          if (!itemId) throw new Error(`timeline.md 第 ${row.line} 行: 「${region.source}」不是本轨的口播素材`);
+          if (!itemId) throw new Error(`timeline.md line ${row.line}: "${region.source}" is not a speech clip on this track`);
           const list = parsedSegByItem.get(itemId) ?? [];
           list.push(row);
           parsedSegByItem.set(itemId, list);
@@ -206,10 +199,10 @@ export function applyScript(getState: () => TimelineState, commands: Cmds, md: s
       const plan = planSegRows(items.get(itemId)!, canonRows, parsedSegByItem.get(itemId) ?? []);
       if (plan.removeWhole) {
         removeIds.push(itemId);
-        removed.push(`${plan.item.name}（整段口播）`);
+        removed.push(`${plan.item.name} (whole speech clip)`);
       } else {
-        if (plan.toDelete.length) changes.push(`${plan.item.name}: 删 ${plan.toDelete.length} 词`);
-        if (plan.toRestore.length) changes.push(`${plan.item.name}: 恢复 ${plan.toRestore.length} 词`);
+        if (plan.toDelete.length) changes.push(`${plan.item.name}: deleted ${plan.toDelete.length} word(s)`);
+        if (plan.toRestore.length) changes.push(`${plan.item.name}: restored ${plan.toRestore.length} word(s)`);
         wordPlans.push(plan);
       }
     }
@@ -221,7 +214,25 @@ export function applyScript(getState: () => TimelineState, commands: Cmds, md: s
         removed.push(key.replace('#', ' '));
       }
     }
-    repack.push({ track: canonTrack.track, tokens: tokens.filter((t) => t.kind === 'gap' || !removeIds.includes(t.id)) });
+    repack.push({ trackId: canonTrack.trackId, tokens: tokens.filter((t) => t.kind === 'gap' || !removeIds.includes(t.id)) });
+  }
+
+  // Commands on a locked track do nothing or, for words, edit it all the same.
+  const refuseIfLocked = (itemId: string) => {
+    const locked = lockedTrackError(base, items.get(itemId)!.track);
+    if (locked) throw new Error(locked);
+  };
+  for (const { item, toDelete, toRestore } of wordPlans) if (toDelete.length || toRestore.length) refuseIfLocked(item.id);
+  for (const { row } of silencePlans) refuseIfLocked(row.itemId);
+  linkedItemIds(base, removeIds).forEach(refuseIfLocked);
+  for (const { tokens } of repack) {
+    let start = 0;
+    for (const token of tokens) {
+      if (token.kind === 'gap') { start += token.frames; continue; }
+      const { startFrame, durationInFrames } = items.get(token.id)!;
+      if (startFrame !== start) refuseIfLocked(token.id);
+      start += durationInFrames; // The clips of a locked track keep their length.
+    }
   }
 
   // ── everything validated: dispatch ──
@@ -231,13 +242,14 @@ export function applyScript(getState: () => TimelineState, commands: Cmds, md: s
   }
   for (const plan of silencePlans) {
     commands.setGapCap(plan.row.itemId, plan.row.afterWordIndex, plan.maxMs);
-    changes.push(`${items.get(plan.row.itemId)?.name ?? plan.row.itemId}: 调整停顿`);
+    changes.push(`${items.get(plan.row.itemId)?.name ?? plan.row.itemId}: changed a pause`);
   }
   for (const id of removeIds) commands.removeItem(id);
   // repack: body order = playback order; frames re-derived from live durations.
   // One atomic reorderTrackItems per track (with explicit starts) so adjacent
   // swaps never hit the same-track overlap guard's intermediate state.
-  for (const { track, tokens } of repack) {
+  const wanted = new Map<string, number>();
+  for (const { trackId: track, tokens } of repack) {
     const orderedIds: string[] = [];
     const starts: Record<string, number> = {};
     let cursor = 0;
@@ -250,8 +262,9 @@ export function applyScript(getState: () => TimelineState, commands: Cmds, md: s
       if (!live) continue;
       orderedIds.push(tok.id);
       if (live.startFrame !== cursor) {
+        wanted.set(tok.id, cursor);
         starts[tok.id] = cursor;
-        changes.push(`${live.name}: 移到 ${cursor}f`);
+        changes.push(`${live.name}: moved to frame ${cursor}`);
       }
       cursor += live.durationInFrames;
     }
@@ -262,6 +275,10 @@ export function applyScript(getState: () => TimelineState, commands: Cmds, md: s
       // so a plain move cannot overlap anything.
       commands.moveItem(orderedIds[0]!, { startFrame: starts[orderedIds[0]!]! });
     }
+  }
+  for (const { id, name, startFrame } of getState().items) {
+    if (startFrame === (wanted.get(id) ?? startFrame)) continue;
+    throw new Error(`"${name}" cannot start at frame ${wanted.get(id)}. It would run into a clip that the script does not show, or a clip that is linked with it cannot move along. If it is linked, change the track of the other clip in the same way, or read and apply the script of one track (track)`);
   }
   return { ok: true, removed, changes };
 }

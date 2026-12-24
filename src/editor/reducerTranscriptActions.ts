@@ -8,9 +8,10 @@ import { editedDuration } from './reducerTimelineHelpers';
 /**
  * Transcript-driven length change for a word-driven clip. Growing the clip's right edge
  * pushes every same-track item the new edge would overlap (contiguous followers and any
- * clip starting inside the grown range) by the delta, so a lengthening edit (un-deleting
- * a word, clearing edits, widening a gap cap) is never silently discarded by the overlap
- * guard. Items past the new end keep their position, so a user gap stays a boundary.
+ * clip starting inside the grown range) by the delta, and with them the ones that they would
+ * overlap, so a lengthening edit (un-deleting a word, clearing edits, widening a gap cap) is
+ * never silently discarded by the overlap guard. Items with enough room before them keep their
+ * position, so a user gap stays a boundary.
  * Shrinking leaves the vacated space as a gap, byte-identical to the pre-existing behaviour.
  */
 function withEditedDuration(
@@ -25,16 +26,22 @@ function withEditedDuration(
   const oldEnd = target.startFrame + target.durationInFrames;
   const newEnd = target.startFrame + durationInFrames;
   const delta = newEnd - oldEnd;
-  const pushed = delta > 0
-    ? new Set(s.items
-      .filter((it) => it.id !== id && it.track === target.track && it.startFrame >= oldEnd && it.startFrame < newEnd)
-      .map((it) => it.id))
-    : null;
+  const pushed = new Set<string>();
+  if (delta > 0) {
+    let end = newEnd;
+    for (const it of s.items
+      .filter((it) => it.id !== id && it.track === target.track && it.startFrame >= oldEnd)
+      .toSorted((a, b) => a.startFrame - b.startFrame)) {
+      if (it.startFrame >= end) break;
+      pushed.add(it.id);
+      end = Math.max(end, it.startFrame + it.durationInFrames + delta);
+    }
+  }
   return {
     ...s,
     items: s.items.map((it) => {
       if (it.id === id) return { ...it, ...patch, durationInFrames };
-      return pushed?.has(it.id) ? { ...it, startFrame: it.startFrame + delta } : it;
+      return pushed.has(it.id) ? { ...it, startFrame: it.startFrame + delta } : it;
     }),
   };
 }

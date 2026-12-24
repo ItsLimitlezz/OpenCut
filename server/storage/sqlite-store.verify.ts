@@ -74,7 +74,6 @@ async function main(): Promise<void> {
       initializeSqliteProjectStore,
       resetSqliteStoreForTests,
       sqliteDeleteEntry,
-      sqliteDeleteProjectEntries,
       sqliteReadEntry,
       sqliteStoreReady,
       sqliteReadAll,
@@ -172,7 +171,6 @@ async function main(): Promise<void> {
     await assert.rejects(sqliteWriteEntry('chat:unsafe', {}), /not initialized/);
     await assert.rejects(sqliteWriteAll({ 'chat:unsafe': {} }), /not initialized/);
     await assert.rejects(sqliteDeleteEntry('project:legacy'), /not initialized/);
-    await assert.rejects(sqliteDeleteProjectEntries('legacy'), /not initialized/);
     assert.throws(() => sqliteImmediateTransaction(() => undefined), /not initialized/);
     assert.equal(existsSync(customJobsPath), true,
       'a failed import must not delete the configured legacy ledger');
@@ -214,7 +212,7 @@ async function main(): Promise<void> {
 
     await sqliteWriteEntry('chat:abc', { exact: true });
     await sqliteWriteEntry('chat:abcdef', { prefix: true });
-    await sqliteDeleteProjectEntries('abc');
+    sqliteImmediateTransaction((store) => store.deleteProjectEntries('abc'));
     assert.deepEqual(await sqliteReadEntry('chat:abc'), { found: false });
     assert.deepEqual(await sqliteReadEntry('chat:abcdef'), {
       found: true,

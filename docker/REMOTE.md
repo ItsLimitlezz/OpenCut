@@ -1,0 +1,333 @@
+# Edit from another machine
+
+This guide is for someone who has the service running (see [Headless OpenChatCut](HEADLESS.md)) and wants to work on its projects from another machine. Projects, media and rendering stay on the server. The other machine needs one file, Node.js 24, SSH access to the server and, for the examples, `jq`.
+
+Run the commands in order, in one shell on your own machine. Replace `operator@server` with your SSH login and `/srv/OpenCut` with the checkout on the server.
+
+## 1. Reach the server
+
+Define `occ_server`, which runs `occ` on the server over SSH. It does not keep quotes, so give it arguments without spaces.
+
+If the service runs in the container:
+
+```sh
+occ_server() {
+  ssh -n operator@server "cd /srv/OpenCut && docker compose -f docker-compose.headless.yml exec -T server occ $*"
+}
+```
+
+If `occ serve` runs directly on the server, log in as the account that runs it:
+
+```sh
+occ_server() {
+  ssh -n operator@server "cd /srv/OpenCut && node cli-dist/occ.mjs $*"
+}
+```
+
+If that service uses a library of its own, put the same `OPENCHATCUT_DATA_DIR=...` before `node`.
+
+## 2. Get the client and a key
+
+The client is one file and needs nothing else from the repository. Make a folder for it and a command that runs it:
+
+```sh
+mkdir -p -m 700 ~/.config/occ
+occ() { node ~/.config/occ/occ.mjs "$@"; }
+```
+
+Copy the file from the container:
+
+```sh
+ssh operator@server 'cd /srv/OpenCut && docker compose -f docker-compose.headless.yml exec -T server cat cli-dist/occ.mjs' > ~/.config/occ/occ.mjs
+```
+
+Or, if `occ serve` runs directly on the server:
+
+```sh
+scp operator@server:/srv/OpenCut/cli-dist/occ.mjs ~/.config/occ/
+```
+
+Create a key. The token goes into a file on your machine and is never shown again. The rest, including the key id, appears on the terminal.
+
+```sh
+(umask 077; occ_server key create laptop --scopes all --expires-in 30d > ~/.config/occ/token)
+```
+
+`all` is right for yourself. Give anyone else, and every agent, only what they need: see [Scopes](#scopes). Keys can only be made and revoked on the server, not through the API.
+
+## 3. Connect
+
+The service accepts no connections from the network. SSH forwards a port on your machine to it. Run this in a second terminal. It prints nothing and stays open while you work.
+
+If `occ serve` runs directly on the server:
+
+```sh
+ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:15199:127.0.0.1:5199 operator@server
+```
+
+The container has no network, so SSH reaches it through a Unix socket in a folder on the server. Set that up once, on the server, in the checkout. The service in the container has user id 1000. The folder's group, here your own, decides who may connect.
+
+```sh
+sudo install -d -o 1000 -g "$(id -gn)" -m 2750 /srv/occ-socket
+echo OCC_SOCKET_DIR=/srv/occ-socket >> .env
+./docker/install-headless.sh --reuse-image
+```
+
+Then, on your machine:
+
+```sh
+ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:15199:/srv/occ-socket/occ.sock operator@server
+```
+
+Back in the first terminal, tell the client where to go and check the connection:
+
+```sh
+export OCC_URL=http://127.0.0.1:15199
+export OCC_TOKEN_FILE="$HOME/.config/occ/token"
+occ remote ops
+```
+
+`occ remote ops` lists the operations your key may use. Add `--json` to see their arguments. Every other `occ remote` command prints its result as JSON on stdout. Progress and errors go to stderr.
+
+## 4. Make a first cut
+
+Create a project and find a video on the server. The client can only see the approved media roots. In the container that is `/import`. Elsewhere it is the folders in `AGENT_IMPORT_ROOTS`, or `import` in the library's folder if that is not set. The service does not start if one of them contains the library. The example expects `source.mp4`, at least three seconds long, in the first of them.
+
+```sh
+project=$(occ remote create_project --args '{"name":"Remote cut","width":1280,"height":720,"fps":24}' | jq -er .projectId)
+folder=$(occ remote list_media | jq -er '.entries[0].path')
+occ remote list_media --args "$(jq -n --arg path "$folder" '{path: $path}')"
+```
+
+Every edit names the revision it was made against. This function reads the current one:
+
+```sh
+revision() { occ remote read_timeline --project "$project" | jq -er .revision; }
+```
+
+Import the video. The project uses the file where it is, so do not move or delete it afterwards.
+
+```sh
+occ remote import_assets --project "$project" --args "$(
+  jq -n --arg revision "$(revision)" --arg file "$folder/source.mp4" '{expectedRevision: $revision, paths: [$file]}'
+)"
+```
+
+With several files, the command fails only if none of them can be imported. If some can, it ends with exit code 0, and `errors` and `unsupportedFiles` in the answer name the others. `duplicates` names files whose content the project already had.
+
+Put 36 frames of it on the timeline, starting at frame 18 of the source:
+
+```sh
+asset=$(occ remote list_assets --project "$project" | jq -er '.assets[0].id')
+jq -n --arg revision "$(revision)" --arg asset "$asset" '{
+  expectedRevision: $revision,
+  edits: [{tool: "edit_item", args: {adds: [
+    {type: "video", assetId: $asset, sourceStartFrame: 18, sourceDurationInFrames: 36}
+  ]}}]
+}' > cut.json
+occ remote apply_edit --project "$project" --args @cut.json
+occ remote read_timeline --project "$project"
+```
+
+`edits` holds up to 100 steps. They are applied together or not at all. `occ remote describe_tools` lists the tools, and one tool's arguments are in `occ remote describe_tools --args '{"tool":"edit_item"}'`.
+
+The steps change the active timeline, and the answer names it for each of them. To edit another timeline, make `manage_timelines` with `"action": "switch"` the first step.
+
+The API does not transcribe or translate speech, isolate people or voices, or generate media. If a clip already has a transcript, `inspect` with the tool `read_script` returns its words, and the step `apply_script` cuts them. That works for audio clips. A video plays on through deleted words, so cut it with `split_item` and `remove_item`.
+
+## 5. When the project has changed
+
+Send the same edit again. Its revision is now old, so it fails with exit code 3 and changes nothing:
+
+```sh
+occ remote apply_edit --project "$project" --args @cut.json
+```
+
+The API calls this `stale_revision`. Someone, here you, changed the project after you read it. Read the timeline again, decide whether the edit still makes sense, and send it with the new revision. Do not just swap the revision: clips may have moved.
+
+A change is sent only once. If the connection breaks before the answer arrives, the exit code is 6, and the message says whether the change may have been made and which operation shows it.
+
+## 6. Upload a file
+
+To use a file from your own machine, here `broll.mp4`, upload it and then import it:
+
+```sh
+upload=$(occ remote upload ./broll.mp4 --project "$project" | jq -er .id)
+occ remote import_upload --project "$project" --args "$(
+  jq -n --arg revision "$(revision)" --arg upload "$upload" '{expectedRevision: $revision, uploadId: $upload}'
+)"
+```
+
+If an upload is interrupted, the client prints the command that continues it. An upload is removed 7 days after its last change, so import it before then. After the import the file belongs to the project.
+
+## 7. Propose and approve
+
+A proposal is an edit that waits for a decision. The project does not change until someone approves it.
+
+```sh
+proposal=$(occ remote propose_edit --project "$project" --args "$(
+  jq -n --arg revision "$(revision)" '{
+    expectedRevision: $revision,
+    summary: "Make it vertical",
+    edits: [{tool: "set_aspect_ratio", args: {ratio: "9:16"}}]
+  }'
+)" | jq -er .proposal.id)
+occ remote read_proposal --project "$project" --args "{\"proposalId\":\"$proposal\"}"
+occ remote approve_proposal --project "$project" --args "{\"proposalId\":\"$proposal\"}"
+```
+
+`read_proposal` shows the timeline as it would become. `reject_proposal` turns it down and takes a `reason`. If the project changes first, approval fails with `stale_revision`, and the edit has to be proposed again.
+
+## 8. Go back to a version
+
+Before each change the service keeps the current cut as an automatic version. The newest 30 of those stay. `save_version` keeps one under a name until someone deletes it with `delete_version`. A project can have 100 of these. A large project has room for fewer versions of both kinds.
+
+```sh
+occ remote save_version --project "$project" --args '{"name":"Vertical"}'
+occ remote list_versions --project "$project"
+```
+
+Restore the cut from before the proposal, which is the newest automatic version:
+
+```sh
+version=$(occ remote list_versions --project "$project" | jq -er 'first(.versions[] | select(.automatic)).id')
+occ remote restore_version --project "$project" --args "$(
+  jq -n --arg revision "$(revision)" --arg version "$version" '{expectedRevision: $revision, versionId: $version}'
+)"
+```
+
+## 9. Export and download
+
+```sh
+job=$(occ remote start_export --project "$project" --args '{"name":"cut"}' | jq -er .job.id)
+artifact=$(occ remote wait "$job" --project "$project" | jq -er .artifactId)
+occ remote download "$artifact" --project "$project" --out cut.mp4
+```
+
+The export shows the project as it was when it started. You can keep editing, and you can stop `wait` and run it again. `download` continues an interrupted download and checks the checksum. The file stays on the server until you remove it:
+
+```sh
+occ remote delete_artifact --project "$project" --args "{\"artifactId\":\"$artifact\"}"
+```
+
+If the service restarts during an export, the job fails with `service_restarted`. Start it again. A service that runs directly on the server builds the renderer during its first export, so that one takes longer.
+
+## MCP clients
+
+An agent gets the same operations as tools at `http://127.0.0.1:15199/api/headless/v1/mcp`, through the same SSH connection. Give it a key of its own. This one can look at one project and propose edits, but not make them:
+
+```sh
+(umask 077; occ_server key create agent --scopes read,propose --project "$project" > ~/.config/occ/agent-token)
+export OCC_AGENT_TOKEN="$(cat ~/.config/occ/agent-token)"
+```
+
+Start the agent from this shell, so that it finds the token.
+
+For Claude Code, save this as `.mcp.json` in the folder where you start it:
+
+```json
+{
+  "mcpServers": {
+    "openchatcut": {
+      "type": "http",
+      "url": "http://127.0.0.1:15199/api/headless/v1/mcp",
+      "headers": { "Authorization": "Bearer ${OCC_AGENT_TOKEN}" }
+    }
+  }
+}
+```
+
+For Codex, add this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.openchatcut]
+url = "http://127.0.0.1:15199/api/headless/v1/mcp"
+bearer_token_env_var = "OCC_AGENT_TOKEN"
+```
+
+Other clients need the same three things: streamable HTTP, that URL and the `Authorization` header. The older endpoint `/api/external-mcp/mcp` does not accept these keys.
+
+## HTTP API
+
+`occ remote` is a thin client for this API. `POST /api/headless/v1/<operation>` with JSON arguments runs an operation. `GET /api/headless/v1/operations` lists them with their schemas.
+
+```sh
+printf 'Authorization: Bearer %s' "$(cat "$OCC_TOKEN_FILE")" |
+  curl -sS -H @- -H 'Content-Type: application/json' \
+    --data "{\"projectId\":\"$project\"}" "$OCC_URL/api/headless/v1/read_timeline"
+```
+
+A success is `{"ok":true,"result":{...}}`. A failure has an HTTP error status and `{"ok":false,"error":{"code":"...","message":"..."}}`. File bytes use two other routes:
+
+| Request | Meaning |
+| --- | --- |
+| `PUT /api/headless/v1/uploads/<project>/<upload>?offset=N` | One chunk of an upload, at most 8 MiB, as `application/octet-stream`. Answers like `get_upload` |
+| `GET /api/headless/v1/artifacts/<project>/<artifact>` | An exported file. Supports `Range`; a range outside the file gets status 416 and an empty body |
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | Any other failure |
+| 2 | Wrong command or arguments |
+| 3 | The project has changed, is busy, or is not in a state that allows this |
+| 4 | The key is missing, not valid or not allowed to do this |
+| 5 | The export failed or was cancelled |
+| 6 | No valid answer from the service, or `--timeout` was reached |
+
+With `--json`, errors are JSON too, one object per line on stderr, with the error code of the API.
+
+## Scopes
+
+`--scopes` takes a comma-separated list. `--project <id>` limits a key to one project. Such a key cannot have `create`. Almost every key needs `read`: without it, a client cannot read a timeline or follow an export.
+
+| Scope | Allows |
+| --- | --- |
+| `read` | Read projects, timelines, versions, proposals and jobs, and download exports |
+| `create` | Create projects |
+| `import` | List the approved media roots and import files from them |
+| `upload` | Upload files and import them |
+| `edit` | Change projects, save and restore versions, delete the versions that this key saved |
+| `propose` | Propose edits |
+| `review` | Approve and reject proposals |
+| `export` | Start and cancel exports, delete exported files |
+
+What a key does not protect against:
+
+- **SSH access.** Anyone who can open a shell on the server as the service's account, or use Docker there, has the whole library without a key. A key limits what goes through the API and nothing else. For anyone else, use a [separate account](#an-account-for-the-api-only).
+- **Files in the media roots.** `import` shows everything in the approved roots, also with a key for one project. Keep other files out of them.
+- **Bad edits.** `edit` can empty a timeline, and enough edits push out the automatic versions. A revision is a short checksum: it catches every normal change, but a client with `edit` could build a cut on purpose that has the same revision as an older one. Use `propose` for anyone you want to check, and `save_version` before large changes.
+- **Load.** `upload` and `export` can fill the disk and keep the processor busy.
+- **A copied token.** It works for whoever has it until it expires or is revoked.
+
+No key can delete a project, make other keys or reach files outside the media roots.
+
+### An account for the API only
+
+Create an account on the server that is not the service's and may not use Docker. Hand its user `occ.mjs` and a token yourself. In the account's `authorized_keys`, put this in front of the user's SSH key. It allows the tunnel of step 3, but no commands and no file transfer.
+
+If `occ serve` runs directly on the server:
+
+```text
+restrict,port-forwarding,permitlisten="127.0.0.1:1",permitopen="127.0.0.1:5199",command="/bin/false"
+```
+
+With the container, add the account to the group of the socket folder and use:
+
+```text
+restrict,port-forwarding,permitlisten="127.0.0.1:1",command="/bin/false"
+```
+
+SSH cannot limit this second form to one socket. The user can also open tunnels to every other address and port that the server reaches.
+
+`permitlisten` keeps the user from opening a port on the server. On the port of a stopped service, they could otherwise collect the tokens of others.
+
+## Revoke a key
+
+```sh
+occ_server key list
+occ_server key revoke KEY_ID
+```
+
+The next request with that key is refused with exit code 4. The service needs no restart. An export that the key already started continues.

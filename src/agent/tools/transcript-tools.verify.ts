@@ -248,6 +248,24 @@ const varState: TimelineState = {
   assert.strictEqual(afterDelete.found, false, 'edited-out words no longer match (timeline mode)');
 }
 
+// Only what a trimmed clip plays is found, however often the words are in the part that is cut off, also right beside the cut.
+for (const kind of ['video', 'audio'] as const) {
+  const spoken = Array.from({ length: 60 }, (_, index) => ({ text: index % 3 ? 'no' : 'camera', start: index * 1000, end: index * 1000 + 1000 }));
+  const d = makeDraft(docFromTimeline({
+    fps: 30, width: 1920, height: 1080, selectedId: null,
+    items: [{ id: 'talk', track: kind === 'video' ? 'V1' : 'A1', startFrame: 0, durationInFrames: 210, srcInFrame: 1470, name: 'talk', kind, src: '/talk', transcript: spoken }],
+  }));
+  const c: AgentContext = { commands: d.commands, getState: d.getState, getDoc: d.getDoc, getCreativeMode: () => null, templates: [], audio: [] };
+  const find = async (args: Record<string, unknown>) => (await execTranscriptTool('find_transcript', args, c) as { matches?: Array<{ wordStart: number }> })
+    .matches?.map(({ wordStart }) => wordStart);
+  for (const fuzzy of [false, true]) {
+    assert.deepStrictEqual(await find({ query: 'camera', fuzzy }), [51, 54], `${kind}, fuzzy ${fuzzy}`);
+    // It starts in the middle of a pair.
+    assert.deepStrictEqual(await find({ query: 'no', fuzzy, limit: 2 }), [49, 50]);
+  }
+  assert.deepStrictEqual(await find({ query: 'no no' }), [49, 52]);
+}
+
 // find_transcript asset 模式:查资产 RAW 转写(无视剪辑),秒坐标 + 摆放位置
 {
   const aw: TranscriptWord[] = [

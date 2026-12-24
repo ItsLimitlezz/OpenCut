@@ -79,6 +79,6 @@ export function validateMediaSourceUpdate(state: TimelineState, entry: Record<st
     ...(durationInFrames !== undefined && durationInFrames > 0 ? { durationInFrames: Math.round(durationInFrames) } : {}),
     ...(width !== undefined && width > 0 ? { width: Math.round(width) } : {}),
     ...(height !== undefined && height > 0 ? { height: Math.round(height) } : {}),
-    note: 'Clip-only relink: detaches former pool master (sourceAssetId cleared). Prefer manage_media_pool relink_asset to update pool + all linked clips.',
+    note: 'Clip-only relink: detaches former pool master (sourceAssetId cleared).',
   };
 }

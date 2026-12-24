@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
   getStoredEntry,
+  withAtomicProjectStore,
   withSerializedProjectStore,
-  type LockedProjectStore,
-  type StoredEntryValue,
 } from '../plugins/project-store.ts';
 import { runProjectMigrations } from '../../src/persist/migrations/index.ts';
 import {
@@ -21,7 +20,8 @@ import {
 
 const VALID_PROJECT_ID = /^[a-zA-Z0-9_-]{1,160}$/;
 const MAX_AUTOMATIC_VERSIONS = 30;
-const MAX_METADATA_RETRIES = 4;
+/** All versions are one stored value, which every edit writes whole. Longer than half a gigabyte, it cannot be stored. */
+const MAX_AUTOMATIC_LENGTH = 64 * 1024 * 1024;
 const CHECKPOINT_PREFIX = 'offline-edit-session:';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -80,8 +80,7 @@ export interface OfflineStoredProject {
 export type OfflineProjectCommitStatus =
   | 'applied'
   | 'stale'
-  | 'browser-takeover'
-  | 'metadata-conflict';
+  | 'browser-takeover';
 
 export interface OfflineProjectCommitResult {
   status: OfflineProjectCommitStatus;
@@ -104,29 +103,17 @@ export interface OfflineProjectCommitInput {
    */
   reconcileLiveDoc?: (liveDoc: ProjectDoc) => ProjectDoc | null;
   canCommit: () => boolean;
+  /** Name of the version that keeps the project as it was before. */
+  versionName?: string;
+  /** More entries for the same transaction: what must never be stored without the edit, or the edit without it. */
+  alongside?: Readonly<Record<string, unknown>>;
 }
-
-interface CommitMetadata {
-  projects: StoredEntryValue;
-  versions: StoredEntryValue;
-}
-
-interface CommitAttemptInput extends OfflineProjectCommitInput {
-  metadata: CommitMetadata;
-  normalizedDoc: ProjectDoc;
-}
-
-class BrowserTakeoverError extends Error {}
 
 function normalizedProject(value: unknown): ProjectDoc | null {
   return runProjectMigrations(value)?.doc ?? null;
 }
 
-function entryToken(entry: StoredEntryValue): string {
-  return JSON.stringify([entry.found, entry.value]);
-}
-
-function automaticVersionEntries(value: unknown, before: ProjectDoc, now: number): {
+function automaticVersionEntries(value: unknown, before: ProjectDoc, now: number, name = '离线编辑前自动版本'): {
   entries: unknown[];
   created: boolean;
 } {
@@ -143,20 +130,23 @@ function automaticVersionEntries(value: unknown, before: ProjectDoc, now: number
       latestAt = createdAt;
     }
   }
-  const latestDoc = latest && typeof latest === 'object' && 'doc' in latest
+  // One that the headless API saved does not count: whoever saved it may delete it again.
+  const latestDoc = latest && typeof latest === 'object' && 'doc' in latest && !('createdBy' in latest)
     ? normalizedProject(latest.doc)
     : null;
-  if (latestDoc && JSON.stringify(latestDoc) === JSON.stringify(before)) {
+  const beforeText = JSON.stringify(before);
+  if (latestDoc && JSON.stringify(latestDoc) === beforeText) {
     return { entries: current, created: false };
   }
   const added = [{
     id: randomUUID(),
-    name: '离线编辑前自动版本',
+    name,
     createdAt: now,
     automatic: true,
     doc: before,
   }, ...current];
   let automaticCount = 0;
+  let automaticLength = 0;
   return {
     entries: added.filter((entry) => {
       const automatic = entry !== null
@@ -166,7 +156,12 @@ function automaticVersionEntries(value: unknown, before: ProjectDoc, now: number
         && entry.automatic === true;
       if (!automatic) return true;
       automaticCount += 1;
-      return automaticCount <= MAX_AUTOMATIC_VERSIONS;
+      const { length } = JSON.stringify(entry);
+      const fits = automaticCount === 1
+        || (automaticCount <= MAX_AUTOMATIC_VERSIONS && automaticLength + length <= MAX_AUTOMATIC_LENGTH);
+      if (fits) automaticLength += length;
+      // One that this build cannot read may be from a newer one, so it is not ours to drop.
+      return fits || !normalizedProject((entry as { doc?: unknown }).doc);
     }),
     created: true,
   };
@@ -191,111 +186,53 @@ function updatedProjectIndex(value: unknown, projectId: string, now: number): un
   });
 }
 
-async function restoreEntries(
-  store: LockedProjectStore,
-  written: readonly string[],
-  originals: Readonly<Record<string, StoredEntryValue>>,
-): Promise<void> {
-  for (const key of [...written].reverse()) {
-    const original = originals[key];
-    if (original.found) await store.writeEntry(key, original.value);
-    else await store.removeEntry(key);
-  }
-}
-
-async function writeCommitEntries(
-  store: LockedProjectStore,
-  changes: Readonly<Record<string, unknown>>,
-  originals: Readonly<Record<string, StoredEntryValue>>,
-  canCommit: () => boolean,
-): Promise<void> {
-  const written: string[] = [];
-  try {
-    for (const [key, value] of Object.entries(changes)) {
-      if (!canCommit()) throw new BrowserTakeoverError();
-      await store.writeEntry(key, value);
-      written.push(key);
-    }
-    if (!canCommit()) throw new BrowserTakeoverError();
-  } catch (error) {
-    await restoreEntries(store, written, originals);
-    throw error;
-  }
-}
-
-async function readCommitMetadata(projectId: string): Promise<CommitMetadata> {
-  const [projects, versions] = await Promise.all([
-    getStoredEntry('projects'),
-    getStoredEntry(`versions:${projectId}`),
-  ]);
-  return { projects, versions };
-}
-
-function metadataMatches(current: CommitMetadata, expected: CommitMetadata): boolean {
-  return entryToken(current.projects) === entryToken(expected.projects)
-    && entryToken(current.versions) === entryToken(expected.versions);
-}
-
-async function attemptCommit(input: CommitAttemptInput): Promise<OfflineProjectCommitResult> {
+/** Check and write in one transaction, so no other process can commit in between. */
+async function commitIfCurrent(
+  input: OfflineProjectCommitInput,
+  normalizedDoc: ProjectDoc,
+): Promise<OfflineProjectCommitResult> {
   const projectKey = `project:${input.projectId}`;
   const versionsKey = `versions:${input.projectId}`;
-  try {
-    return await withSerializedProjectStore<OfflineProjectCommitResult>(async (store) => {
-      const project = await store.readEntry(projectKey);
-      const before = project.found ? normalizedProject(project.value) : null;
-      if (!before) return { status: 'stale' };
-      let commitDoc = input.normalizedDoc;
-      if (revisionOf(before) !== input.expectedRevision) {
-        if (!input.reconcileLiveDoc) return { status: 'stale' };
-        let reconciled: ProjectDoc | null;
-        try {
-          reconciled = input.reconcileLiveDoc(before);
-        } catch {
-          reconciled = null;
-        }
-        const normalizedReconciled = reconciled ? normalizedProject(reconciled) : null;
-        if (!normalizedReconciled) return { status: 'stale' };
-        commitDoc = normalizedReconciled;
+  const ownershipKey = projectEditOwnershipKey(input.projectId);
+  return withAtomicProjectStore<OfflineProjectCommitResult>((store) => {
+    const project = store.readEntry(projectKey);
+    const before = project.found ? normalizedProject(project.value) : null;
+    if (!before) return { status: 'stale' };
+    let commitDoc = normalizedDoc;
+    if (revisionOf(before) !== input.expectedRevision) {
+      if (!input.reconcileLiveDoc) return { status: 'stale' };
+      let reconciled: ProjectDoc | null;
+      try {
+        reconciled = input.reconcileLiveDoc(before);
+      } catch {
+        reconciled = null;
       }
-      const currentMetadata = {
-        projects: await store.readEntry('projects'),
-        versions: await store.readEntry(versionsKey),
-      };
-      if (!metadataMatches(currentMetadata, input.metadata)) return { status: 'metadata-conflict' };
-      if (!input.canCommit()) return { status: 'browser-takeover' };
-      const ownershipKey = projectEditOwnershipKey(input.projectId);
-      const ownership = await store.readEntry(ownershipKey);
-      if (!projectEditOwnershipMatches(ownership.value, input.ownership)) {
-        return { status: 'browser-takeover' };
-      }
-      const now = Date.now();
-      const nextRevision = revisionOf(commitDoc);
-      const versions = automaticVersionEntries(currentMetadata.versions.value, before, now);
-      const changes = {
-        [versionsKey]: versions.entries,
-        projects: updatedProjectIndex(currentMetadata.projects.value, input.projectId, now),
-        [projectKey]: commitDoc,
-        [ownershipKey]: renewedProjectEditOwnership(input.ownership, nextRevision, now),
-      };
-      const originals = {
-        [versionsKey]: currentMetadata.versions,
-        projects: currentMetadata.projects,
-        [projectKey]: project,
-        [ownershipKey]: ownership,
-      };
-      await writeCommitEntries(store, changes, originals, input.canCommit);
-      const appliedOwnership = { ...input.ownership, baseRevision: nextRevision };
-      return {
-        status: 'applied',
-        revision: nextRevision,
-        automaticVersionCreated: versions.created,
-        ownership: appliedOwnership,
-      };
-    });
-  } catch (error) {
-    if (error instanceof BrowserTakeoverError) return { status: 'browser-takeover' };
-    throw error;
-  }
+      const normalizedReconciled = reconciled ? normalizedProject(reconciled) : null;
+      if (!normalizedReconciled) return { status: 'stale' };
+      commitDoc = normalizedReconciled;
+    }
+    if (!input.canCommit()) return { status: 'browser-takeover' };
+    if (!projectEditOwnershipMatches(store.readEntry(ownershipKey).value, input.ownership)) {
+      return { status: 'browser-takeover' };
+    }
+    const now = Date.now();
+    const nextRevision = revisionOf(commitDoc);
+    const versions = automaticVersionEntries(store.readEntry(versionsKey).value, before, now, input.versionName);
+    const changes = {
+      ...input.alongside,
+      [versionsKey]: versions.entries,
+      projects: updatedProjectIndex(store.readEntry('projects').value, input.projectId, now),
+      [projectKey]: commitDoc,
+      [ownershipKey]: renewedProjectEditOwnership(input.ownership, nextRevision, now),
+    };
+    for (const [key, value] of Object.entries(changes)) store.writeEntry(key, value);
+    return {
+      status: 'applied',
+      revision: nextRevision,
+      automaticVersionCreated: versions.created,
+      ownership: { ...input.ownership, baseRevision: nextRevision },
+    };
+  });
 }
 
 export async function loadOfflineStoredProject(projectId: string): Promise<OfflineStoredProject | null> {
@@ -403,10 +340,5 @@ export async function commitOfflineStoredProject(
   if (!VALID_PROJECT_ID.test(input.projectId)) throw new Error('invalid project id');
   const normalizedDoc = normalizedProject(input.doc);
   if (!normalizedDoc) throw new Error('invalid edited project document');
-  for (let attempt = 0; attempt < MAX_METADATA_RETRIES; attempt += 1) {
-    const metadata = await readCommitMetadata(input.projectId);
-    const result = await attemptCommit({ ...input, normalizedDoc, metadata });
-    if (result.status !== 'metadata-conflict') return result;
-  }
-  return { status: 'metadata-conflict' };
+  return commitIfCurrent(input, normalizedDoc);
 }

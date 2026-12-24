@@ -1,26 +1,75 @@
 import { once } from 'node:events';
-import { createServer } from 'node:http';
-import { isAbsolute, join } from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { connect, type ListenOptions } from 'node:net';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { lstat, mkdir, realpath, unlink } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { loadOrCreateMcpToken } from '../../server/mcp-token.ts';
 import { externalMcpAuthorized } from '../../server/editor-auth.ts';
 import { closeMcpSessions, handleMcpRequest } from '../../server/external-agent/mcp.ts';
-import { trustedLoopback } from '../../server/project-store-http-auth.ts';
+import { isPathInside } from '../../server/directory-watch-import.ts';
+import { API_PREFIX, ApiError } from '../../server/headless/contract.ts';
+import { createHeadlessApi } from '../../server/headless/http.ts';
+import { loopbackHost, trustedLoopback } from '../../server/project-store-http-auth.ts';
 import { runtimeProfile } from '../../server/runtime-profile.ts';
 import { seedKeystore } from '../../server/keystore.ts';
-import { uploadDir } from '../../server/media-dir.ts';
+import { authorizedRoots } from '../../server/local-path-import.ts';
+import { uploadDir, uploadReadDirs } from '../../server/media-dir.ts';
 import { setUploadsDirProvider } from '../../server/plugins/export-rendering.ts';
 import { initializeSqliteProjectStore } from '../../server/storage/sqlite-store.ts';
+// @ts-expect-error — plain .mjs render pipeline has no .d.ts
+import { disposeServeBundle } from '../../remotion/serve-bundle.mjs';
 import { flagText, rejectUnknownFlags, type CommandLine } from '../args.ts';
 import { CliError, UsageError } from '../errors.ts';
 import { printJson, writeStdout } from '../output.ts';
 import { checkRuntime } from './doctor.ts';
 
+/** Where `path` leads, also if the end of it does not exist yet. */
+async function destinationOf(path: string): Promise<string> {
+  const parent = dirname(path);
+  return realpath(path).catch(async () => (parent === path ? path : join(await destinationOf(parent), basename(path))));
+}
+
+/** A key for one project may import from every root, so the files of the other projects must not be in one. */
+async function refuseRootsAroundLibrary(): Promise<void> {
+  const { rootDir } = runtimeProfile();
+  const named = authorizedRoots();
+  const roots = await Promise.all(named.map(destinationOf));
+  const refuse = (index: number, where: string): never => {
+    throw new UsageError(`The media root ${named[index]} in AGENT_IMPORT_ROOTS ${where} of all projects are kept, so every key could import them. Choose another folder.`);
+  };
+  const records = join(rootDir, 'headless');
+  const realRecords = await destinationOf(records);
+  const inside = roots.findIndex(root => isPathInside(realRecords, root));
+  if (inside >= 0) refuse(inside, `is in ${records}, where the exports and uploads`);
+  for (const folder of [rootDir, ...uploadReadDirs()]) {
+    const real = await destinationOf(folder);
+    const around = roots.findIndex(root => isPathInside(root, real));
+    if (around >= 0) refuse(around, `contains ${folder}, where the media`);
+  }
+}
+
+/** A service that crashed leaves its socket file, and listening on that path would fail. */
+async function removeLeftoverSocket(path: string): Promise<void> {
+  const info = await lstat(path).catch(() => undefined);
+  if (!info) return;
+  if (!info.isSocket()) throw new CliError(`${path} exists and is not a socket. Choose another path for --socket.`);
+  const probe = connect(path);
+  const refused = await once(probe, 'connect').then(() => false, error => error.code === 'ECONNREFUSED');
+  probe.destroy();
+  if (!refused) throw new CliError(`The socket ${path} is in use. Stop the service behind it or choose another path for --socket.`);
+  await unlink(path).catch(error => {
+    throw new CliError(`Cannot replace the leftover socket ${path} (${error.code}). Delete it or choose another path for --socket.`);
+  });
+}
+
 export async function runServeCommand(line: CommandLine, json: boolean): Promise<void> {
-  rejectUnknownFlags(line, ['port', 'data-dir', 'json']);
+  rejectUnknownFlags(line, ['port', 'socket', 'data-dir', 'json']);
   if (line.positionals.length) throw new UsageError('serve takes no positional arguments');
   const raw = flagText(line, 'port') ?? process.env.OPENCHATCUT_PORT ?? '5199';
   if (!/^\d+$/.test(raw) || Number(raw) > 65535) throw new UsageError('Expected a port from 0 to 65535');
+  const socketFlag = flagText(line, 'socket');
+  const socket = socketFlag === undefined ? undefined : resolve(socketFlag);
 
   // Local desktop imports are permissive by default. A service always has
   // an explicit allowlist, even when the operator supplied no configuration.
@@ -31,6 +80,7 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
   }
   if (roots === inbox) await mkdir(inbox, { recursive: true, mode: 0o700 });
   seedKeystore({ AGENT_IMPORT_ROOTS: roots });
+  await refuseRootsAroundLibrary();
   const failures = (await checkRuntime()).filter(check => !check.ok);
   if (failures.length) throw new CliError(failures.map(check => `${check.name}: ${check.hint}`).join('\n'));
   await initializeSqliteProjectStore(); // Open and migrate the store before advertising readiness.
@@ -44,14 +94,21 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
     process.env.OPENCHATCUT_MCP_TOKEN = credential.token;
   }
 
+  const api = createHeadlessApi();
+  const started = Promise.withResolvers<void>();
+  const answering = new Set<ServerResponse>();
   let origin: string;
-  const server = createServer((req, res) => {
+  const answer = async (req: IncomingMessage, res: ServerResponse, trusted: boolean) => {
+    answering.add(res);
+    res.once('close', () => answering.delete(res));
+    await started.promise;
     const reply = (status: number, body: object) => {
       req.resume();
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(body));
     };
-    if (!trustedLoopback(req) || req.headers.origin) return reply(403, { error: 'Private service' });
+    if (!trusted || req.headers.origin) return reply(403, { error: 'Private service' });
+    if (req.url?.startsWith(`${API_PREFIX}/`)) return void api.handle(req, res);
     if (req.method === 'GET' && req.url === '/healthz') return reply(200, { ok: true });
     if (req.url?.split('?')[0] !== '/api/external-mcp/mcp') return reply(404, { error: 'Not found' });
     if (!externalMcpAuthorized(req)) return reply(401, { error: 'Invalid MCP token' });
@@ -59,21 +116,58 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
       if (res.headersSent) res.destroy();
       else reply(500, { error: 'MCP request failed' });
     });
-  });
-  server.listen(Number(raw), '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new CliError('Missing HTTP listener');
-  origin = `http://127.0.0.1:${address.port}`;
+  };
+  const server = createServer((req, res) => answer(req, res, trustedLoopback(req)));
+  // Only this machine and its SSH users reach the socket, and it has no peer address to check.
+  const socketServer = createServer((req, res) => answer(req, res, loopbackHost(req.headers.host)));
+  const listen = async (listener: typeof server, where: ListenOptions, problem: string) => {
+    listener.listen(where);
+    await once(listener, 'listening').catch(error => { throw new CliError(`${problem} (${error.code}).`); });
+  };
+  // Take both addresses before start(): it marks running exports as failed, so it must not
+  // run when the address shows that a service is already there. Requests wait for it.
+  try {
+    await listen(server, { port: Number(raw), host: '127.0.0.1' }, `Cannot listen on port ${raw}. Check that nothing else uses it`);
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new CliError('Missing HTTP listener');
+    origin = `http://127.0.0.1:${address.port}`;
+    if (socket !== undefined) {
+      await removeLeftoverSocket(socket);
+      const umask = process.umask(0o117); // Mode 0660 from the first moment; a chmod would come too late.
+      const listening = listen(socketServer, { path: socket }, `Cannot create the socket ${socket}. Its folder must exist and be writable, and the path shorter than 108 bytes`);
+      process.umask(umask);
+      await listening;
+    }
+    await api.start().catch(error => { throw error instanceof ApiError ? new CliError(error.message) : error; });
+  } catch (error) {
+    for (const listener of [server, socketServer]) { // Otherwise the process would stay.
+      listener.close();
+      listener.closeAllConnections();
+    }
+    throw error;
+  }
+  started.resolve();
   const shutdown = async () => {
     process.off('SIGTERM', shutdown);
     process.off('SIGINT', shutdown);
     server.close();
-    await closeMcpSessions();
+    socketServer.close(); // Also removes the socket file.
+    const closed = Promise.all([closeMcpSessions(), api.close()]);
+    // At once, because an export that waits for its bundle cannot stop before that ends.
+    const cleared = Promise.race([disposeServeBundle().catch(() => undefined), delay(8000, undefined, { ref: false })]);
+    await closed;
+    // A running edit is written anyway, so its client should hear about it. Stopping an export
+    // took up to 5 seconds, and Docker kills the service after 10.
+    for (const end = Date.now() + 3000; answering.size && Date.now() < end;) await delay(20);
     server.closeAllConnections();
+    socketServer.closeAllConnections();
+    await cleared;
+    // Normally nothing is left and the process ends by itself. But Remotion closes its browser itself
+    // on SIGTERM, and if a page is just opening then, Remotion's own server stays open forever.
+    setTimeout(() => process.exit(), 1000).unref();
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
-  if (json) printJson({ origin, pid: process.pid });
-  else writeStdout(`OpenChatCut headless listening on ${origin}`);
+  if (json) printJson({ origin, socket, pid: process.pid });
+  else writeStdout(`OpenChatCut headless listening on ${origin}${socket === undefined ? '' : ` and ${socket}`}`);
 }

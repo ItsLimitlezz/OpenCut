@@ -207,16 +207,12 @@ try {
   assert.equal(rollbackClaim.status, 'claimed');
   if (rollbackClaim.status !== 'claimed') throw new Error('rollback ownership claim failed');
   ownership = rollbackClaim.claim;
-  let guardChecks = 0;
   const takeover = await commitOfflineStoredProject({
     projectId,
     expectedRevision: rollbackSnapshot.revision,
     doc: projectDoc(1080, 1920),
     ownership,
-    canCommit: () => {
-      guardChecks += 1;
-      return guardChecks < 4;
-    },
+    canCommit: () => false,
   });
   assert.equal(takeover.status, 'browser-takeover');
   assert.deepEqual((await getStoredEntry(`project:${projectId}`)).value, base);

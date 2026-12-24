@@ -77,6 +77,9 @@ const VERB: Record<string, string> = {
   browse_library: '浏览资源库',
 };
 
+/** The target of an operation that names nothing in particular. */
+export const WHOLE_TIMELINE = '时间线';
+
 function targetOf(args: Record<string, unknown>, actions: AnyAction[]): string {
   const name = args.name ?? args.query ?? args.template ?? args.ratio;
   if (typeof name === 'string') return name;
@@ -88,7 +91,7 @@ function targetOf(args: Record<string, unknown>, actions: AnyAction[]): string {
     if (a.type === 'tl.create') return a.timeline.name;
     if (a.type === 'tl.duplicate' || a.type === 'tl.rename') return a.name;
   }
-  return '时间线';
+  return WHOLE_TIMELINE;
 }
 
 function impactOf(actions: AnyAction[]): string {

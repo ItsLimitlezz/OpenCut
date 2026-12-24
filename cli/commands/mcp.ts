@@ -106,10 +106,11 @@ function resolveLaunchSpec(commandLine: CommandLine): McpLaunchSpec | null {
 async function findEndpoint(
   candidates: readonly string[],
   token: string,
+  timeoutMs?: number,
 ): Promise<{ readonly reachable?: string; readonly unauthorized?: string }> {
   let unauthorized: string | undefined;
   for (const candidate of candidates) {
-    const probe = await probeMcpEndpoint(candidate, token);
+    const probe = await probeMcpEndpoint(candidate, token, { timeoutMs });
     if (probe.status === 'reachable') return { reachable: candidate };
     if (probe.status === 'unauthorized') unauthorized ??= candidate;
   }
@@ -131,7 +132,8 @@ export async function runMcpCommand(commandLine: CommandLine, _json: boolean): P
   const token = resolveToken(commandLine);
   const candidates = endpointCandidates(explicitUrl);
 
-  const existing = await findEndpoint(candidates, token);
+  // A named endpoint may be far away or busy; guesses on this computer answer at once.
+  const existing = await findEndpoint(candidates, token, explicitUrl ? 10_000 : undefined);
   if (existing.unauthorized) throw new CliError(authMessage(existing.unauthorized));
   let endpoint = existing.reachable ?? null;
 

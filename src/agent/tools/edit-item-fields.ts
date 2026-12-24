@@ -1,3 +1,5 @@
+import type { TimelineItem } from '../../editor/types';
+
 export type EditItemBucket = 'adds' | 'updates' | 'deletes';
 
 type AllowedFields = Readonly<Record<string, true>>;
@@ -188,6 +190,24 @@ export function rejectUnknownFields(
       : `unknown field "${key}".\n\nUse only supported fields from the edit_item schema. Supported: ${allowedList.join(', ')}.`;
   }
   return null;
+}
+
+/** What TextLayer and SolidLayer read. */
+const CLIP_PROPS: Partial<Record<TimelineItem['kind'], readonly string[]>> = {
+  text: [
+    'text', 'fontFamily', 'fontStyle', 'fontWeight', 'fontSize', 'color', 'align', 'letterSpacing', 'lineHeight',
+    'textShadow', 'bgEnabled', 'bgColor', 'bgBorder', 'bgRadius', 'bgPaddingX', 'bgPaddingY', 'bgBlur', 'bgShadow',
+  ],
+  solid: ['color'],
+};
+
+/** A prop the clip does not use would be stored and reported as updated, and change nothing. */
+export function unknownPropsError(item: TimelineItem, props: Record<string, unknown>): string | null {
+  const known = CLIP_PROPS[item.kind] ?? Object.keys(item.props ?? {});
+  const unknown = Object.keys(props).find((key) => !known.includes(key) && !item.code?.includes(key));
+  if (unknown === undefined) return null;
+  return `A ${item.kind} clip${item.kind === 'motion-graphic' ? ` of "${item.name}"` : ''} has no prop "${unknown}". `
+    + (known.length ? `It has: ${known.join(', ')}.` : 'Change it with edit_item updates.');
 }
 
 /** Specialized effect/transition/library validators share this exact unknown-field policy. */

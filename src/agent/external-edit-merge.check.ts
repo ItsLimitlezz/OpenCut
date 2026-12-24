@@ -78,6 +78,44 @@ function merge(base: LooseDoc, ours: LooseDoc, theirs: LooseDoc) {
   assert.equal(doc.activeTimelineId, 'timeline-2', 'human active tab is kept');
 }
 
+// Unless the edit deleted or hid that timeline. Then the one it opened instead is shown.
+{
+  const base = baseDoc();
+  const activeAfter = (ours: LooseDoc, start = base) => {
+    const result = merge(start, ours, clone(start));
+    assert.equal(result.status, 'merged');
+    return result.status === 'merged' ? result.doc.activeTimelineId : undefined;
+  };
+  const deleted = { ...clone(base), activeTimelineId: 'timeline-2' };
+  deleted.timelines.shift();
+  assert.equal(activeAfter(deleted), 'timeline-2');
+  const hidden = { ...clone(base), activeTimelineId: 'timeline-2' };
+  hidden.timelines[0]!.hidden = true;
+  assert.equal(activeAfter(hidden), 'timeline-2');
+
+  // The person looks at a hidden timeline and the edit leaves it as it is.
+  const looking = clone(base);
+  looking.timelines[0]!.hidden = true;
+  const elsewhere = { ...clone(looking), activeTimelineId: 'timeline-2' };
+  elsewhere.timelines[1]!.width = 1080;
+  assert.equal(activeAfter(elsewhere, looking), 'timeline-1');
+}
+
+// A clip that the edit removed is no longer selected. The others are.
+{
+  const base = baseDoc();
+  base.timelines[0]!.items = ['clip-1', 'clip-2', 'clip-3'].map((id) => ({ id, kind: 'video', startFrame: 0 }));
+  const ours = clone(base);
+  ours.timelines[0]!.items.pop();
+  const theirs = clone(base);
+  Object.assign(theirs.timelines[0]!, { selectedIds: ['clip-1', 'clip-2', 'clip-3'], selectedId: 'clip-3' });
+  const result = merge(base, ours, theirs);
+  assert.equal(result.status, 'merged');
+  if (result.status !== 'merged') throw new Error('expected merge');
+  const { selectedIds, selectedId } = result.doc.timelines[0]!;
+  assert.deepEqual([selectedIds, selectedId], [['clip-1', 'clip-2'], 'clip-2']);
+}
+
 // Non-overlapping content edits on the same timeline survive together.
 {
   const base = baseDoc();

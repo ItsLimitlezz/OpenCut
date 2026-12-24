@@ -37,7 +37,7 @@ function parseJson(args: Args): Record<string, unknown> {
   return {};
 }
 
-const isTemplate = (id: string): id is CaptionTemplate => id in CAPTION_STYLE_BY_ID;
+const isTemplate = (id: string): id is CaptionTemplate => Object.hasOwn(CAPTION_STYLE_BY_ID, id);
 
 const ANCHORS = new Set<CaptionAnchor>(['top', 'center', 'bottom', 'top-left', 'top-center', 'top-right', 'middle-left', 'middle-center', 'middle-right', 'bottom-left', 'bottom-center', 'bottom-right']);
 
@@ -185,7 +185,7 @@ export async function editCaptions(args: Args, ctx: AgentContext): Promise<Resul
   }
   if (action === 'layout') {
     const layout = toLayout(json, s.width, s.height);
-    if (!layout) return { error: 'layout 移动整块字幕,参数例:{"preset":"bottom-center"}(3×3 锚点/top/bottom/center)或 {"offsetXRatio":0.1,"offsetYRatio":-0.05} 微调;要把多条字幕分开摆(如英文上/中文下)用 action=positions,不是 layout' };
+    if (!layout) return { error: 'layout moves the whole caption block, e.g. {"preset":"bottom-center"} (a 3x3 anchor, or top/bottom/center), or {"offsetXRatio":0.1,"offsetYRatio":-0.05} for a small shift. To place several captions separately (e.g. English on top, Chinese below) use action=positions, not layout' };
     ctx.commands.updateCaptions({ layout });
     return { ok: true, layout };
   }

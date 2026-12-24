@@ -5,7 +5,7 @@ import type { CaptionWordOverride } from '../../captions/types';
 import { CAPTION_MAX_CHARS_PER_LINE, CAPTION_MAX_VISUAL_LINES, paginate } from '../../captions/types';
 import { resolveCaptionWords, resolveCaptionWordIndices, resolveCaptionWordRefs, applyWordOverrides } from '../../captions/resolve';
 import { captionWordOverride } from '../../captions/wordOverrides';
-import { captionStyleFor } from '../../captions/styles';
+import { effectivePreset } from '../../captions/renderStyles';
 import { editCaptions } from './captions-actions';
 import { sourceList } from './captions-sources';
 import { applyCaptionAvoidance } from './caption-avoidance-tools';
@@ -62,11 +62,10 @@ export async function execCaptionsTool(name: string, args: Args, ctx: AgentConte
         for (const [k, v] of Object.entries(c.wordOverrides)) visibleOverrides[Number(k)] = { ...v, hidden: false };
       }
       const applied = applyWordOverrides(words, indices, visibleOverrides, wordRefs);
-      const wordsPerPage = captionStyleFor(c.template).wordsPerPage;
       const pages = paginate(
         applied.words,
         c.pacing,
-        wordsPerPage,
+        effectivePreset(c).wordsPerPage,
         applied.breakBefore,
         CAPTION_MAX_CHARS_PER_LINE,
         CAPTION_MAX_VISUAL_LINES,

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { isolateVerifyHome } from '../../shared/verify-home.ts';
 
 async function main(): Promise<void> {
@@ -96,6 +97,21 @@ async function main(): Promise<void> {
     removeStoreKey('chat:project-b');
     assert.equal(searchContent('背景音乐音量', { projectId: 'project-b' }).length, 0,
       'deleted key must drop its rows');
+
+    // ── full disk: SQLite ends the transaction by itself, and the stored value counts ──
+    const exec = DatabaseSync.prototype.exec;
+    let fullDisk = true;
+    DatabaseSync.prototype.exec = function (sql) {
+      if (sql === 'BEGIN') exec.call(this, `PRAGMA max_page_count = ${fullDisk ? 1 : 1_000_000}`);
+      exec.call(this, sql);
+    };
+    const long = { messages: Array.from({ length: 2000 }, (_, index) => ({ role: 'user', text: `硬盘已满 ${index}` })) };
+    indexStoreKey('chat:project-c', long);
+    assert.equal(searchContent('硬盘', { projectId: 'project-c' }).length, 0);
+    fullDisk = false;
+    indexStoreKey('chat:project-c', long);
+    assert.ok(searchContent('硬盘', { projectId: 'project-c' }).length > 0, 'the next write must index it');
+    DatabaseSync.prototype.exec = exec;
 
     // ── rebuild (post-migration backfill) ──
     // Seed a kv row first: rebuild scans the kv table (created by store writes).

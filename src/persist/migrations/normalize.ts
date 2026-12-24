@@ -177,13 +177,17 @@ export function isDesignStyle(value: unknown): value is DesignStyle {
   return Array.isArray(style.colors) && Array.isArray(style.fonts);
 }
 
+/** Every kind, so that no asset is dropped when a project is stored or opened. */
+const ASSET_KINDS: Record<MediaAsset['kind'], true> = {
+  video: true, image: true, audio: true, 'motion-graphic': true, gif: true, svg: true, document: true, file: true,
+};
+
 export function isMediaAsset(value: unknown): value is MediaAsset {
   if (!value || typeof value !== 'object') return false;
   const asset = value as Partial<MediaAsset>;
   return typeof asset.id === 'string'
     && typeof asset.name === 'string'
-    && (asset.kind === 'video' || asset.kind === 'image' || asset.kind === 'audio'
-      || asset.kind === 'motion-graphic' || asset.kind === 'document' || asset.kind === 'file')
+    && typeof asset.kind === 'string' && Object.hasOwn(ASSET_KINDS, asset.kind)
     && typeof asset.src === 'string'
     && finite(asset.durationInFrames) && asset.durationInFrames > 0
     && (asset.kind !== 'motion-graphic' || typeof asset.code === 'string');

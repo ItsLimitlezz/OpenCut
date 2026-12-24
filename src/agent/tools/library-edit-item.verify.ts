@@ -220,7 +220,28 @@ console.log(`catalog: fx=${FX_IDS.length} lut=${LUT_IDS.length} tr=${TRANSITION_
     adds: [{ type: 'effect', targetItemId: 'v_a', assetId: 'builtin:zoom', propertyOverrides: { envelope: [0, 99] } }],
   }, ctxOf(makeDraft(base))) as { ok: boolean };
   assert.strictEqual(r.ok, true);
+  // Another zoom replaces the curve of the plugin with its name, and the answer is what is stored.
+  for (const change of ['adds', 'updates']) {
+    const curved = ctxOf(makeDraft(base));
+    await execEditItemTool('edit_item', { adds: [{ type: 'effect', targetItemId: 'v_a', assetId: 'plugin:demo/elastic', propertyOverrides: {} }] }, curved);
+    const { results: [result] } = await execEditItemTool('edit_item', {
+      [change]: [{ type: 'effect', targetItemId: 'v_a', assetId: 'library:zoom:punch', propertyOverrides: { focalPointX: 0.2 } }],
+    }, curved) as { results: Array<{ applied: object }> };
+    const stored = JSON.parse(JSON.stringify(curved.getState().items.find(({ id }) => id === 'v_a')!.zoom)) as object;
+    assert.deepStrictEqual(stored, { shape: 'punch', magnification: change === 'adds' ? 1.5 : 1.6, focalPointX: 0.2 });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(result!.applied)), stored);
+  }
   __resetCustomZooms();
+  // A reframe curve follows a person and would hide any other zoom: it is not replaced unasked.
+  const followed = makeDraft(base);
+  followed.commands.setReframeKeyframe('v_a', 0, 0.3, 0.5, 2);
+  const before = followed.getDoc();
+  const refused = await execEditItemTool('edit_item', { adds: [{ type: 'effect', targetItemId: 'v_a', assetId: 'library:zoom:punch' }] }, ctxOf(followed)) as { error: string };
+  assert.match(refused.error, /v_a follows a reframe curve of 1 keyframe/);
+  assert.strictEqual(followed.getDoc(), before);
+  const [remove] = JSON.parse(/deletes:(\[.*?\])/.exec(refused.error)![1]!.replace(/(\w+):"/g, '"$1":"')) as object[];
+  await execEditItemTool('edit_item', { deletes: [remove] }, ctxOf(followed));
+  assert.strictEqual(followed.getState().items.find(({ id }) => id === 'v_a')!.zoom, undefined);
   console.log('edit_item plugin/envelope zoom: OK');
 }
 
@@ -298,7 +319,7 @@ console.log(`catalog: fx=${FX_IDS.length} lut=${LUT_IDS.length} tr=${TRANSITION_
     ],
   }, ctxOf(invalidDraft)) as { ok: boolean; results?: { error?: string }[] };
   assert.strictEqual(invalid.ok, false, 'unknown requested SFX track must not fall back to A1');
-  assert.match(invalid.results?.[0]?.error ?? '', /audio track "A9" does not exist yet\. Create it first with edit_track/);
+  assert.match(invalid.results?.[0]?.error ?? '', /There is no audio track "A9"\. Create one with edit_track/);
   assert.strictEqual(
     invalidDraft.getState().items.filter((item) => item.kind === 'audio').length,
     0,
@@ -383,6 +404,103 @@ console.log(`catalog: fx=${FX_IDS.length} lut=${LUT_IDS.length} tr=${TRANSITION_
   }, ctx);
   assert.ok(!ctx.getState().items.find((i) => i.id === 'v_a')!.zoom, 'zoom cleared');
   console.log('edit_item zoom variants + update/delete: OK');
+}
+
+// ── 12. an effect is found by its assetId, also beside a zoom or another effect; one that is not there cannot be removed ──
+{
+  const ctx = ctxOf(makeDraft(base));
+  const target = { targetItemId: 'v_a' };
+  await execEditItemTool('edit_item', { adds: ['library:zoom:hold', 'builtin:fx-bloom', 'builtin:fx-luma-key'].map((assetId) => ({ type: 'effect', ...target, assetId })) }, ctx);
+  const effects = () => ctx.getState().items.find(({ id }) => id === 'v_a')!.effects!.map(({ assetId, overrides }) => [assetId, overrides]);
+  const update = { ...target, assetId: 'builtin:fx-luma-key' };
+  await execEditItemTool('edit_item', { updates: [{ type: 'effect', ...update, propertyOverrides: { softness: 0.3 } }] }, ctx);
+  assert.deepStrictEqual(effects(), [['builtin:fx-bloom', {}], ['builtin:fx-luma-key', { softness: 0.3 }]]);
+  await execEffectTool('manage_effects', { action: 'update', ...update, propertyOverrides: { softness: 0.4 } }, ctx);
+  assert.deepStrictEqual(effects(), [['builtin:fx-bloom', {}], ['builtin:fx-luma-key', { softness: 0.4 }]]);
+  for (const missing of [{ id: 'fx_gone' }, { assetId: 'builtin:fx-pixelate' }]) {
+    const { id: effectId, ...rest } = missing as { id?: string };
+    for (const answer of [
+      await execEditItemTool('edit_item', { deletes: [{ type: 'effect', ...target, ...missing }] }, ctx),
+      await execEffectTool('manage_effects', { action: 'remove', ...target, ...rest, ...(effectId ? { effectId } : {}) }, ctx),
+    ]) assert.match((answer as { error: string }).error, /clip v_a has no effect (?:fx_gone|builtin:fx-pixelate)/);
+  }
+  assert.strictEqual(effects().length, 2);
+
+  // An id that is not that of an effect is about the zoom, if there is one, and never about just any effect.
+  const { registerCustomZoom, __resetCustomZooms } = await import('../../editor/customZooms');
+  registerCustomZoom({ id: 'plugin:demo/swell', label: 'Swell', envelope: [0, 1, 0], magnification: 2 });
+  registerCustomZoom({ id: 'plugin:demo/punchy', label: 'Punchy', shape: 'punch', easeInFrames: 4 });
+  const { effects: before, zoom: hold } = ctx.getState().items.find(({ id }) => id === 'v_a')!;
+  const zoomBy = async (key: 'adds' | 'updates', assetId: string, propertyOverrides = {}) => {
+    const answer = await execEditItemTool('edit_item', { [key]: [{ type: 'effect', ...target, assetId, propertyOverrides }] }, ctx) as { ok?: boolean; results: Array<{ applied: object }> };
+    const clip = ctx.getState().items.find(({ id }) => id === 'v_a')!;
+    assert.deepStrictEqual([answer.ok, clip.effects, answer.results[0]!.applied], [true, before, clip.zoom], assetId);
+    return clip.zoom!;
+  };
+  assert.deepStrictEqual({ ...await zoomBy('adds', 'plugin:demo/swell') }, { ...hold, shape: undefined, envelope: [0, 1, 0], magnification: 2, label: 'Swell' });
+  assert.strictEqual((await zoomBy('updates', 'plugin:demo/swell', { magnification: 3 })).magnification, 3);
+  const { shape, envelope, easeInFrames } = await zoomBy('adds', 'plugin:demo/punchy');
+  assert.deepStrictEqual([shape, envelope, easeInFrames], ['punch', undefined, 4]);
+  const bounce = await zoomBy('updates', 'library:zoom:bounce');
+  assert.deepStrictEqual([bounce.shape, bounce.easeInFrames, bounce.label], ['bounce', undefined, undefined]);
+  __resetCustomZooms();
+  const plain = ctxOf(makeDraft(base));
+  await execEffectTool('manage_effects', { action: 'add', ...target, assetId: 'builtin:fx-bloom' }, plain);
+  for (const answer of [
+    await execEditItemTool('edit_item', { updates: [{ type: 'effect', ...target, assetId: 'library:zoom:nope', propertyOverrides: { magnification: 3 } }] }, plain),
+    await execEffectTool('manage_effects', { action: 'update', ...target, assetId: 'bloom', propertyOverrides: { magnification: 3 } }, plain),
+  ]) assert.match((answer as { error: string }).error, /effect not found|has no effect bloom/);
+  assert.deepStrictEqual(plain.getState().items.find(({ id }) => id === 'v_a')!.effects![0]!.overrides, {});
+  console.log('effects by assetId: OK');
+}
+
+// ── 13. an answer tells what is there after the whole call ─────────────────
+{
+  const dissolve = { type: 'transition', assetId: 'builtin:tr-cross-dissolve', incomingItemId: 'v_b', durationInFrames: 30 };
+  for (const [trimmed, durationInFrames] of [['v_b', 12], ['v_a', 80]] as const) {
+    const ctx = ctxOf(makeDraft(base));
+    const { results: [{ transition, note }] } = await execEditItemTool('edit_item', {
+      adds: [dissolve],
+      updates: [{ type: 'video', itemId: trimmed, durationInFrames }],
+    }, ctx) as { results: [{ transition: { id: string; durationInFrames: number }; note?: string }] };
+    const stored = ctx.getState().transitions?.find(({ id }) => id === transition.id);
+    if (trimmed === 'v_b') assert.strictEqual(transition.durationInFrames, stored!.durationInFrames);
+    else assert.deepStrictEqual([stored, /removed this transition/.test(note!)], [undefined, true]);
+  }
+  const zoomed = ctxOf(makeDraft(base));
+  const { results: [zoom, bloom] } = await execEditItemTool('edit_item', {
+    adds: ['library:zoom:punch', 'builtin:fx-bloom'].map((assetId) => ({ type: 'effect', targetItemId: 'v_a', assetId })),
+    updates: [{ type: 'effect', targetItemId: 'v_a', propertyOverrides: { magnification: 3 } }],
+    deletes: [{ type: 'effect', targetItemId: 'v_a', assetId: 'builtin:fx-bloom' }],
+  }, zoomed) as { results: Array<{ applied?: { magnification: number }; effects: unknown[] }> };
+  assert.deepStrictEqual([zoom!.applied!.magnification, bloom!.effects], [3, []]);
+
+  // Audio transitions are named with the prefix that every answer gives them.
+  const sound = (id: string, startFrame: number): TimelineItem => ({ ...vid(id, startFrame, 60), track: 'A1', kind: 'audio' });
+  const faded = ctxOf(makeDraft({
+    ...base,
+    timelines: [{ ...tl, items: [sound('one', 0), sound('two', 60)], transitions: [{ id: 'fade', type: 'audio-cross-fade', durationInFrames: 10, outgoingItemId: 'one', incomingItemId: 'two', trackId: 'A1' }] }],
+  }));
+  const longer = await execEditItemTool('edit_item', { updates: [{ type: 'transition', id: 'fade', assetId: 'builtin:tr-audio-cross-fade', durationInFrames: 20 }] }, faded) as { ok: boolean };
+  assert.deepStrictEqual([longer.ok, faded.getState().transitions![0]!.durationInFrames], [true, 20]);
+
+  // A clip that cannot start elsewhere in its source, because of the one linked with it, is an error.
+  const linked = makeDraft({
+    ...base,
+    timelines: [{ ...tl, items: [{ ...vid('v_a', 30, 60), srcInFrame: 30 }, sound('heard', 30)], linkGroups: [{ id: 'pair', itemIds: ['v_a', 'heard'], anchorItemId: 'v_a', mode: 'linked' }] }],
+  });
+  for (const [update, expected] of [
+    [{ srcInFrame: 10 }, /v_a still starts at source frame 30\. A clip that is linked with it/],
+    [{ srcInFrame: 10, fadeInSeconds: 0.5 }, /v_a still starts at source frame 30\./],
+    [{ srcInFrame: 30 }, null],
+    [{ srcInFrame: 40 }, null],
+  ] as Array<[object, RegExp | null]>) {
+    const answer = await execEditItemTool('edit_item', { updates: [{ type: 'video', itemId: 'v_a', ...update }] }, ctxOf(linked)) as { ok: boolean; error?: string };
+    if (expected) assert.match(answer.error!, expected);
+    else assert.strictEqual(answer.ok, true, JSON.stringify(answer));
+  }
+  assert.deepStrictEqual(linked.getState().items.map(({ srcInFrame }) => srcInFrame), [40, 10]);
+  console.log('answers after the whole call: OK');
 }
 
 console.log('\nlibrary-edit-item.check: ALL PASSED');

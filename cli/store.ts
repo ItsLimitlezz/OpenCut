@@ -12,7 +12,7 @@ import { getStoredEntry } from '../server/plugins/project-store.ts';
 import { createExternalProject, listExternalProjects } from '../server/external-agent/projects.ts';
 import { runProjectMigrations } from '../src/persist/migrations/index.ts';
 import type { ProjectDoc } from '../src/editor/types.ts';
-import { CliError } from './errors.ts';
+import { CliError, UsageError } from './errors.ts';
 
 export interface ProjectHandle {
   readonly id: string;
@@ -43,9 +43,12 @@ function candidates(projects: readonly ProjectHandle[]): string {
 /**
  * Resolve a user-typed project reference: exact id, unique id prefix, or unique
  * name. Ambiguity is an error listing the candidates — guessing which project a
- * prefix meant is how a CLI edits the wrong timeline.
+ * reference meant is how a CLI edits the wrong timeline.
  */
 export async function resolveProject(reference?: string): Promise<ProjectHandle> {
+  if (reference?.trim() === '') {
+    throw new UsageError('The project reference is empty. Give an id, the start of an id, or a name.');
+  }
   const projects = await listProjects();
   if (projects.length === 0) {
     throw new CliError('No projects yet. Create one: occ project new "My project"');
@@ -55,19 +58,12 @@ export async function resolveProject(reference?: string): Promise<ProjectHandle>
   const exact = projects.find((project) => project.id === reference);
   if (exact) return exact;
 
-  const byPrefix = projects.filter((project) => project.id.startsWith(reference));
-  if (byPrefix.length === 1) return byPrefix[0] as ProjectHandle;
-  if (byPrefix.length > 1) {
-    throw new CliError(`Project id prefix "${reference}" is ambiguous:\n${candidates(byPrefix)}`);
+  const matches = projects.filter((project) => project.name === reference || project.id.startsWith(reference));
+  if (matches.length > 1) {
+    throw new CliError(`Project "${reference}" is ambiguous. Use one of these ids:\n${candidates(matches)}`);
   }
-
-  const byName = projects.filter((project) => project.name === reference);
-  if (byName.length === 1) return byName[0] as ProjectHandle;
-  if (byName.length > 1) {
-    throw new CliError(`Project name "${reference}" is ambiguous:\n${candidates(byName)}`);
-  }
-
-  throw new CliError(`No project matches "${reference}".\n${candidates(projects)}`);
+  if (matches.length === 0) throw new CliError(`No project matches "${reference}".\n${candidates(projects)}`);
+  return matches[0] as ProjectHandle;
 }
 
 export async function readProjectDoc(projectId: string): Promise<ProjectDoc> {
