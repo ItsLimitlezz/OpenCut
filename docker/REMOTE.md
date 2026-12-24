@@ -318,7 +318,7 @@ This fails with `conflict` if the run is not paused. A run that is `completed` i
 | --- | --- | --- |
 | `edits` | `ask` (default): each edit waits for you. `apply`: at once. `deny`: only look | `propose` for `ask`, `edit` for `apply` |
 | `export` | `deny` (default) or `allow` | `export` |
-| `paid`, `upload` | `deny` (default) or `ask`: each action waits for you | None for the run. Approving needs `review` |
+| `paid`, `upload` | `deny` (default) or `ask`: each action waits for you | `upload` for `paid`, unless `edits` is `deny`: the run adds the approved video to the media pool. Approving needs `review` |
 
 `budget` limits the whole run: `maxRequests`, `maxTokens` and, if the operator has set prices, `maxCostUsd`. `usage` shows what it has used, with `costUsd` as `null` and a note if the price is not known.
 

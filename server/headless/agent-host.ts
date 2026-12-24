@@ -15,9 +15,11 @@ import { frameOperations } from './operations/frames.ts';
 import { jobOperations } from './operations/jobs.ts';
 import { projectOperations } from './operations/projects.ts';
 import { transcriptionOperations } from './operations/transcriptions.ts';
+import { uploadOperations } from './operations/uploads.ts';
 import { approveProposal, createProposal, proposalChanges, rejectProposal, waitForProposal } from './proposals.ts';
 import { argumentValidator } from './schema.ts';
 import type { EditStep } from './transaction.ts';
+import { requireUpload } from './uploads.ts';
 
 export interface RunPolicy extends ActionPolicy {
   /** Of the project: at once, only after an approval, or not at all. */
@@ -62,6 +64,7 @@ export interface HostOutcome {
 
 const operations = [
   ...projectOperations, ...editOperations, ...captionPresetOperations, ...transcriptionOperations, ...frameOperations, ...jobOperations,
+  ...uploadOperations,
 ];
 const dispatcher = createDispatcher(operations);
 
@@ -79,6 +82,9 @@ const DECISION_MS = 23 * 60 * 60_000;
 
 type Condition = (run: Pick<HostRun, 'policy' | 'images'>) => boolean;
 
+/** Whoever approves a paid video approves that it joins the media pool. It gets on a timeline only by an edit. */
+const importsPaid = ({ paid, edits }: RunPolicy): boolean => paid === 'ask' && edits !== 'deny';
+
 /** Reading is always allowed. A transcription changes the project without an approval, so it needs "apply". */
 const OPERATION_TOOLS: Readonly<Record<string, Condition>> = {
   read_timeline: () => true,
@@ -88,9 +94,15 @@ const OPERATION_TOOLS: Readonly<Record<string, Condition>> = {
   list_caption_presets: () => true,
   render_frames: ({ images }) => images,
   start_transcription: ({ policy }) => policy.edits === 'apply',
+  import_upload: ({ policy }) => importsPaid(policy),
   start_export: ({ policy }) => policy.export === 'allow',
   get_job: () => true,
   list_jobs: () => true,
+};
+
+/** Where a run may do less than the operation of the same name. */
+const TOOL_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  import_upload: 'Add a generated video to the media pool, by the uploadId in the output of its completed job. Each one can be imported once. Then use apply_edit to place it.',
 };
 
 interface HostTool {
@@ -127,7 +139,7 @@ const EDIT_SCHEMA = {
 const OWN_TOOLS: readonly HostTool[] = [
   ...Object.entries(OPERATION_TOOLS).map(([name, allowed]) => {
     const { description, inputSchema } = operations.find((operation) => operation.name === name)!;
-    return hostTool(name, description, shownSchema(name, inputSchema), allowed);
+    return hostTool(name, TOOL_DESCRIPTIONS[name] ?? description, shownSchema(name, inputSchema), allowed);
   }),
   hostTool(
     'apply_edit',
@@ -174,19 +186,22 @@ export const instructionsFor = ({ edits }: RunPolicy): string => `You edit a vid
 - ${EDITS[edits]}
 - If a tool answers stale_revision, somebody else changed the project and nothing of yours was written: read the timeline again and redo the edit against what is there now.
 - After an edit that changes the picture, look at the frames it touched with render_frames if you have that tool.
-- Exports and transcriptions run in the background: follow them with get_job and waitSeconds.
+- Exports, transcriptions and generated videos are made in the background: follow them with get_job and waitSeconds.
 - Ask the user only what you can neither find out nor decide.
 - When you are done, say in a few sentences what you changed and what is still open. Never claim something that no tool result shows.`;
 
 const EDIT_SCOPE = { apply: 'edit', ask: 'propose', deny: undefined } as const;
 
 /** What a key needs for a run with this policy, with the setting that needs it. */
-export function scopesFor({ edits, export: exports }: RunPolicy): ReadonlyArray<{ readonly scope: Scope; readonly why: string }> {
+export function scopesFor(policy: RunPolicy): ReadonlyArray<{ readonly scope: Scope; readonly why: string }> {
+  const { edits, export: exports } = policy;
   const scope = EDIT_SCOPE[edits];
   return [
     { scope: 'read', why: 'Every run' },
     ...(scope ? [{ scope, why: `The policy edits "${edits}"` }] : []),
     ...(exports === 'allow' ? [{ scope: 'export' as const, why: 'The policy export "allow"' }] : []),
+    // Asked for now, not when the video is already paid for.
+    ...(importsPaid(policy) ? [{ scope: 'upload' as const, why: 'The policy paid "ask", to add what was made to the project,' }] : []),
   ];
 }
 
@@ -273,12 +288,17 @@ async function operation(run: HostRun, call: HostCall, principal: Principal, sig
   if (name === 'render_frames' && run.imageChars >= MAX_IMAGE_CHARS) {
     throw new ApiError('invalid_request', 'This run has looked at as many pictures as it may. Go on without more of them.');
   }
+  if (name === 'import_upload') {
+    const { paid } = await requireUpload(projectId, call.args.uploadId as string);
+    if (!paid) throw new ApiError('forbidden', 'A run can only import what was generated for this project. Others import what they uploaded themselves.');
+  }
   const result = await dispatcher.dispatch(name, {
     ...(name === 'render_frames' ? { longEdge: DEFAULT_LONG_EDGE } : {}),
     ...(has('limit') ? { limit: PAGE_SIZE } : {}),
     ...call.args,
     ...(has('projectId') ? { projectId } : {}),
     ...(has('requestId') ? { requestId: jobIdOf(run, call) } : {}),
+    ...(name === 'import_upload' ? { expectedRevision: knownRevision(call) } : {}),
     // What is exported is what the model has seen.
     ...(name === 'start_export' && revision !== null ? { expectedRevision: revision } : {}),
   }, { principal, signal });
@@ -288,10 +308,11 @@ async function operation(run: HostRun, call: HostCall, principal: Principal, sig
     result: {
       ...result,
       ...(result.images ? { images: images.map(({ frame }) => ({ frame })), __images: images.map(({ frame, data }) => ({ frame, base64: data })) } : {}),
-      ...(name !== 'read_timeline' && current !== undefined && revision !== null && current !== revision
+      ...(name !== 'read_timeline' && name !== 'import_upload' && current !== undefined && revision !== null && current !== revision
         ? { note: 'The project has changed since you read the timeline. Read it again before you edit.' } : {}),
     },
     ...(name === 'read_timeline' ? { readRevision: current } : {}),
+    ...(name === 'import_upload' ? { revision: current } : {}),
     imageChars: images.reduce((sum, { data }) => sum + data.length, 0),
   };
 }

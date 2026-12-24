@@ -51,7 +51,7 @@ export const agentRunOperations: readonly Operation[] = [
           properties: {
             edits: policy(['apply', 'ask', 'deny'], DEFAULT_POLICY.edits, 'Changes to the project: at once (needs the scope edit), after you approve each one (needs propose), or not at all.'),
             export: policy(['allow', 'deny'], DEFAULT_POLICY.export, 'Exports. "allow" needs the scope export.'),
-            paid: policy(['ask', 'deny'], DEFAULT_POLICY.paid, 'Actions that cost money, such as generating a video. Each one needs an approval.'),
+            paid: policy(['ask', 'deny'], DEFAULT_POLICY.paid, 'Actions that cost money, such as generating a video. Each one needs an approval. "ask" also needs the scope upload, unless edits is "deny", because the run adds the approved video to the media pool.'),
             upload: policy(['ask', 'deny'], DEFAULT_POLICY.upload, 'Actions that send something to another service. Each one needs an approval.'),
           },
           additionalProperties: false,
