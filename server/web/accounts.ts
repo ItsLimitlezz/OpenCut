@@ -1,7 +1,7 @@
 // The people who may use the web editor, in a database of their own. A terminal on the server changes
 // it while the service runs, so every question reads it again: what was revoked ends at once.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ApiError } from '../headless/contract.ts';
@@ -131,6 +131,19 @@ function openDatabase(path: string): DatabaseSync {
   } catch (error) {
     db.close();
     throw error;
+  }
+}
+
+/** Whether anybody has an account here. The service makes an empty database as soon as it starts. */
+export function hasAccounts(): boolean {
+  if (!existsSync(accountsPath())) return false;
+  const db = new DatabaseSync(accountsPath());
+  try {
+    return db.prepare('SELECT 1 FROM users').get() !== undefined;
+  } catch {
+    return true; // It is damaged. A restore leaves it alone, and does not fail because of it.
+  } finally {
+    db.close();
   }
 }
 

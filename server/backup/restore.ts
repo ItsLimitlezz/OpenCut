@@ -19,7 +19,7 @@ import { assertSupported } from '../storage/library-format.ts';
 import { checkDatabase } from '../storage/sqlite-copy.ts';
 import { SQLITE_BUSY } from '../storage/sqlite-store.ts';
 import { restoreJournal } from '../storage/unfinished-restore.ts';
-import { accountsPath } from '../web/accounts.ts';
+import { accountsPath, hasAccounts } from '../web/accounts.ts';
 import { ACCOUNTS, areaFolder, DATABASE, EXTRAS, isInPlace, PUBLISHED, RUN_RECOVERY, secretFiles } from './library.ts';
 import type { BackupFile, Manifest, StoredObject } from './manifest.ts';
 import { openRepository, type Repository } from './repository.ts';
@@ -201,7 +201,8 @@ async function stageKeys(repository: Repository, { files }: Manifest, stage: Sta
 /** Only where there are none yet: what this library knows about its people is newer. */
 async function stageAccounts(repository: Repository, { files }: Manifest, stage: Stage): Promise<Move[]> {
   const file = files.find(({ area, path }) => area === 'library' && path === ACCOUNTS);
-  if (!file || existsSync(accountsPath())) return [];
+  if (!file || hasAccounts()) return [];
+  assertUnused(accountsPath()); // This also puts what lies beside the empty database into it.
   await repository.extract(file, join(stage.folder, ACCOUNTS), file);
   return [move(stage, ACCOUNTS)];
 }
