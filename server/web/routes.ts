@@ -40,7 +40,7 @@ const EDITOR_OPERATIONS: Readonly<Record<keyof EditorOperations, true>> = {
 };
 const MEMBER_OPERATIONS: ReadonlySet<string> = new Set([
   ...Object.keys(EDITOR_OPERATIONS),
-  'create_project', 'read_timeline', 'list_assets', 'describe_tools', 'inspect', 'apply_edit',
+  'list_projects', 'create_project', 'read_timeline', 'list_assets', 'describe_tools', 'inspect', 'apply_edit',
   'propose_edit', 'list_proposals', 'read_proposal', 'approve_proposal', 'reject_proposal',
   'list_approvals', 'reject_action', 'list_questions', 'answer_question',
   'list_versions', 'read_version', 'save_version', 'restore_version', 'delete_version',

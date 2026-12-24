@@ -31,6 +31,8 @@ export interface Principal {
   readonly scopes: readonly Scope[];
   /** Set when the key works on one project only. */
   readonly projectId?: string;
+  /** Set instead for a person who has several projects, while a request names none of them. */
+  readonly projectIds?: ReadonlySet<string>;
 }
 
 /** Who did something, as records keep it. */

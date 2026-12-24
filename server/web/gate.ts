@@ -1,6 +1,7 @@
 // Everything that reaches the web listener passes here first: the address, where the request comes
 // from, who sent it, and what the table in routes.ts says about it.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { USER_HEADER } from '../../shared/hosted-editor.ts';
 import { externalMcpAuthorized } from '../editor-auth.ts';
 import { API_PREFIX, ApiError, ERROR_STATUS } from '../headless/contract.ts';
 import { toApiError } from '../headless/dispatch.ts';
@@ -94,6 +95,11 @@ export function createGate(options: GateOptions): (req: IncomingMessage, res: Se
     const isPage = pathname === '/' && isRead(req);
     if (!isPage) requireSamePage(req);
     let session = readSession();
+    // The page of somebody who was logged in here before, still open in another window.
+    const author = req.headers[USER_HEADER];
+    if (author !== undefined && author !== session.user.id) {
+      throw new ApiError('unauthenticated', 'Somebody else has logged in here since. Log in again.');
+    }
 
     const policy = routes.find(({ methods, path }) => methods.includes(req.method ?? '') && path.test(pathname));
     if (!policy) {

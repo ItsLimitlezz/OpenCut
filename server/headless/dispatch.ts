@@ -76,7 +76,7 @@ export function createDispatcher(operations: readonly Operation[]): Dispatcher {
 
   async function authorizeProject(projectId: string, principal: Principal): Promise<void> {
     // Answer before looking it up: a limited key must not learn which projects exist.
-    if (principal.projectId !== undefined && principal.projectId !== projectId) {
+    if ((principal.projectId !== undefined && principal.projectId !== projectId) || principal.projectIds?.has(projectId) === false) {
       throw new ApiError('forbidden', 'This key is limited to another project.');
     }
     if (!await projectExists(projectId)) throw new ApiError('not_found', `No project ${projectId}.`);

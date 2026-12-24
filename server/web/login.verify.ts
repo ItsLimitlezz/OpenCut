@@ -109,9 +109,10 @@ assert.equal(accounts.sessionFor(tokenOf(cookieOf(next))), null);
 
 // ── What other sites can send ──
 const session = cookieOf(await logIn('ana', PASSWORD));
-for (const headers of [
+const elsewhere: ReadonlyArray<Record<string, string>> = [
   { Origin: 'https://evil.example' }, { Origin: 'null' }, { Origin: `${ORIGIN}.evil.example` }, { Origin: 'http://edit.example' }, { 'Sec-Fetch-Site': 'same-site' },
-]) {
+];
+for (const headers of elsewhere) {
   assert.equal((await logIn('ana', PASSWORD, headers)).status, 403, JSON.stringify(headers));
   assert.equal((await ask('/logout', { method: 'POST', headers: { ...headers, Cookie: session } })).status, 403);
 }

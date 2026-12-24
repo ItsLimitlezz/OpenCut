@@ -19,6 +19,7 @@ import { createGate } from './gate.ts';
 import { principalFor } from './principal.ts';
 import { createWebServer } from './server.ts';
 import { DIST, ORIGIN, sessionToken, TestAccounts, webClient, type Call } from './test-web.ts';
+import { USER_HEADER } from '../../shared/hosted-editor.ts';
 
 const errors: string[] = [];
 console.error = (...line: unknown[]) => { errors.push(line.map(String).join(' ')); };
@@ -134,7 +135,6 @@ const refusals: ReadonlyArray<readonly [string, object, string]> = [
   ['read_timeline', { projectId: 'no-such-project' }, member],
   ['save_version', { projectId: own.id, name: 'x' }, viewer],
   ['start_export', { projectId: own.id }, viewer],
-  ['list_projects', {}, member],
   ['get_service_status', {}, member],
   ['list_media', {}, member],
   ['not_an_operation', {}, member],
@@ -146,6 +146,9 @@ for (const [name, args, token] of refusals) {
 }
 assert.equal(await status(`${API_PREFIX}/operations`, { token: admin }), 403);
 assert.equal((await operation('list_projects', {}, admin)).json.result.projects.length, 2);
+assert.deepEqual((await operation('list_projects', {}, member)).json.result.projects.map(({ id }: { id: string }) => id), [own.id], 'only their own');
+assert.equal(await status(`${API_PREFIX}/list_projects`, { token: member, body: {}, headers: { [USER_HEADER]: 'id-member' } }), 200);
+assert.equal(await status(`${API_PREFIX}/list_projects`, { token: member, body: {}, headers: { [USER_HEADER]: 'id-admin' } }), 401, 'the page of an earlier login');
 const key = { authorization: `Bearer ${OPERATOR_TOKEN}` };
 assert.equal(await status(`${API_PREFIX}/list_projects`, { body: {}, headers: key }), 401, 'a key is not a login');
 assert.equal(await status('/api/external-mcp/mcp', { token: admin, body: {}, headers: key }), 403);
@@ -159,7 +162,7 @@ for (const [project, expected] of [[own.id, 404], [foreign.id, 403]] as const) {
 const created = (await operation('create_project', { name: 'New' }, viewer)).json.result.projectId;
 assert.equal(accounts.roles.get(`id-viewer ${created}`), 'owner');
 assert.equal((await operation('save_version', { projectId: created, name: 'x' }, viewer)).status, 200);
-assert.deepEqual(principalFor(accounts.sessionFor(viewer)!, accounts).scopes, ['create'], 'no project, no other right');
+assert.deepEqual(principalFor(accounts.sessionFor(viewer)!, accounts).scopes, ['create', 'read'], 'no project, no other right');
 // An approval can spend money, so not even who owns the project gives it.
 assert.equal((await operation('approve_action', { projectId: created, approvalId: '00000000-0000-4000-8000-000000000001' }, viewer)).status, 403);
 

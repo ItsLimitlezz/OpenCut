@@ -41,7 +41,7 @@ export const projectOperations: readonly Operation[] = [
     inputSchema: { type: 'object', properties: PAGE, additionalProperties: false },
     async run(args, { principal }) {
       const visible = (await listExternalProjects())
-        .filter(({ id }) => principal.projectId === undefined || id === principal.projectId);
+        .filter(({ id }) => (principal.projectId === undefined || id === principal.projectId) && principal.projectIds?.has(id) !== false);
       const { entries, nextOffset } = page(visible, args);
       return {
         projects: entries.map(({ id, name, description, updatedAt }) => ({ id, name, description, updatedAt })),
