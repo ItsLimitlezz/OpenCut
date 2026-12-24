@@ -89,11 +89,14 @@ const isNear = (actual: Color, expected: Color, by = 45) => actual.every((value,
 const near = (actual: Color, expected: Color, what: string) => assert(isNear(actual, expected), `${what}: ${actual} instead of ${expected}`);
 const [RED, LIME, BLUE, YELLOW, WHITE] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 255, 255]] as const;
 
+// The worker of an export runs under tsx, which keeps its cache here.
+const left = () => String(readdirSync(temporary).filter((name) => !name.startsWith('tsx-')));
+
 try {
   await getServeUrl(); // Builds the renderer, which takes a while and stays until the end.
-  const nothingLeft = readdirSync(temporary);
+  const nothingLeft = left();
   const uploads = readdirSync(uploadDir());
-  const clean = () => String(readdirSync(temporary)) === String(nothingLeft);
+  const clean = () => left() === nothingLeft;
 
   // --- One timeline with everything, and the same frames of its export, made at the same time ---
 
@@ -240,6 +243,6 @@ try {
 } finally {
   await disposeServeBundle();
 }
-if (!process.env.CC_REMOTION_BUNDLE) assert.deepEqual(readdirSync(temporary), []);
+if (!process.env.CC_REMOTION_BUNDLE) assert.equal(left(), '');
 rmSync(temporary, { recursive: true });
 console.log('headless frames-render.verify: ok');
