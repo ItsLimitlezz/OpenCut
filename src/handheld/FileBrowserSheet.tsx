@@ -66,7 +66,8 @@ function useListing(ctx: AgentContext, kind: FileKind) {
         setPlace({ query: '' });
         return;
       }
-      setListing((current) => ({ ...current, path: place.path ?? current.path, entries: [], nextOffset: null, problem: { code: result.code, message: result.error ?? '' } }));
+      // The path stays at the last folder that opened, or there would be no way back from one that is not allowed.
+      setListing((current) => ({ ...current, entries: [], nextOffset: null, problem: { code: result.code, message: result.error ?? '' } }));
       return;
     }
     const { path = null, entries, nextOffset = null } = result;
@@ -207,7 +208,7 @@ export function FileBrowserSheet({ ctx, panel, onClose }: FileBrowserSheetProps)
         {listing.problem ? (
           <div className="hh-empty" role="alert">
             <Icon name="folder" size={28} />
-            <p>{t(browseProblem(listing.problem.code) ?? listing.problem.message)}</p>
+            <p>{t(browseProblem(listing.problem) ?? listing.problem.message)}</p>
           </div>
         ) : (
           <div ref={gridRef} className="hh-file-grid" aria-busy={loading}>

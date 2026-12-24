@@ -2,11 +2,12 @@
 // order of the panels, the action search, the file browser's paths and what
 // the controller does in the editor. npx tsx --tsconfig tsconfig.app.json src/handheld/shell.verify.ts
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import type { AgentLocalMediaEntry } from '../../shared/agent-local-media';
 import { bindAction } from '../shortcuts/actionRegistry';
 import { SHORTCUT_CATALOG } from '../shortcuts/catalog';
 import { editorPadTarget, type PadHost } from './handheldPad';
-import { arrangeEntries, browseProblem, formatSize, parentPath, pathCrumbs } from './sheets/fileBrowserModel';
+import { arrangeEntries, browseProblem, formatSize, OUTSIDE_ROOTS_TEXT, parentPath, pathCrumbs } from './sheets/fileBrowserModel';
 import { editorMenuSections, searchActions } from './sheets/menuActions';
 import { isDockedSheet, neighbourSheet, SHEET_TABS } from './sheets/sheets';
 import { handheldScale, resolveUiMode, uiSize } from './uiMode';
@@ -59,12 +60,16 @@ assert.deepEqual(pathCrumbs('\\\\nas\\media\\2026').map((crumb) => crumb.path), 
 assert.equal(parentPath('C:\\Users'), 'C:\\', 'C: without a backslash would be the current folder of that drive');
 assert.equal(parentPath('/'), null);
 const file = (name: string, kind: AgentLocalMediaEntry['kind']): AgentLocalMediaEntry => ({ name, path: `/${name}`, kind });
-const folder = [file('clip 10.mp4', 'video'), file('logo.svg', 'svg'), file('clip 2.mp4', 'video'), file('Zoo', 'directory')];
-assert.deepEqual(arrangeEntries(folder, 'all').map((entry) => entry.name), ['Zoo', 'clip 2.mp4', 'clip 10.mp4', 'logo.svg']);
-assert.deepEqual(arrangeEntries(folder, 'image').map((entry) => entry.name), ['Zoo', 'logo.svg'], 'folders stay, or there is no way down');
+const folder = [file('clip 10.mp4', 'video'), file('logo.svg', 'svg'), file('clip 2.mp4', 'video'), file('.cache', 'directory'), file('Zoo', 'directory')];
+assert.deepEqual(arrangeEntries(folder, 'all').map((entry) => entry.name), ['Zoo', '.cache', 'clip 2.mp4', 'clip 10.mp4', 'logo.svg']);
+assert.deepEqual(arrangeEntries(folder, 'image').map((entry) => entry.name), ['Zoo', '.cache', 'logo.svg'], 'folders stay, or there is no way down');
 assert.deepEqual([900, 1536, 25 * 1024 ** 2, 3 * 1024 ** 5].map(formatSize), ['900 B', '1.5 KB', '25 MB', '3072 TB']);
-assert.ok(browseProblem('IMPORT_ROOTS_NOT_CONFIGURED') && browseProblem('PATH_OUTSIDE_IMPORT_ROOTS'));
-assert.equal(browseProblem('ENOENT'), null);
+assert.ok(browseProblem({ code: 'IMPORT_ROOTS_NOT_CONFIGURED', message: '' }));
+const outside = browseProblem({ code: 'PATH_OUTSIDE_IMPORT_ROOTS', message: '' });
+assert.ok(outside);
+assert.equal(browseProblem({ message: `Error invoking remote method 'x': Error: ${OUTSIDE_ROOTS_TEXT}` }), outside, 'the desktop app loses the code on the way');
+assert.ok(readFileSync(new URL('../../server/local-path-import.ts', import.meta.url), 'utf8').includes(OUTSIDE_ROOTS_TEXT), 'and the server still says it like this');
+assert.equal(browseProblem({ code: 'ENOENT', message: 'ENOENT: no such file' }), null);
 
 // ── The controller in the editor ──
 const calls: string[] = [];
@@ -78,7 +83,7 @@ const host: PadHost = {
   context: 'main', control: { current: control },
   shortcutApi: { current: { getPlayhead: () => 100, seekTo: note('seek'), zoomBy: note('desktop zoom') } as never },
   player: { current: { pause: note('pause') } as never },
-  closeSheet: note('close'), stepSheet: note('step'), openMenu: note('menu'), toggleQuickMenu: note('quick'), openClipMenu: note('clip menu'),
+  closeSheet: note('close'), stepSheet: note('step'), openMenu: note('menu'), openQuickMenu: note('quick'), openClipMenu: note('clip menu'),
 };
 const pad = editorPadTarget(() => host);
 for (const action of ['back', 'sheet-prev', 'sheet-next', 'all-actions', 'quick-menu', 'context-menu', 'split', 'trim-commit', 'trim-cancel', 'trim-back', 'trim-fwd']) pad.run(action, 1);

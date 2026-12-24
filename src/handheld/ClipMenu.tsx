@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { emitSelectionRef, itemRef } from '../agent/selection-refs';
 import { ClipContextMenu, type FxClip } from '../components/timeline/ClipContextMenu';
 import type { TimelineProps } from '../components/timeline/timelineTypes';
@@ -6,6 +6,7 @@ import { useTimelineMediaActions } from '../components/timeline/useTimelineMedia
 import { selectedIdsOf } from '../editor/types';
 import { useT } from '../i18n/locale';
 import { Icon } from '../components/icons';
+import { FocusLayer } from './FocusLayer';
 
 interface ClipMenuProps {
   timeline: TimelineProps;
@@ -25,24 +26,28 @@ export function ClipMenu({ timeline, at, onClose, onAddedToChat }: ClipMenuProps
   const [fxClip, setFxClip] = useState<FxClip | null>(null);
   const media = useTimelineMediaActions({ state, commands, liveStateRef, placeMode: 'overwrite', t });
   const item = at && state.items.find((candidate) => candidate.id === state.selectedId);
+  // The clip can go while its menu is open, for example when the agent deletes it.
+  useEffect(() => { if (at && !item) onClose(); });
   return (
     <>
       {item && (
-        <ClipContextMenu item={item} x={at.x} y={at.y} playhead={shortcutApiRef?.current?.getPlayhead() ?? item.startFrame}
-          commands={commands} timeline={state} selectedIds={selectedIdsOf(state)}
-          transitions={(state.transitions ?? []).filter((entry) => entry.incomingItemId === item.id || entry.outgoingItemId === item.id)}
-          fxClip={fxClip} onCopyFx={setFxClip} onClose={onClose}
-          onExportMg={(target) => { void media.exportMg(target); }}
-          onConvertToVideo={(target) => { void media.convertToVideo(target); }}
-          onAddComment={(target, frame, clientX, clientY) => {
-            playerRef.current?.seekTo(frame);
-            onReviewItem?.({ itemId: target.id, frame, clientX, clientY });
-          }}
-          onAddToChat={(items) => {
-            for (const target of items) emitSelectionRef(itemRef(target, state));
-            onAddedToChat();
-          }}
-          onRelinkFile={media.beginRelink} />
+        <FocusLayer>
+          <ClipContextMenu item={item} x={at.x} y={at.y} playhead={shortcutApiRef?.current?.getPlayhead() ?? item.startFrame}
+            commands={commands} timeline={state} selectedIds={selectedIdsOf(state)}
+            transitions={(state.transitions ?? []).filter((entry) => entry.incomingItemId === item.id || entry.outgoingItemId === item.id)}
+            fxClip={fxClip} onCopyFx={setFxClip} onClose={onClose}
+            onExportMg={(target) => { void media.exportMg(target); }}
+            onConvertToVideo={(target) => { void media.convertToVideo(target); }}
+            onAddComment={(target, frame, clientX, clientY) => {
+              playerRef.current?.seekTo(frame);
+              onReviewItem?.({ itemId: target.id, frame, clientX, clientY });
+            }}
+            onAddToChat={(items) => {
+              for (const target of items) emitSelectionRef(itemRef(target, state));
+              onAddedToChat();
+            }}
+            onRelinkFile={media.beginRelink} />
+        </FocusLayer>
       )}
       <input ref={media.relinkInputRef} type="file" accept="video/*,audio/*,image/*,.gif,.svg" hidden
         onChange={(event) => { void media.relinkFile(event.currentTarget.files); }} />

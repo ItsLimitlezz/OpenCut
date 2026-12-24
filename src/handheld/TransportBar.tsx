@@ -63,7 +63,7 @@ export function TransportBar({
       <div className="hh-group hh-group-center">
         {step('prev-edit', '上一剪辑点', 'prev')}
         {step('seek-back', '后退 1 帧', '−1')}
-        <button type="button" className="hh-play" aria-label={playing ? t('暂停') : t('播放')} disabled={!hasItems} onClick={act('play-pause')}>
+        <button type="button" className="hh-play" data-hh-autofocus={hasItems || undefined} aria-label={playing ? t('暂停') : t('播放')} disabled={!hasItems} onClick={act('play-pause')}>
           <Icon name={playing ? 'pause' : 'play'} size={22} />
         </button>
         {step('seek-fwd', '前进 1 帧', '+1')}
@@ -71,7 +71,7 @@ export function TransportBar({
       </div>
       <div className="hh-group hh-group-end">
         <button type="button" className="hh-icon-button" aria-label={t('删除')} disabled={!hasSelection || trimming} onClick={act('delete')}><Icon name="trash" size={20} /></button>
-        <button type="button" className="hh-icon-button" aria-label={t('片段菜单')} disabled={!hasSelection || trimming} onClick={(event) => onClipMenu(event.currentTarget)}><Icon name="more" size={22} /></button>
+        <button type="button" className="hh-icon-button" aria-label={t('片段菜单')} disabled={!hasSelection || trimming} onClick={(event) => onClipMenu(event.currentTarget)}><Icon name="more" size={22} strokeWidth={3} /></button>
         <span className="hh-wide-only">
           <button type="button" className="hh-icon-button" aria-label={t('时间线缩小')} onClick={act('zoom-out')}><Icon name="zoomOut" size={20} /></button>
           <button type="button" className="hh-icon-button" aria-label={t('适配视图')} onClick={act('zoom-fit')}><Icon name="fit" size={20} /></button>

@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import { memo, type ComponentProps } from 'react';
 import { Icon } from '../../components/icons';
 import { useT } from '../../i18n/locale';
 import { LibraryPanel } from '../../library/LibraryPanel';
@@ -6,6 +6,8 @@ import { LIBRARY_TABS, type Sheets } from '../useSheets';
 import { SheetFrame } from './SheetFrame';
 import { isLibrarySheet } from './sheets';
 
+/** Stays mounted out of sight, so it must not render with every panel that opens. */
+const Library = memo(LibraryPanel);
 const TITLES: Record<string, string> = { 我的素材: '素材', 文字稿: '文字稿', 字幕: '字幕' };
 
 interface LibrarySheetProps {
@@ -31,7 +33,7 @@ export function LibrarySheet({ panel, sheets, onBrowseFiles }: LibrarySheetProps
   return (
     <SheetFrame id={inLibrary ? 'library' : sheet ?? 'media'} title={t(inLibrary ? '资源库' : TITLES[libraryTab]!)}
       open={isLibrarySheet(sheet)} actions={actions} onClose={sheets.close}>
-      <LibraryPanel {...panel} mainTab={libraryTab} onMainTabChange={sheets.setLibraryTab} onBrowseFiles={onBrowseFiles} />
+      <Library {...panel} mainTab={libraryTab} onMainTabChange={sheets.setLibraryTab} onBrowseFiles={onBrowseFiles} />
     </SheetFrame>
   );
 }

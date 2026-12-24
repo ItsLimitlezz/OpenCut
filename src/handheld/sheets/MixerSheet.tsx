@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { HistoryGestureProvider } from '../../components/inspector/InspectorKeyframeControls';
 import { useHistoryGesture } from '../../components/inspector/historyGesture';
 import { Icon, type IconName } from '../../components/icons';
@@ -14,7 +14,8 @@ const DEFAULT_DUCK_DEPTH = -12;
 
 interface MixerProps { state: TimelineState; commands: EditorCommands }
 
-function VolumeRow({ item, locked, commands }: { item: TimelineItem; locked: boolean; commands: EditorCommands }) {
+/** Memoized: a track can have hundreds, and dragging one slider changes the timeline on every step. */
+const VolumeRow = memo(function VolumeRow({ item, locked, commands }: { item: TimelineItem; locked: boolean; commands: EditorCommands }) {
   const gesture = useHistoryGesture();
   // With a volume curve the slider moves the whole curve, as in the inspector.
   const volume = clipPeakVolume(item);
@@ -26,7 +27,7 @@ function VolumeRow({ item, locked, commands }: { item: TimelineItem; locked: boo
       <output>{Math.round(volume * 100)}%</output>
     </label>
   );
-}
+});
 
 function MixerTrack({ trackId, clips, state, commands }: MixerProps & { trackId: TrackId; clips: readonly TimelineItem[] }) {
   const t = useT();

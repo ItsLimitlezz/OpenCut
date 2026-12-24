@@ -88,7 +88,8 @@ function sendBodyError(res: ServerResponse, error: unknown): void {
     sendError(res, 413, 'request body too large');
     return;
   }
-  sendError(res, 400, error instanceof Error ? error.message : String(error));
+  const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+  sendJson(res, 400, { error: error instanceof Error ? error.message : String(error), code });
 }
 
 /** Reject before touching the disk: 1-100 non-empty absolute-path strings. */

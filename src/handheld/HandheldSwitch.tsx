@@ -10,6 +10,8 @@ export function HandheldSwitch() {
   useEffect(() => {
     if (useful) return;
     const show = () => setUseful(true);
+    // The browser announces a controller once, which may have been on the project list.
+    if (navigator.getGamepads().some(Boolean)) show();
     window.addEventListener('gamepadconnected', show);
     return () => window.removeEventListener('gamepadconnected', show);
   }, [useful]);

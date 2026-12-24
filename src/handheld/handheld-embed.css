@@ -55,6 +55,8 @@ html[data-cc-ui='handheld'] :is(.cc-library-panel, .cc-inspector) { flex:1; widt
 html[data-cc-ui='handheld'] .cc-library-panel [style*='overflow-x: auto'] > button { flex:none; }
 html[data-cc-ui='handheld'] .cc-library-panel :is([style*='overflow-x: auto'], .cc-tpl-cats)::-webkit-scrollbar { display:none; }
 
+html[data-cc-ui='handheld'] .cc-preview-empty { width:auto; height:auto; min-width:12rem; min-height:9rem; font-size:.9375rem; }
+
 /* Media */
 html[data-cc-ui='handheld'] .cc-media-search { height:2.75rem; padding-left:.75rem; gap:.5rem; border-radius:.5rem; }
 html[data-cc-ui='handheld'] .cc-media-search input { height:100%; min-height:0 !important; font-size:.9375rem !important; }
@@ -94,3 +96,9 @@ html[data-cc-ui='handheld'] .cc-timeline-toolbar .cc-aspect-select { width:auto;
 html[data-cc-ui='handheld'] .cc-timeline-toolbar .cc-timeline-timecode { min-width:8.5rem; }
 html[data-cc-ui='handheld'] .cc-timeline-toolbar { --cc-timeline-control-gap:1px; padding-inline:2px; }
 html[data-cc-ui='handheld'] .cc-timeline-zoom { width:4rem; }
+/* Five controls share a head of fixed width: as wide as that allows, and as high as the row. */
+html[data-cc-ui='handheld'] .cc-track-head { padding:0 4px; }
+html[data-cc-ui='handheld'] .cc-track-head-controls { gap:0; }
+html[data-cc-ui='handheld'] .cc-track-name { font-size:13px; }
+html[data-cc-ui='handheld'] .cc-track-head-controls > button { flex:1 1 0; min-width:0; height:44px !important; }
+html[data-cc-ui='handheld'] .cc-track-head-controls > button > svg { width:18px; height:18px; }

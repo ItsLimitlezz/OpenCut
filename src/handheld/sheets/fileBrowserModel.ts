@@ -27,13 +27,17 @@ export function pathCrumbs(path: string): Crumb[] {
 
 export const parentPath = (path: string): string | null => pathCrumbs(path).at(-2)?.path ?? null;
 
-/** Folders first, then files by name the way people count: clip 2 before clip 10. */
+/** A home folder on Linux starts with dozens of these, in front of Videos. */
+const isHidden = (entry: AgentLocalMediaEntry): boolean => entry.name.startsWith('.');
+
+/** Folders first, then files by name the way people count: clip 2 before clip 10. Hidden ones come last. */
 export function arrangeEntries(entries: readonly AgentLocalMediaEntry[], kind: FileKind): AgentLocalMediaEntry[] {
   return entries
     .filter((entry) => kind === 'all' || entry.kind === 'directory' || entry.kind === kind
       // Moving and vector pictures have no filter of their own.
       || (kind === 'image' && (entry.kind === 'gif' || entry.kind === 'svg')))
     .sort((a, b) => Number(b.kind === 'directory') - Number(a.kind === 'directory')
+      || Number(isHidden(a)) - Number(isHidden(b))
       || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 }
 
@@ -46,9 +50,12 @@ export function formatSize(bytes: number): string {
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 }
 
+/** How the server words that refusal (server/local-path-import.ts): the desktop app hands errors over as text, without their code. */
+export const OUTSIDE_ROOTS_TEXT = '该路径不在已添加的本地素材目录中';
+
 /** What to tell the user, as an i18n key, when a folder will not open. Null: show the error itself. */
-export function browseProblem(code: unknown): string | null {
+export function browseProblem({ code, message }: { readonly code?: unknown; readonly message: string }): string | null {
   if (code === 'IMPORT_ROOTS_NOT_CONFIGURED') return '服务器还没有允许访问的文件夹。请设置 AGENT_IMPORT_ROOTS，或改用系统文件选择器。';
-  if (code === 'PATH_OUTSIDE_IMPORT_ROOTS') return '这个文件夹不在允许访问的范围内。请换一个文件夹，或改用系统文件选择器。';
+  if (code === 'PATH_OUTSIDE_IMPORT_ROOTS' || message.includes(OUTSIDE_ROOTS_TEXT)) return '这个文件夹不在允许访问的范围内。请换一个文件夹，或改用系统文件选择器。';
   return null;
 }

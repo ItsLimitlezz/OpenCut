@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatStatus } from '../components/chat/chatPanelController';
 import { ChatPanel } from '../components/chat/ChatPanel';
 import { PreviewPanel } from '../components/PreviewPanel';
@@ -17,6 +17,7 @@ import { showAppToast } from '../ui/appToast';
 import { ClipMenu } from './ClipMenu';
 import { HandheldTimeline, type HandheldTimelineControl, useFocusScope } from './deps';
 import { FileBrowserSheet } from './FileBrowserSheet';
+import { FocusLayer } from './FocusLayer';
 import { editorPadTarget, type PadHost } from './handheldPad';
 import { HandheldTopBar } from './HandheldTopBar';
 import { HintBar } from './HintBar';
@@ -32,6 +33,10 @@ import { TransportBar } from './TransportBar';
 import { TrimPreview } from './TrimPreview';
 import { useSheets } from './useSheets';
 
+// Opening a panel or moving a trim edge renders this shell; on a long timeline
+// these take seconds if they render along with it.
+const Chat = memo(ChatPanel);
+const TrackView = memo(HandheldTimeline);
 const McpGuideDialog = lazy(() => loadMcpGuideDialog().then((module) => ({ default: module.McpGuideDialog })));
 
 /** Route the controller to this workspace. The target is registered once and always reads the newest host. */
@@ -68,37 +73,43 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
   const [mcpOpen, setMcpOpen] = useState(false);
   const [clipMenuAt, setClipMenuAt] = useState<{ x: number; y: number } | null>(null);
   const sheets = useSheets(exportDialog ? exportDialog.onClose : null);
-  const { sheet, open: openSheet, close: closeSheet } = sheets;
+  const { sheet, open: openSheet, close: closeSheet, toggle: toggleSheet } = sheets;
   // A comment is written in the viewer's own popover, which a panel beside it would cover.
-  const timeline = { ...workspace.timeline, onReviewItem: (request: Parameters<NonNullable<TimelineProps['onReviewItem']>>[0]) => {
+  const timeline = useMemo<TimelineProps>(() => ({ ...workspace.timeline, onReviewItem: (request) => {
     closeSheet();
     workspace.timeline.onReviewItem?.(request);
-  } };
+  } }), [workspace.timeline, closeSheet]);
   const { state, shortcutApiRef, playerRef } = timeline;
   const openAgent = useCallback(() => openSheet('agent'), [openSheet]);
+  const toggleInspector = useCallback(() => toggleSheet('inspector'), [toggleSheet]);
+  const browseFiles = useCallback(() => setBrowsing(true), []);
   const agent = useAgentSheet(sheet === 'agent', openAgent, chatPanel.seed?.nonce);
   useEffect(() => bindAction('open-mcp-guide', () => setMcpOpen(true)), []);
 
   const hasSelection = !!state.selectedId;
   // Centred for the controller; the menu moves itself back onto the screen.
   const openClipMenu = () => { if (hasSelection) setClipMenuAt({ x: window.innerWidth / 2, y: window.innerHeight / 4 }); };
-  const context = drag ? 'trim' : sheet || browsing || quick || clipMenuAt ? 'sheet' : 'main';
+  const overlay = browsing || quick || !!clipMenuAt || mcpOpen || !!(exportDialog || workspace.settingsDialog
+    || workspace.designStylePanel || workspace.versionHistory || workspace.shortcutsDialog);
+  // The open panel has the focus, so it has the buttons too: A must not apply a trim from there.
+  const context = overlay || sheet ? 'sheet' : drag ? 'trim' : 'main';
   useWorkspacePad({
     context, control: controlRef, shortcutApi: shortcutApiRef, player: playerRef,
     closeSheet, stepSheet: sheets.step, openMenu: () => openSheet('menu'),
-    toggleQuickMenu: () => setQuick((open) => !open), openClipMenu,
+    openQuickMenu: () => setQuick(true), openClipMenu,
   });
 
   return (
     <div className="cc-editor-shell hh-workspace" data-sheet={sheet ?? undefined} data-docked={isDockedSheet(sheet) || undefined}>
-      <HandheldTopBar bar={topBar} sheet={sheet} chatStatus={agent.status} onToggleSheet={sheets.toggle} />
+      <HandheldTopBar bar={topBar} sheet={sheet} chatStatus={agent.status} onToggleSheet={toggleSheet} />
       <main className="hh-viewer" onClickCapture={(event) => {
         // The empty viewer's button opens the system's file picker; the file browser works with a controller.
         if (!(event.target as Element).closest('.cc-preview-empty')) return;
         event.stopPropagation();
-        setBrowsing(true);
+        browseFiles();
       }}>
-        <PreviewPanel {...previewPanel} inspectorOpen={sheet === 'inspector'} onToggleInspector={() => sheets.toggle('inspector')} />
+        {/* Its inspector button is only seen while no panel is open. */}
+        <PreviewPanel {...previewPanel} inspectorOpen={false} onToggleInspector={toggleInspector} />
         {drag && <TrimPreview drag={drag} state={state} />}
       </main>
       {sheet === 'timeline' ? <TimelineSheet workspace={workspace} onClose={closeSheet} /> : (
@@ -110,39 +121,37 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
               setClipMenuAt({ x: right, y: top });
             }} />
           <div className="hh-timeline-row">
-            <HandheldTimeline {...timeline} controlRef={controlRef} onTrimChange={setDrag} />
+            <TrackView {...timeline} controlRef={controlRef} onTrimChange={setDrag} />
           </div>
         </>
       )}
-      {sheets.libraryMounted && <LibrarySheet panel={libraryPanel} sheets={sheets} onBrowseFiles={() => setBrowsing(true)} />}
+      {sheets.libraryMounted && <LibrarySheet panel={libraryPanel} sheets={sheets} onBrowseFiles={browseFiles} />}
       {sheet === 'inspector' && <InspectorSheet workspace={workspace} onClose={closeSheet} />}
       {sheet === 'mixer' && <MixerSheet state={state} commands={timeline.commands} onClose={closeSheet} />}
       {/* Always mounted: unmounting the chat panel ends the run it is showing. */}
       <div ref={agent.ref} className="hh-sheet hh-sheet-docked hh-agent" data-hh-sheet="agent" hidden={sheet !== 'agent'}>
-        <ChatPanel {...chatPanel} collapsed={sheet !== 'agent'} onToggleCollapse={closeSheet} onStatusChange={agent.setStatus} />
+        <Chat {...chatPanel} collapsed={sheet !== 'agent'} onToggleCollapse={closeSheet} onStatusChange={agent.setStatus} />
       </div>
       {sheet === 'menu' && (
         <MenuSheet bar={topBar} onOpenSheet={openSheet} onOpenSettings={() => chatPanel.onOpenSettings?.()}
           onOpenMcpGuide={() => setMcpOpen(true)} onClose={closeSheet} />
       )}
-      <HintBar context={context} />
+      <HintBar context={context} overlay={overlay} />
       {browsing && <FileBrowserSheet ctx={chatPanel.ctx} panel={libraryPanel} onClose={() => setBrowsing(false)} />}
       {quick && (
         <QuickMenu canUndo={topBar.canUndo} canRedo={topBar.canRedo} hasSelection={hasSelection} onOpenSheet={openSheet}
           onClipMenu={openClipMenu} onClose={() => setQuick(false)} />
       )}
       <ClipMenu timeline={timeline} at={clipMenuAt} onClose={() => setClipMenuAt(null)} onAddedToChat={openAgent} />
-      <div className="hh-dialogs">
-        <Suspense fallback={null}>
-          {exportDialog && <ExportDialog {...exportDialog} />}
-          {workspace.settingsDialog && <SettingsDialog {...workspace.settingsDialog} />}
-          {workspace.designStylePanel && <DesignStylePanel {...workspace.designStylePanel} />}
-          {workspace.versionHistory && <VersionHistory {...workspace.versionHistory} />}
-          {workspace.shortcutsDialog && <ShortcutsDialog {...workspace.shortcutsDialog} />}
-          {mcpOpen && <McpGuideDialog onClose={() => setMcpOpen(false)} />}
-        </Suspense>
-        <AppToastHost />
-      </div>
+      <Suspense fallback={null}>
+        {exportDialog && <FocusLayer className="hh-dialogs"><ExportDialog {...exportDialog} /></FocusLayer>}
+        {workspace.settingsDialog && <FocusLayer className="hh-dialogs"><SettingsDialog {...workspace.settingsDialog} /></FocusLayer>}
+        {workspace.designStylePanel && <FocusLayer className="hh-dialogs"><DesignStylePanel {...workspace.designStylePanel} /></FocusLayer>}
+        {workspace.versionHistory && <FocusLayer className="hh-dialogs"><VersionHistory {...workspace.versionHistory} /></FocusLayer>}
+        {workspace.shortcutsDialog && <FocusLayer className="hh-dialogs"><ShortcutsDialog {...workspace.shortcutsDialog} /></FocusLayer>}
+        {mcpOpen && <FocusLayer className="hh-dialogs"><McpGuideDialog onClose={() => setMcpOpen(false)} /></FocusLayer>}
+      </Suspense>
+      <div className="hh-dialogs"><AppToastHost /></div>
     </div>
   );
 }

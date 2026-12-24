@@ -21,7 +21,7 @@ export interface PadHost {
   readonly closeSheet: () => void;
   readonly stepSheet: (direction: 1 | -1) => void;
   readonly openMenu: () => void;
-  readonly toggleQuickMenu: () => void;
+  readonly openQuickMenu: () => void;
   readonly openClipMenu: () => void;
 }
 
@@ -39,7 +39,7 @@ export function editorPadTarget(read: () => PadHost): PadTarget {
     'sheet-prev': (_, host) => host.stepSheet(-1),
     'sheet-next': (_, host) => host.stepSheet(1),
     'all-actions': (_, host) => host.openMenu(),
-    'quick-menu': (_, host) => host.toggleQuickMenu(),
+    'quick-menu': (_, host) => host.openQuickMenu(),
     'context-menu': (_, host) => host.openClipMenu(),
     split: (_, host) => { if (host.control.current) host.control.current.split(); else invokeAction('split', undefined, 'toolbar'); },
     'trim-commit': (_, host) => host.control.current?.commit(),

@@ -31,7 +31,12 @@ export function routePadEvent(event: PadEvent): void {
     target?.rest();
     return;
   }
-  const action = resolvePadAction(event, padContext(target?.context() ?? 'main'), effectivePadMap());
-  if (!action || runPadAction(action, event)) return;
+  const context = padContext(target?.context() ?? 'main');
+  const action = resolvePadAction(event, context, effectivePadMap());
+  if (!action) return;
+  // In the main view the menu is the selected clip's. Offered to the focused
+  // control first, the press would end there: nothing in that view has a menu.
+  const ownMenu = target && context === 'main' && action === 'context-menu';
+  if (!ownMenu && runPadAction(action, event)) return;
   target?.run(action, event.kind === 'axis' ? event.value : 1);
 }

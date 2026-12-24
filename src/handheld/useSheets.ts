@@ -50,15 +50,16 @@ export function useSheets(closeExport: (() => void) | null): Sheets {
     setOwn(null);
   }, []);
 
-  return useMemo(() => ({
-    sheet, libraryTab, libraryMounted, open, close,
+  // Stable functions: the panels that take them render only when their own content changes.
+  const steps = useMemo(() => ({
     // The panel changes tab by itself too, for example to the captions after an SRT import.
-    setLibraryTab: (tab) => {
+    setLibraryTab: (tab: LibraryTab) => {
       const target = SHEET_OF_TAB[tab];
       if (!target) libraryHome.current = tab;
       open(target ?? 'library');
     },
-    toggle: (next) => { if (live.current.sheet === next) close(); else open(next); },
-    step: (direction) => open(neighbourSheet(live.current.sheet, direction)),
-  }), [sheet, libraryTab, libraryMounted, open, close]);
+    toggle: (next: SheetId) => { if (live.current.sheet === next) close(); else open(next); },
+    step: (direction: 1 | -1) => open(neighbourSheet(live.current.sheet, direction)),
+  }), [open, close]);
+  return { sheet, libraryTab, libraryMounted, open, close, ...steps };
 }

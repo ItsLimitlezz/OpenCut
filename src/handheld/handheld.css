@@ -192,7 +192,8 @@ html[data-cc-ui='handheld'] *::-webkit-scrollbar { width:.375rem; height:.375rem
 html[data-cc-ui='handheld'] input[type='range'] { height:2.75rem !important; accent-color:var(--cc-accent); touch-action:pan-y; }
 
 /* File browser */
-.hh-files { position:fixed; inset:0; z-index:35; }
+/* The button hints stay in sight below. */
+.hh-files { position:fixed; inset:0 0 2.25rem; z-index:35; }
 .hh-files .hh-search { flex:0 1 19rem; }
 .hh-crumbs { display:flex; flex:1; justify-content:flex-start; min-width:0; overflow-x:auto; scrollbar-width:none; }
 .hh-crumbs button { flex:none; padding:0 .5rem; color:var(--cc-text-muted); white-space:nowrap; }
