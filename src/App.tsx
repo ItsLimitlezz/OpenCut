@@ -1,4 +1,6 @@
 
+import { lazy, Suspense, type ReactNode } from 'react';
+import { getUiMode } from './handheld/uiMode';
 import { useT } from './i18n/locale';
 import {
   useAgentBackendSync,
@@ -9,6 +11,8 @@ import { AppSplash, DashboardRoute, EditorRoute } from './app/AppViews';
 import { useInferenceWarmup } from './hooks/useInferenceWarmup';
 import { useUiScaleShortcuts } from './hooks/useUiScaleShortcuts';
 
+const HandheldRoot = lazy(() => import('./handheld/HandheldRoot').then((module) => ({ default: module.HandheldRoot })));
+
 export default function App() {
   const t = useT();
   const route = useAppRoute();
@@ -18,9 +22,10 @@ export default function App() {
   useUiScaleShortcuts();
   const { projects, refresh } = useProjects();
 
-  if (!projects) return <AppSplash text={t('加载中…')} />;
-  if (route.name === 'editor') {
-    return <EditorRoute route={route} projects={projects} refresh={refresh} />;
-  }
-  return <DashboardRoute projects={projects} refresh={refresh} />;
+  let screen: ReactNode;
+  if (!projects) screen = <AppSplash text={t('加载中…')} />;
+  else if (route.name === 'editor') screen = <EditorRoute route={route} projects={projects} refresh={refresh} />;
+  else screen = <DashboardRoute projects={projects} refresh={refresh} />;
+  if (getUiMode() !== 'handheld') return screen;
+  return <>{screen}<Suspense fallback={null}><HandheldRoot /></Suspense></>;
 }

@@ -1,0 +1,96 @@
+/*
+ * Desktop panels and dialogs inside the handheld layout: same markup, sizes for
+ * a thumb and for reading at arm's length. Most of them set small sizes inline,
+ * so these rules need !important. The picture, thumbnails of templates and the
+ * timeline lanes are left alone: their sizes are content, not interface.
+ *
+ * On windows wider than 1280 px the dialogs and the project list are zoomed as
+ * a whole, because their boxes are laid out in px. Panels are not: they place
+ * menus by screen position, which zoom would throw off. --hh-unit is the scale
+ * that still has to be applied by hand.
+ */
+html[data-cc-ui='handheld'] { --hh-unit:var(--hh-scale, 1); }
+html[data-cc-ui='handheld'] :is(.hh-dialogs > *, #root > div:has(> .cc-window-titlebar)) { --hh-unit:1; zoom:var(--hh-scale, 1); }
+html[data-cc-ui='handheld'] #root > div:has(> .cc-window-titlebar) { height:100% !important; }
+/* The input package writes its dialogs, keyboard and button list in px too. */
+html[data-cc-ui='handheld'] :is(.hh-dialog, .hh-osk, .hh-remap) { zoom:var(--hh-scale, 1); }
+/* Its key names and headings are set in rem by the shell, which the zoom would grow twice. */
+html[data-cc-ui='handheld'] .hh-remap :is(h3, kbd) { font-size:14px; }
+html[data-cc-ui='handheld'] .hh-osk { padding-inline:max(6px, calc(50vw / var(--hh-scale, 1) - 480px)); }
+html[data-cc-ui='handheld'] .hh-dialogs > * > :first-child { max-width:calc(96vw / var(--hh-scale, 1)) !important; max-height:calc(96vh / var(--hh-scale, 1)) !important; }
+/* The design style panel hangs from its top edge. */
+html[data-cc-ui='handheld'] .hh-dialogs [style*='top: 92px'] { top:56px !important; max-height:calc(100vh / var(--hh-scale, 1) - 68px) !important; }
+/* Larger controls make the export settings taller than the screen: they scroll, the export button stays. */
+html[data-cc-ui='handheld'] .cc-export-panel { display:flex; flex-direction:column; }
+html[data-cc-ui='handheld'] .cc-export-layout { flex:1; min-height:0; grid-template-rows:minmax(0, 1fr); }
+html[data-cc-ui='handheld'] .cc-export-main { min-height:0; }
+html[data-cc-ui='handheld'] .cc-export-sidebar { overflow-y:auto; }
+html[data-cc-ui='handheld'] :is(
+  .cc-library-panel, .cc-inspector, .cc-chat-panel, .cc-export-panel, .cc-window-titlebar, main:not(.hh-viewer),
+  .cc-modal, .cc-caption-style-menu, .cc-media-popover, .cc-chat-popover, .cc-track-create-menu, .cc-asset-menu-portal, .cc-media-blank-menu,
+  .cc-review-popover, .cc-timeline-toolbar, .hh-timeline-tabs, [role='dialog']:not([class*='hh-']), [style*='position: fixed']:not([class*='hh-'])
+) {
+  & :is(button, span, small, label, p, div, li, a, input, select, textarea, summary, strong, b, em, i, h3, h4, code, pre, td, th, output, figcaption, kbd):not(
+    .cc-preview-canvas *, [style*='font-size: 15'], [style*='font-size: 16'], [style*='font-size: 17'], [style*='font-size: 18'], [style*='font-size: 2']
+  ) { font-size:calc(14px * var(--hh-unit)) !important; line-height:1.4 !important; }
+  & :is(button, select, summary, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'])):not(.cc-preview-canvas *) {
+    min-width:calc(44px * var(--hh-unit)) !important; min-height:calc(44px * var(--hh-unit)) !important;
+  }
+  & input:is([type='checkbox'], [type='radio']) { flex:none; width:calc(24px * var(--hh-unit)) !important; height:calc(24px * var(--hh-unit)) !important; }
+  & a.cc-header-btn { width:calc(44px * var(--hh-unit)) !important; height:calc(44px * var(--hh-unit)) !important; }
+  & :is(button, summary) > svg, & button > span > svg:only-child { width:calc(20px * var(--hh-unit)); height:calc(20px * var(--hh-unit)); }
+  & button > span:has(> svg:only-child) { min-width:calc(20px * var(--hh-unit)); }
+}
+
+/* These pictures fill a box that cuts their focus ring off, so the box carries it. */
+html[data-cc-ui='handheld'] :is(.cc-asset-thumb-wrap, main > div > div > div):has(> button:first-child:is(:focus-visible, [data-hh-focus])) {
+  outline:2px solid var(--cc-accent); outline-offset:2px;
+}
+
+/* The sheet header has these. */
+html[data-cc-ui='handheld'] :is(.cc-main-tabs, .cc-insp-header) { display:none !important; }
+html[data-cc-ui='handheld'] :is(.cc-library-panel, .cc-inspector) { flex:1; width:100% !important; min-height:0; border:0 !important; }
+
+/* Tab rows scroll sideways instead of squeezing their labels together. */
+html[data-cc-ui='handheld'] .cc-library-panel [style*='overflow-x: auto'] > button { flex:none; }
+html[data-cc-ui='handheld'] .cc-library-panel :is([style*='overflow-x: auto'], .cc-tpl-cats)::-webkit-scrollbar { display:none; }
+
+/* Media */
+html[data-cc-ui='handheld'] .cc-media-search { height:2.75rem; padding-left:.75rem; gap:.5rem; border-radius:.5rem; }
+html[data-cc-ui='handheld'] .cc-media-search input { height:100%; min-height:0 !important; font-size:.9375rem !important; }
+html[data-cc-ui='handheld'] .cc-media-grid { padding:.25rem; }
+html[data-cc-ui='handheld'] .cc-media-grid.grid :is(.cc-asset-card, .cc-folder-card, .cc-add-solid-canvas-card) { max-width:none; height:auto; }
+html[data-cc-ui='handheld'] :is(.cc-asset-name, .cc-media-entry-name) { min-height:0 !important; padding:.375rem .25rem 0 !important; }
+html[data-cc-ui='handheld'] :is(.cc-asset-favorite, .cc-asset-more, .cc-folder-more, .cc-asset-transcribe, .cc-template-favorite, .cc-template-more) {
+  top:0; opacity:1; background:none; color:#fff; filter:drop-shadow(0 0 .125rem #000);
+}
+html[data-cc-ui='handheld'] :is(.cc-asset-favorite, .cc-template-favorite) { left:0; }
+html[data-cc-ui='handheld'] :is(.cc-asset-more, .cc-folder-more, .cc-template-more) { right:0; }
+html[data-cc-ui='handheld'] .cc-asset-transcribe { right:2.75rem; }
+html[data-cc-ui='handheld'] :is(.cc-asset-duration, .cc-asset-ratio) { padding:0 .25rem; border:0; font-size:.8125rem !important; }
+
+/* Inspector */
+html[data-cc-ui='handheld'] .cc-insp-body { padding:.75rem 1rem 1.25rem; }
+html[data-cc-ui='handheld'] .cc-insp-row { grid-template-columns:7rem minmax(3rem, 1fr) auto; gap:.75rem; min-height:2.75rem; }
+
+html[data-cc-ui='handheld'] .cc-inspector button { text-align:center; justify-content:center; }
+
+/* Agent */
+html[data-cc-ui='handheld'] .cc-chat-onboarding h2 { font-size:1.125rem; line-height:1.35; }
+html[data-cc-ui='handheld'] .cc-chat-header { min-height:3.25rem; }
+html[data-cc-ui='handheld'] .cc-chat-onboarding { max-width:36rem; transform:none; }
+html[data-cc-ui='handheld'] .cc-chat-starter-list { display:grid; grid-template-columns:1fr 1fr; column-gap:1rem; }
+
+/* Library cards; the grid's row height comes from libraryCardGrid.ts. */
+html[data-cc-ui='handheld'] .cc-template-card { max-width:none; height:100%; display:flex; flex-direction:column; }
+html[data-cc-ui='handheld'] .cc-template-add { flex:1; min-height:0; display:flex; flex-direction:column; }
+html[data-cc-ui='handheld'] .cc-template-thumb { flex:1; height:auto; min-height:0; }
+html[data-cc-ui='handheld'] .cc-template-ratio { font-size:.8125rem !important; }
+
+/* Full timeline */
+html[data-cc-ui='handheld'] .cc-timeline-toolbar { height:auto !important; min-height:3rem; }
+html[data-cc-ui='handheld'] .cc-timeline-toolbar :is(.cc-track-create, .cc-mic-group) { width:auto; height:auto; flex:none; }
+html[data-cc-ui='handheld'] .cc-timeline-toolbar .cc-aspect-select { width:auto; min-width:2.75rem; height:2.75rem; }
+html[data-cc-ui='handheld'] .cc-timeline-toolbar .cc-timeline-timecode { min-width:8.5rem; }
+html[data-cc-ui='handheld'] .cc-timeline-toolbar { --cc-timeline-control-gap:1px; padding-inline:2px; }
+html[data-cc-ui='handheld'] .cc-timeline-zoom { width:4rem; }

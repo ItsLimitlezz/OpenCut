@@ -8,6 +8,7 @@ import editor from './editor';
 import exportPanel from './exportPanel';
 import fx from './fx';
 import generate from './generate';
+import handheld from './handheld';
 import library from './library';
 import media from './media';
 import products from './products';
@@ -22,5 +23,5 @@ import transcript from './transcript';
 export const EN: Record<string, string> = Object.assign(
   {},
   audio, captions, chat, components, editor, exportPanel, fx, generate,
-  library, media, products, progress, review, script, settings, timeline, topbar, transcript,
+  handheld, library, media, products, progress, review, script, settings, timeline, topbar, transcript,
 );

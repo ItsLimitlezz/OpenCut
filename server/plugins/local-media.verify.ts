@@ -125,6 +125,8 @@ try {
     'only supported media and directories are listed',
   );
   assert.equal(listing.truncated, false);
+  const start = await json(await post(LOCAL_MEDIA_BROWSE_PATH, {}));
+  assert.equal(start.path, root, 'without a path, browsing starts in the allowed folder when home is not one');
   const search = await json(await post(
     LOCAL_MEDIA_BROWSE_PATH, { path: root, recursive: true, query: 'take', kind: 'audio' },
   ));

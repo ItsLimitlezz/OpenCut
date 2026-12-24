@@ -15,9 +15,7 @@ import { MissingMediaBanner, MusicModelsNotice, RelinkAllDialog } from './MediaP
 import {
   MediaPoolDialogs,
   useMediaListDialogFocus,
-  type MediaAssetDeleteState,
-  type MediaFolderDeleteState,
-  type MediaPromptState,
+  type MediaAssetDeleteState, type MediaFolderDeleteState, type MediaPromptState,
 } from './MediaPoolDialogs';
 import { MediaPoolGrid, type MediaGridEntry } from './MediaPoolGrid';
 import { useAssetMenu, type AssetMenuPosition } from './useAssetMenu';
@@ -38,6 +36,8 @@ interface MediaPoolPanelProps {
   offlineAssetIds: ReadonlySet<string>;
   onAssetLoadError: (asset: MediaAsset) => void;
   onImport: ImportMedia;
+  /** Opens the handheld file browser where the desktop opens the system's file picker. */
+  onBrowseFiles?: () => void;
   onImportMobile: (record: MobileUploadRecord) => Promise<void>;
   directoryImport: UseDirectoryImportState;
   directoryImportError: string | null;
@@ -66,7 +66,7 @@ interface MediaPoolPanelProps {
 
 export function MediaPoolPanel({
   semanticScopeId, assets, folders, fps, usedAssetIds, offlineAssetIds, onAssetLoadError,
-  onImport, onImportMobile, directoryImport, directoryImportError, onAddAsset, onAddAssetsToTimeline, onAddAssetsToChat, onCreateFolder, onRenameFolder,
+  onImport, onBrowseFiles, onImportMobile, directoryImport, directoryImportError, onAddAsset, onAddAssetsToTimeline, onAddAssetsToChat, onCreateFolder, onRenameFolder,
   onDeleteFolder, onMoveAssets, onRenameAsset, onRenameAssets, onSetFavorite, onSetAssetsFavorite, onRemoveAsset, onRemoveAssets, onPasteAssets, onRelinkAsset, onAddSolid, onTranscribe,
 }: MediaPoolPanelProps) {
   const t = useT();
@@ -77,6 +77,7 @@ export function MediaPoolPanel({
     inputRef, busy, setBusy, uploadRatio, scanProgress, normalizationStatus, cancelImport, canPickDirectory,
     pickFiles, pickDirectory, handleDrop,
   } = fileImport;
+  const browseFiles = onBrowseFiles ?? (() => inputRef.current?.click());
   const { available: canWatchDirectory, busy: watchBusy, activeWatch, start: startWatch, stop: stopWatch } = directoryImport;
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<MediaSortKey>('newest');
@@ -358,7 +359,7 @@ export function MediaPoolPanel({
         semanticOpenRequest={semanticOpenRequest}
         onQueryChange={setQuery}
         onSemanticResults={onSemanticResults}
-        onUpload={() => inputRef.current?.click()}
+        onUpload={browseFiles}
         onPickFolder={canPickDirectory ? () => void pickDirectory(currentFolderId) : undefined}
         onWatchFolder={canWatchDirectory ? () => void startWatch() : undefined} onStopWatch={() => void stopWatch()}
         watchingFolder={activeWatch?.directoryName ?? null} watchBusy={watchBusy}
@@ -450,7 +451,7 @@ export function MediaPoolPanel({
           paste: onPasteAssets, setSelected,
           openSemanticSearch: () => setSemanticOpenRequest((value) => value + 1),
           openMobileUpload: () => setPhoneScope(semanticScopeId),
-          inputRef, createFolder: () => createFolder(() => undefined),
+          browseFiles, createFolder: () => createFolder(() => undefined),
           setView, setSort, setType,
         }}
       />
