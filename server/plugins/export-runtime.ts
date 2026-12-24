@@ -23,6 +23,8 @@ import {
   getGenerationJobSnapshot,
   type UpdateGenerationJob,
 } from './generation-jobs.ts';
+import { getStoredEntry } from './project-store.ts';
+import { isUnresolvedExportRecovery } from './project-store-export-recovery.ts';
 import { TaskLimiter, type ReleaseTaskPermit } from '../task-limiter.ts';
 
 const DEFAULT_MAX_ACTIVE_EXPORTS = 1;
@@ -125,7 +127,14 @@ export async function unlinkWithRetry(path: string, attempts = 3, delayMs = 100)
   }
 }
 
-/** Remove only expired async-export artifacts; ordinary user media is never matched. */export async function cleanupStaleExportFiles(
+/** True for a render that the editor still offers to its user. */
+export async function retainUnresolvedExportRecovery(renderId: string): Promise<boolean> {
+  const { value } = await getStoredEntry(`export-recovery:${renderId}`);
+  return isUnresolvedExportRecovery(value, renderId);
+}
+
+/** Remove only expired async-export artifacts; ordinary user media is never matched. */
+export async function cleanupStaleExportFiles(
   directory: string,
   options: CleanupStaleExportOptions = {},
 ): Promise<number> {
@@ -141,7 +150,8 @@ export async function unlinkWithRetry(path: string, attempts = 3, delayMs = 100)
 
   let removed = 0;
   for (const entry of entries) {
-    const match = entry.isFile() ? EXPORT_JOB_FILENAME.exec(entry.name) : null;
+    // A copy with another frame rate, which would have replaced the export, counts as the export.
+    const match = entry.isFile() ? EXPORT_JOB_FILENAME.exec(entry.name.replace(/\.retimed\.\w+$/, '')) : null;
     if (!match) continue;
     const path = join(directory, entry.name);
     try {

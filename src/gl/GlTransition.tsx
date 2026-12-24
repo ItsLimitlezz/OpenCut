@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AbsoluteFill, Img, OffthreadVideo, Video, continueRender, delayRender, getRemotionEnvironment, useCurrentFrame, useVideoConfig } from 'remotion';
+import { flushSync } from 'react-dom';
+import { AbsoluteFill, Img, Internals, OffthreadVideo, Video, continueRender, delayRender, getRemotionEnvironment, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Video as MediaVideo } from '@remotion/media';
 import { createGlRuntime, type GlRuntime } from './runtime';
 import { cubeSettled, ensureCube } from './fx/cube';
@@ -133,6 +134,8 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const rendering = getRemotionEnvironment().isRendering;
+  // An export of the sound alone mounts no pictures, so waiting for them would never end.
+  const pictures = Internals.useVideoEnabled();
   const runtimeDecoder = useRuntimeVideoDecoder();
   const inputDecoder = rendering ? runtimeDecoder : null;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -190,7 +193,7 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !def) return;
+    if (!canvas || !def || !pictures) return;
     // Headless export waits for both sources and LUTs. Player preview keeps the
     // effect-aware timeline composition visible until an exact GL frame exists.
     const handle = rendering ? delayRender(`gl-transition ${type} f${frame}`) : null;
@@ -233,6 +236,13 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
     for (const { def: effect } of activeEffects) {
       if (effect.cube) void ensureCube(effect.cube);
     }
+    let waited = false;
+    // The re-render that the outcome of a frame causes makes each clip hand over its sound anew. In
+    // a render it must come before the frame is released: later, that frame would be silent.
+    const commit = (change: () => void) => {
+      if (rendering && waited) flushSync(change);
+      else change(); // Still inside the effect, where React does the same by itself.
+    };
     let waitingReported = false;
     const reportWaiting = () => {
       if (waitingReported) return;
@@ -257,6 +267,7 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
         || activeEffects.some(({ def: effect }) => effect.cube && !cubeSettled(effect.cube))) {
         hideCanvas();
         reportWaiting();
+        waited = true;
         wait.schedule(tick);
         return;
       }
@@ -314,17 +325,21 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
           { outgoing: outgoingOpacity, incoming: incomingOpacity },
         );
         canvas.style.opacity = '1';
-        if (!hasRenderedFrameRef.current) {
-          hasRenderedFrameRef.current = true;
-          setHasRenderedFrame(true);
-        }
-        report('ready');
+        commit(() => {
+          if (!hasRenderedFrameRef.current) {
+            hasRenderedFrameRef.current = true;
+            setHasRenderedFrame(true);
+          }
+          report('ready');
+        });
       } catch (error) {
         const reason = glPreviewFailureReason(error);
         failedAdapterRef.current = { definitionKey, reason };
         disposeRuntimeSlot(runtimeRef);
-        hideCanvas();
-        report('fallback', reason);
+        commit(() => {
+          hideCanvas();
+          report('fallback', reason);
+        });
         console.error('[gl-transition]', error);
       }
       finish();
@@ -337,7 +352,7 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
   }, [
     definitionKey, def, direction, fit, fps, frame, height, incoming, incomingBackgroundFill, inCapturedRef,
     incomingEffects, L, onPreviewStatus, onReadyChange, outCapturedRef, outgoing, outgoingBackgroundFill, outgoingEffects,
-    previewTargetId, rendering, staging, type, width, windowStart,
+    pictures, previewTargetId, rendering, staging, type, width, windowStart,
   ]);
 
   useEffect(() => () => {

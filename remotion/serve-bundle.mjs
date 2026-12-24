@@ -3,10 +3,12 @@
 // at the live upload directory. render.mjs consumes getServeUrl(); the two
 // exported setters are re-exported from there so import sites are unchanged.
 import { bundle } from '@remotion/bundler';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { cp, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ENTRY_POINT = path.join(REPO_ROOT, 'remotion', 'index.ts');
@@ -19,6 +21,10 @@ const UPLOAD_DIR = path.join(PUBLIC_DIR, 'media', 'uploads');
 // Bundling is expensive (webpack over the whole app + @babel/standalone), so we
 // build the serve bundle once and reuse the serveUrl across every render.
 let bundlePromise;
+/** The worker that builds the serve bundle right now. */
+let builder;
+/** How Node ends a thread that has nothing left to do while its module still awaits something. */
+const NEVER_SETTLED = 13;
 
 // Desktop packaging version: There is no src/ source code and webpack at runtime, and the serve bundle is pre-packaged during the packaging period.
 // Point in via CC_REMOTION_BUNDLE at startup (writable directory - uploads symlink needs to be written in);
@@ -37,12 +43,14 @@ async function buildServeUrl() {
   // Create the temp bundle dir up front, mirroring @remotion/bundler's own
   // mkdtemp pattern, so a failed build (e.g. ENOSPC while copying assets/)
   // can remove its partial output instead of leaking it into the OS temp dir.
-  const outDir = await mkdtemp(path.join(tmpdir(), 'remotion-webpack-bundle-'));
-  let serveUrl;
+  const serveUrl = await mkdtemp(path.join(tmpdir(), 'remotion-webpack-bundle-'));
   try {
-    serveUrl = await buildBundle(outDir);
+    let code = await buildInWorker(serveUrl);
+    // webpack waits forever when another process finishes writing the same cache first.
+    if (code === NEVER_SETTLED) code = await buildInWorker(serveUrl);
+    if (code !== 0) throw new Error('The render bundle was not finished.');
   } catch (error) {
-    await rm(outDir, { recursive: true, force: true }).catch(() => {});
+    await rm(serveUrl, { recursive: true, force: true }).catch(() => {});
     throw error;
   }
   // Live-link runtime uploads: push_asset / upload / paste / image-gen write files
@@ -54,8 +62,15 @@ async function buildServeUrl() {
   return serveUrl;
 }
 
+/** webpack keeps its thread busy for many seconds, and on the main thread a server could answer nobody meanwhile. */
+async function buildInWorker(outDir) {
+  builder = new Worker(path.join(REPO_ROOT, 'remotion', 'serve-bundle-worker.mjs'), { workerData: outDir });
+  const [code] = await once(builder, 'exit').finally(() => { builder = undefined; }); // Rejects with the error of the worker.
+  return code;
+}
+
 /** webpack hits the serve bundle + public override (not relink - that's a runtime responsibility).*/
-async function buildBundle(outDir) {
+export async function buildBundle(outDir) {
   const serveUrl = await bundle({
     entryPoint: ENTRY_POINT,
     // Product static at assets/ (same URL paths as before when under public/).
@@ -98,6 +113,7 @@ export async function disposeServeBundle() {
   bundlePromise = undefined;
   uploadsLive = false;
   linkedDir = null;
+  await builder?.terminate(); // A build that has not finished removes its own output.
   const serveUrl = await pending.catch(() => null);
   if (!serveUrl) return;
   // media/uploads is normally a symlink (junction on Windows) to the live
@@ -153,7 +169,9 @@ export async function getServeUrl() {
     });
     bundlePromise = guarded;
   }
-  const serveUrl = await bundlePromise;
+  const current = bundlePromise;
+  const serveUrl = await current;
+  if (bundlePromise !== current) throw new Error('The render bundle was deleted.'); // By disposeServeBundle().
   const dir = uploadsDirProvider();
   if (uploadsLive && dir !== linkedDir) {
     await relinkUploads(serveUrl); // MEDIA_DIR changes during runtime (the normal path is.env change→machine restart)

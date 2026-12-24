@@ -3,14 +3,13 @@ import {
   cleanupStaleExportFiles,
   EXPORT_JOB_RETENTION_MS,
   exportJobResultName,
+  retainUnresolvedExportRecovery,
   unlinkWithRetry,
 } from './export-runtime.ts';
 import {
   registerGenerationCleanupPolicy,
   registerGenerationRetentionGuard,
 } from './generation-jobs.ts';
-import { getStoredEntry } from './project-store.ts';
-import { isUnresolvedExportRecovery } from './project-store-export-recovery.ts';
 import { resolveUploadFile, uploadDir } from '../media-dir.ts';
 import { setUploadsDirProvider } from './export-rendering.ts';
 import {
@@ -25,12 +24,9 @@ import {
 export { EXPORT_FPS_OPTIONS, EXPORT_RESOLUTIONS, exportScale, validateVideoParams } from './export-plan.ts';
 export type { ExportResolution } from './export-plan.ts';
 
-async function retainUnresolvedExportRecovery(renderId: string): Promise<boolean> {
-  const stored = await getStoredEntry(`export-recovery:${renderId}`);
-  return stored.found && isUnresolvedExportRecovery(stored.value, renderId);
-}
-
-export function exportPlugin(): Plugin {
+/** What startExportJob relies on, for the plugin and for a service that does not mount it. */
+export function prepareServerExports(): void {
+  setUploadsDirProvider(uploadDir);
   registerGenerationCleanupPolicy('server-export', async (result) => {
     const name = exportJobResultName(result.path, result.assetId);
     if (!name) throw new Error(`refusing to clean invalid server export result ${result.path}`);
@@ -38,10 +34,13 @@ export function exportPlugin(): Plugin {
     if (file) await unlinkWithRetry(file);
   });
   registerGenerationRetentionGuard('server-export', retainUnresolvedExportRecovery);
+}
+
+export function exportPlugin(): Plugin {
+  prepareServerExports();
   return {
     name: 'openchatcut-export',
     configureServer(server) {
-      setUploadsDirProvider(uploadDir);
       const cleanStaleExports = () => cleanupStaleExportFiles(uploadDir(), {
           shouldRetain: retainUnresolvedExportRecovery,
           onError: (path, error) => server.config.logger.warn(

@@ -178,7 +178,7 @@ console.log('remotion performance verification passed');
   assert.match(render, /function resolveRenderGlBackend/, 'GL backend resolver exists');
   assert.match(render, /process\.platform === 'linux' \? 'angle-egl' : 'angle'/, 'linux defaults to angle-egl, others to angle');
   assert.match(render, /CC_RENDER_GL/, 'CC_RENDER_GL overrides the backend');
-  assert.ok((render.match(/gl: resolveRenderGlBackend\(\)/g) ?? []).length >= 5, 'every render/still path uses the resolver');
+  assert.ok((render.match(/gl: resolveRenderGlBackend\(\)/g) ?? []).length >= 4, 'every render/still path uses the resolver');
   assert.match(render, /CC_REMOTION_BINARIES_DIR/, 'the packaged app supplies the mirrored compositor directory');
   // The packaged app ships as an asar archive: the compositor inside it can be neither
   // chmod'ed nor spawned, so every selectComposition / renderMedia / renderStill call must

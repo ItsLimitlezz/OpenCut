@@ -14,6 +14,8 @@ import { acceptExportSubmission } from '../../server/plugins/export-submission.t
 import { h264RenderOptions, renderTimeline, setUploadsDirProvider } from '../../server/plugins/export-rendering.ts';
 import { uploadDir } from '../../server/media-dir.ts';
 import { exportOutputSize, retimeFps, withExportPermit } from '../../server/plugins/export-runtime.ts';
+// @ts-expect-error — plain .mjs render pipeline has no .d.ts
+import { disposeServeBundle } from '../../remotion/serve-bundle.mjs';
 import { GLOBAL_FLAGS, parseFrames, projectReference } from './common.ts';
 
 const FLAGS = [
@@ -137,6 +139,7 @@ export async function runRenderCommand(commandLine: CommandLine, json: boolean):
     await unlink(partial).catch(() => {});
     throw error;
   } finally {
+    await disposeServeBundle().catch(() => undefined);
     await submission.cleanup();
   }
 

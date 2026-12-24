@@ -5,6 +5,7 @@
 // natively and no template porting is needed.
 import { makeCancelSignal, openBrowser, RenderInternals, selectComposition, renderMedia, renderStill } from '@remotion/renderer';
 import { rm } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   h264FfmpegOverride,
   remotionHardwareAcceleration,
@@ -91,8 +92,16 @@ export async function withAbortableCompositionSelection({
     browserExecutable: browserExecutable(),
     chromiumOptions: { gl: resolveRenderGlBackend() },
   });
+  // selectComposition starts its own server while its tab opens and never stops it when the tab
+  // fails to open, so an abort lets that tab open first. The limit is for a browser that hangs.
+  const { newPage } = browser;
+  let openingTab;
+  browser.newPage = (options) => openingTab = newPage.call(browser, options);
   let closePromise;
-  const closeBrowser = () => closePromise ??= Promise.resolve(browser.close({ silent: true })).catch(() => undefined);
+  const closeBrowser = () => closePromise ??= Promise.race([openingTab, delay(5_000, undefined, { ref: false })])
+    .catch(() => undefined)
+    .then(() => browser.close({ silent: true }))
+    .catch(() => undefined);
   const onAbort = () => { void closeBrowser(); };
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
@@ -372,8 +381,6 @@ export async function renderClip({
  * @param {import('../src/editor/types').TimelineState} args.state
  * @param {number[]} args.frames  frame numbers to render
  * @param {number} [args.longEdge] Optional target for individually delivered media frames
- * @param {unknown} [args.puppeteerInstance] Reused headless browser (when rendering thumbnails in batches
- *   Every cold start of Chrome is too slow); the caller passes in openBrowser once and closes it after use.
  * @param {AbortSignal} [args.signal]
  */
 /** Cap stills per call (contact-sheet path further compresses into one image). */
@@ -385,7 +392,6 @@ export async function renderTimelineStills({
   timelineId,
   frames,
   longEdge,
-  puppeteerInstance,
   signal,
 }) {
   if (!state || !Array.isArray(state.items)) throw new Error('renderTimelineStills: state.items required');
@@ -396,54 +402,39 @@ export async function renderTimelineStills({
   const serveUrl = await getServeUrl();
   signal?.throwIfAborted();
   const inputProps = serverInputProps({ state, project, timelineId });
-  // Reuse one browser for the batch when caller doesn't pass one — opening Chrome
-  // per frame was the dominant cost of view_*_frames.
-  const ownBrowser = !puppeteerInstance;
-  const browser = puppeteerInstance ?? await openBrowser('chrome', {
-    browserExecutable: browserExecutable(),
-    chromiumOptions: { gl: resolveRenderGlBackend() },
-  });
-  const closeOnAbort = () => {
-    if (ownBrowser) void browser.close({ silent: true }).catch(() => undefined);
-  };
-  signal?.addEventListener('abort', closeOnAbort, { once: true });
-  try {
-    signal?.throwIfAborted();
-    const composition = await selectComposition({
+  // One browser for the whole batch: opening Chrome per frame was the dominant cost of view_*_frames.
+  return withAbortableCompositionSelection({
+    signal,
+    selectionOptions: {
       serveUrl, id: COMPOSITION_ID, inputProps,
-      puppeteerInstance: browser,
       browserExecutable: browserExecutable(),
       binariesDirectory: binariesDirectory(),
       timeoutInMilliseconds: renderTimeoutInMilliseconds(),
-    });
-    signal?.throwIfAborted();
-    const out = [];
-    const list = frames.slice(0, STILL_MAX_FRAMES);
-    for (const frame of list) {
-      signal?.throwIfAborted();
-      const f = Math.max(0, Math.min(composition.durationInFrames - 1, Math.round(frame)));
-      const { buffer } = await renderStill({
-        serveUrl, composition, inputProps, frame: f,
-        imageFormat: 'jpeg', jpegQuality: 72,
-        // Slightly smaller cells when many frames → cheaper vision payload
-        scale: longEdge ? longEdge / Math.max(composition.width, composition.height)
-          : (list.length > 6 ? 480 : 640) / composition.width,
-        chromiumOptions: { gl: resolveRenderGlBackend() },
-        browserExecutable: browserExecutable(),
-        binariesDirectory: binariesDirectory(),
-        offthreadVideoThreads: offthreadVideoThreads(),
-        output: null,
-        puppeteerInstance: browser,
-        timeoutInMilliseconds: renderTimeoutInMilliseconds(),
-      });
-      signal?.throwIfAborted();
-      out.push({ frame: f, base64: buffer.toString('base64') });
-    }
-    return out;
-  } finally {
-    signal?.removeEventListener('abort', closeOnAbort);
-    if (ownBrowser) {
-      try { await browser.close({ silent: true }); } catch { /* ignore */ }
-    }
-  }
+    },
+    run: async (composition, browser) => {
+      const out = [];
+      const list = frames.slice(0, STILL_MAX_FRAMES);
+      for (const frame of list) {
+        signal?.throwIfAborted();
+        const f = Math.max(0, Math.min(composition.durationInFrames - 1, Math.round(frame)));
+        const { buffer } = await renderStill({
+          serveUrl, composition, inputProps, frame: f,
+          imageFormat: 'jpeg', jpegQuality: 72,
+          // Slightly smaller cells when many frames → cheaper vision payload
+          scale: longEdge ? longEdge / Math.max(composition.width, composition.height)
+            : (list.length > 6 ? 480 : 640) / composition.width,
+          chromiumOptions: { gl: resolveRenderGlBackend() },
+          browserExecutable: browserExecutable(),
+          binariesDirectory: binariesDirectory(),
+          offthreadVideoThreads: offthreadVideoThreads(),
+          output: null,
+          puppeteerInstance: browser,
+          timeoutInMilliseconds: renderTimeoutInMilliseconds(),
+        });
+        signal?.throwIfAborted();
+        out.push({ frame: f, base64: buffer.toString('base64') });
+      }
+      return out;
+    },
+  });
 }

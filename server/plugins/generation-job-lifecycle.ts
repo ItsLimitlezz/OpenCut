@@ -117,7 +117,10 @@ async function runGenerationJob(job: GenerationJob, task: GenerationJobTask, opt
       job.id,
       async (next) => {
         applyProgress(job, next);
-        await persistJobs();
+        // Not every task waits for this, so a rejection would end the whole process.
+        await persistJobs().catch((error) => {
+          console.warn(`[generation-job] failed to persist progress of ${job.id}: ${error instanceof Error ? error.message : String(error)}`);
+        });
       },
       async (url, resume, resultIndex) => {
         job.resumeDownloadUrl = url;
