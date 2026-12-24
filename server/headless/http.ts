@@ -18,6 +18,7 @@ import { recoverJobs, resumeJobs, stopJobs } from './jobs.ts';
 import { removeStaleRenders } from './kinds/export.ts';
 import { handleHeadlessMcp } from './mcp.ts';
 import { recoverImports, stopImports } from './media-import.ts';
+import { startPreviews, stopPreviews } from './previews.ts';
 import { recoverProposals } from './proposals.ts';
 import { removeRecordsOf, removeUnfinishedRecords } from './records.ts';
 import { OPERATIONS } from './registry.ts';
@@ -187,7 +188,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
       try {
         await removeUnfinishedRecords();
         await Promise.all([
-          recoverUploads(), recoverImports(), recoverArtifacts(), recoverJobs(), recoverProposals(), releaseInterruptedEdits(),
+          recoverUploads(), recoverImports(), recoverArtifacts(), recoverJobs(), recoverProposals(), releaseInterruptedEdits(), startPreviews(),
         ]);
         startFrames();
         await tidy();
@@ -217,7 +218,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
       clearInterval(tidying);
       // First, or a run would take the end of what it waits for as an answer.
       await stopAgentRuns();
-      await Promise.all([stopJobs(), stopActions(), stopImports(), stopFrames()]).finally(release);
+      await Promise.all([stopJobs(), stopActions(), stopImports(), stopFrames(), stopPreviews()]).finally(release);
     },
   };
 }

@@ -142,6 +142,18 @@ function sourceFinder(): (root: object, report: (finding: Finding) => void) => v
   };
 }
 
+/** Every text of a document that could open a file or an address: as a whole, or somewhere inside when it is code. */
+export function textsThatOpen(doc: object): Array<{ readonly text: string; readonly isCode: boolean }> {
+  const texts: Array<{ text: string; isCode: boolean }> = [];
+  sourceFinder()(doc, ({ place, text }) => {
+    const isCode = place === CODE || place === SHADER;
+    texts.push({ text, isCode });
+    const plain = unescaped(text);
+    if (plain !== text) texts.push({ text: plain, isCode });
+  });
+  return texts;
+}
+
 /** Refuse an edit that would make the renderer read a file, fetch a URL or run code
  *  the project did not already have. Imports set newMedia: their files are approved. */
 export function assertAllowedSources(

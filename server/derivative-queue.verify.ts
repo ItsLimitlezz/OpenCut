@@ -90,6 +90,7 @@ function fakeResponse(): { res: ServerResponse; seen: FakeResponse; headers: Rec
     get destroyed() { return seen.destroyed; },
     get writableEnded() { return seen.writableEnded; },
     setHeader(name: string, value: string) { headers[name.toLowerCase()] = String(value); },
+    removeHeader(name: string) { delete headers[name.toLowerCase()]; },
     end(chunk?: string) { seen.body = String(chunk ?? ''); seen.writableEnded = true; },
   };
   return { res: res as unknown as ServerResponse, seen, headers };

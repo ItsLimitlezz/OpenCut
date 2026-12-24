@@ -4,6 +4,7 @@
 
 import type { ExportResolution } from '../export/mediaSettings';
 import type { VideoBitrateMode } from '../export/bitrate';
+import { hostedPage } from '../hosted/hostedMode';
 
 export type QualityMode = 'balanced' | 'master';
 
@@ -44,8 +45,9 @@ function readPreviewSourceInitial(): PreviewSourceMode {
     const raw = localStorage.getItem(PREVIEW_SOURCE_KEY);
     if (raw === 'auto' || raw === 'original' || raw === 'proxy') return raw;
   } catch { /* private mode */ }
-  // Keep existing projects on their original media unless the user opts in.
-  return 'original';
+  // Keep existing projects on their original media unless the user opts in. From a server far away
+  // the originals would not play smoothly.
+  return hostedPage() ? 'auto' : 'original';
 }
 
 function emit(): void {

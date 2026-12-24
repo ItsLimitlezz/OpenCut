@@ -18,6 +18,8 @@ export interface PreviewSourceProbe {
   codec: string;
   longGop: boolean;
   unstableCodec: boolean;
+  /** Set when the picture has transparent parts, which a copy would lose. */
+  alpha?: true;
 }
 
 export interface PreviewProcessOutput { stdout: string; stderr: string }
@@ -94,12 +96,12 @@ export async function probePreviewSource(file: string, signal: AbortSignal): Pro
   const { stdout } = await runPreviewProcess(ffprobeBin(), [
     '-v', 'error', '-select_streams', 'v:0', '-skip_frame', 'nokey',
     '-read_intervals', `%+${GOP_SAMPLE_SECONDS}`, '-show_frames', '-show_streams', '-show_format',
-    '-show_entries', 'format=duration:stream=codec_name,width,height:frame=best_effort_timestamp_time',
+    '-show_entries', 'format=duration:stream=codec_name,width,height:stream_tags=alpha_mode:frame=best_effort_timestamp_time',
     '-of', 'json', file,
   ], signal, PROBE_TIMEOUT_MS);
   const parsed = JSON.parse(stdout) as {
     format?: { duration?: string };
-    streams?: Array<{ codec_name?: string; width?: number; height?: number }>;
+    streams?: Array<{ codec_name?: string; width?: number; height?: number; tags?: { alpha_mode?: string } }>;
     frames?: Array<{ best_effort_timestamp_time?: string }>;
   };
   const stream = parsed.streams?.[0];
@@ -112,6 +114,7 @@ export async function probePreviewSource(file: string, signal: AbortSignal): Pro
     codec,
     longGop: parseLongGop(parsed.frames, durationMs),
     unstableCodec: !DIRECT_CODECS.has(codec),
+    ...(stream?.tags?.alpha_mode === '1' ? { alpha: true } : {}),
   };
 }
 
@@ -123,18 +126,34 @@ export function previewProxyReason(probe: PreviewSourceProbe, force: boolean): s
   return null;
 }
 
-export async function buildPreviewProxy(file: string, output: string, signal: AbortSignal): Promise<void> {
+export interface ProxyEncoding {
+  /** Largest width and height, as expressions of ffmpeg's scale filter. */
+  readonly scale: string;
+  readonly quality: readonly string[];
+  readonly timeoutMs: number;
+}
+
+const FULL_HD: ProxyEncoding = {
+  scale: "'min(1920,iw)':'min(1080,ih)'", quality: ['-crf', '23'], timeoutMs: PROXY_TIMEOUT_MS,
+};
+
+export async function buildPreviewProxy(
+  file: string,
+  output: string,
+  signal: AbortSignal,
+  { scale, quality, timeoutMs }: ProxyEncoding = FULL_HD,
+): Promise<void> {
   await runPreviewProcess(ffmpegBin(), [
     '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', file,
     '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn',
-    '-vf', "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-    '-c:v', 'libx264', ...ffmpegThreadArgs(), '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+    '-vf', `scale=${scale}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
+    '-c:v', 'libx264', ...ffmpegThreadArgs(), '-preset', 'veryfast', ...quality, '-pix_fmt', 'yuv420p',
     '-force_key_frames', 'expr:gte(t,n_forced*0.5)', '-movflags', '+faststart',
     '-c:a', 'aac', '-b:a', '160k', output,
-  ], signal, PROXY_TIMEOUT_MS);
+  ], signal, timeoutMs);
 }
 
-interface PreviewHit {
+export interface PreviewHit {
   name: string;
   file: string;
   source: { size: number; mtimeMs: number };
@@ -157,7 +176,7 @@ interface PreviewProxyDependencies {
   logError: (message: string) => void;
 }
 
-type ProxyPayload = {
+export type ProxyPayload = {
   source: Omit<PreviewSourceProbe, 'unstableCodec'> & { src: string };
   proxy:
     | { status: 'not-needed'; reason: string }
@@ -165,7 +184,7 @@ type ProxyPayload = {
     | { status: 'failed'; reason: string; error: string };
 };
 
-function sourcePayload(src: string, probe: PreviewSourceProbe): ProxyPayload['source'] {
+export function sourcePayload(src: string, probe: PreviewSourceProbe): ProxyPayload['source'] {
   return {
     src,
     durationMs: probe.durationMs,
@@ -176,7 +195,7 @@ function sourcePayload(src: string, probe: PreviewSourceProbe): ProxyPayload['so
   };
 }
 
-async function previousFailure(path: string): Promise<{ reason: string; error: string } | null> {
+export async function previousFailure(path: string): Promise<{ reason: string; error: string } | null> {
   if (!existsSync(path)) return null;
   try {
     return JSON.parse(await readFile(path, 'utf8')) as { reason: string; error: string };
@@ -191,6 +210,14 @@ export function clearPreviewProbeCache(): void {
   probeCache.clear();
 }
 
+/** Each clip asks on every editor load; an unchanged file needs no new ffprobe. */
+export async function knownProbe({ file, source }: PreviewHit, signal: AbortSignal): Promise<PreviewSourceProbe> {
+  const key = `${file}\u0000${source.size}\u0000${source.mtimeMs}`;
+  const probe = probeCache.get(key) ?? await probePreviewSource(file, signal);
+  probeCache.set(key, probe);
+  return probe;
+}
+
 async function createProxyPayload(
   hit: PreviewHit,
   src: string,
@@ -200,10 +227,7 @@ async function createProxyPayload(
   deps: PreviewProxyDependencies,
   signal: AbortSignal,
 ): Promise<ProxyPayload> {
-  // Each clip asks on every editor load; an unchanged file needs no new ffprobe.
-  const probeKey = `${hit.file}\u0000${hit.source.size}\u0000${hit.source.mtimeMs}`;
-  const probe = probeCache.get(probeKey) ?? await probePreviewSource(hit.file, signal);
-  probeCache.set(probeKey, probe);
+  const probe = await knownProbe(hit, signal);
   const source = sourcePayload(src, probe);
   const reason = previewProxyReason(probe, force);
   if (!reason) return { source, proxy: { status: 'not-needed', reason: 'source-compatible' } };

@@ -6,7 +6,6 @@
 // Runs on demand at transcription time; caches `<stem>.asr.ogg` (or .mp3).
 import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { existsSync } from 'node:fs';
 import { readdir, rename, stat, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { isSafeUploadName, resolveUploadFile, uploadDir } from '../media-dir.ts';
@@ -215,6 +214,45 @@ async function extractAsrAudio(inputPath: string, dir: string, stem: string): Pr
   }
 }
 
+export interface ExtractedAudio {
+  readonly status: number;
+  readonly body: { readonly ok?: false; readonly error: string; readonly noAudio?: true } | {
+    readonly ok: true;
+    readonly path: string;
+    readonly bytes: number;
+    readonly cached: boolean;
+    readonly source: string;
+  };
+}
+
+/** The speech track of an upload, as `<stem>.asr.ogg` or .mp3 beside it. */
+export async function extractUploadAudio(
+  { name, src, stem = asrStem(name), force = false }: {
+    readonly name: string; readonly src: string; readonly stem?: string; readonly force?: boolean;
+  },
+  logInfo: (message: string) => void,
+): Promise<ExtractedAudio> {
+  const inputPath = resolveUploadFile(name);
+  if (!inputPath) return { status: 404, body: { error: `media not found: ${name}` } };
+  // Fast-fail sources without an audio track instead of letting ffmpeg
+  // emit an opaque "output file does not contain any stream" error.
+  if (!await probeHasAudio(inputPath)) {
+    return { status: 422, body: { ok: false, noAudio: true, error: `source has no audio track: ${name}` } };
+  }
+  const dir = uploadDir();
+  for (const candidate of force ? [] : [`${stem}.asr.ogg`, `${stem}.asr.mp3`]) {
+    const info = await stat(join(dir, candidate)).catch(() => null);
+    if (info?.isFile() && info.size > 0) {
+      return { status: 200, body: { ok: true, path: `/media/uploads/${candidate}`, bytes: info.size, cached: true, source: src } };
+    }
+  }
+  const { file, bytes } = await extractAsrAudio(inputPath, dir, stem);
+  if (bytes <= 0) return { status: 422, body: { error: 'extracted audio is empty (source may have no audio track)' } };
+  const outName = basename(file);
+  logInfo(`[extract-audio] ${name} → ${outName} (${bytes} bytes)`);
+  return { status: 200, body: { ok: true, path: `/media/uploads/${outName}`, bytes, cached: false, source: src } };
+}
+
 export function extractAudioPlugin(): Plugin {
   return {
     name: 'openchatcut-extract-audio',
@@ -236,56 +274,11 @@ export function extractAudioPlugin(): Plugin {
             sendJson(res, 400, { error: 'src must be /media/uploads/<safe-name>' });
             return;
           }
-          const inputPath = resolveUploadFile(name);
-          if (!inputPath) {
-            sendJson(res, 404, { error: `media not found: ${name}` });
-            return;
-          }
-          // Fast-fail sources without an audio track instead of letting ffmpeg
-          // emit an opaque "output file does not contain any stream" error.
-          const hasAudio = await probeHasAudio(inputPath);
-          if (!hasAudio) {
-            sendJson(res, 422, { ok: false, noAudio: true, error: `source has no audio track: ${name}` });
-            return;
-          }
-
-          const stem = asrStem(name);
-          const dir = uploadDir();
-          const force = body.force === true;
-          if (!force) {
-            for (const candidate of [`${stem}.asr.ogg`, `${stem}.asr.mp3`]) {
-              const full = join(dir, candidate);
-              if (!existsSync(full)) continue;
-              try {
-                const info = await stat(full);
-                if (info.isFile() && info.size > 0) {
-                  sendJson(res, 200, {
-                    ok: true,
-                    path: `/media/uploads/${candidate}`,
-                    bytes: info.size,
-                    cached: true,
-                    source: src,
-                  });
-                  return;
-                }
-              } catch { /* continue */ }
-            }
-          }
-
-          const { file, bytes } = await extractAsrAudio(inputPath, dir, stem);
-          if (bytes <= 0) {
-            sendJson(res, 422, { error: 'extracted audio is empty (source may have no audio track)' });
-            return;
-          }
-          const outName = basename(file);
-          server.config.logger.info(`[extract-audio] ${name} → ${outName} (${bytes} bytes)`);
-          sendJson(res, 200, {
-            ok: true,
-            path: `/media/uploads/${outName}`,
-            bytes,
-            cached: false,
-            source: src,
-          });
+          const { status, body: answer } = await extractUploadAudio(
+            { name, src, force: body.force === true },
+            (message) => server.config.logger.info(message),
+          );
+          sendJson(res, status, answer);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           server.config.logger.error(`[extract-audio] ${message}`);
