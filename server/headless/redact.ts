@@ -86,10 +86,19 @@ function currentSecrets(): string[] {
 /** Grows only: a worker can still use a key that has just been replaced in the settings. */
 const known = new Map<string, RegExp>();
 
-export function redactSecrets(text: string): string {
+function knownSecrets(): RegExp[] {
   for (const secret of currentSecrets()) if (!known.has(secret)) known.set(secret, patternOf(secret));
+  return [...known.values()];
+}
+
+/** Only the secrets of this service. Leaves a placeholder alone, as in "password=%s". */
+export const redactKnownSecrets = (text: string): string => cut(text, knownSecrets());
+
+export const redactSecrets = (text: string): string => cut(text, [...RECOGNISABLE, ...knownSecrets()]);
+
+function cut(text: string, patterns: readonly RegExp[]): string {
   // All are looked for in the original: removing a part of one could make the rest unrecognisable.
-  const spans = [...RECOGNISABLE, ...known.values()]
+  const spans = patterns
     .flatMap((pattern) => [...text.matchAll(pattern)].map(({ indices }) => indices![1] ?? indices![0]!))
     .sort(([left], [right]) => left - right);
   let clean = '';

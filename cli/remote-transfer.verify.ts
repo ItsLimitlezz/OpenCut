@@ -384,7 +384,17 @@ for (const leftover of [0, 1000, 200_001]) {
   out = join(folder(), 'cut.mp4');
   if (leftover) writeFileSync(partOf(out), randomBytes(leftover));
   reset();
-  const [one, other] = await Promise.all([fetchTo(out), fetchTo(out)]);
+  // On a busy machine one could be done before the other looks whether the name is free.
+  let answered = 0;
+  const together: typeof client = {
+    ...client,
+    call: (...args) => client.call(...args).finally(() => { answered += 1; }),
+    async getArtifact(...args) {
+      while (answered < 2) await new Promise((done) => { setTimeout(done, 5); });
+      return client.getArtifact(...args);
+    },
+  };
+  const [one, other] = await Promise.all([fetchTo(out, false, together), fetchTo(out, false, together)]);
   assert.deepEqual(one, other);
   assert.deepEqual(readFileSync(out), content);
   assert.deepEqual(readdirSync(join(out, '..')), ['cut.mp4']);
