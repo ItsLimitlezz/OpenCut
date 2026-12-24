@@ -1,13 +1,14 @@
 // The service is killed while runs of the built-in agent are at different points of their work. The next
 // one goes on with each of them, and nothing happens twice. Takes half a minute, because a killed
 // service keeps its claim on a run for that long.
-import { contextFor, createTestProject, principal, storeKeyOfPrincipal, TEST_ROOT } from './test-library.ts';
+import { contextFor, createTestProject, principal, refused, storeKeyOfPrincipal, TEST_ROOT } from './test-library.ts';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { buildRunContinuationMessages } from '../agent-runs/run-continuation-messages.ts';
 import { runRecoveryKeyOf } from '../agent-runs/run-recovery-runtime.ts';
 import { runRecoveryStore } from '../agent-runs/run-recovery-store.ts';
@@ -42,6 +43,7 @@ const tasks = {
   'ask for an edit': [READ, edit('move_item', { itemId: 'item-1', startFrame: 90 })],
   'ask for a video': [READ, PAID],
   'wait for the model': [READ, { hang: true as const }],
+  'lose the talk': [READ, PAID],
   'double a title': [READ, edit('duplicate_item', { itemId: 'item-1' })],
 };
 const runs = await Promise.all(Object.entries(tasks).map(async ([prompt, script]) => {
@@ -49,7 +51,7 @@ const runs = await Promise.all(Object.entries(tasks).map(async ([prompt, script]
   const { id: projectId } = await createTestProject(prompt);
   return { projectId, requestId: randomUUID(), prompt, policy: { edits: prompt.startsWith('double') ? 'apply' : 'ask', paid: 'ask' }, budget: { maxRequests: 4 } };
 }));
-const [edited, paid, thinking, doubled] = runs.map(({ projectId, requestId }) => ({ projectId, runId: requestId }));
+const [edited, paid, thinking, lost, doubled] = runs.map(({ projectId, requestId }) => ({ projectId, runId: requestId }));
 const itemsOf = async (projectId: string) => ((await getStoredEntry(`project:${projectId}`)).value as any).timelines[0].items;
 const read = async (run: JsonObject, waitSeconds = 55) => (await call('get_agent_run', { ...run, waitSeconds })).run;
 
@@ -91,9 +93,17 @@ const askedBefore = provider.requests.length;
 for (const [prompt, answer] of [['ask for an edit', 'Moved.'], ['ask for a video', 'Bought.'], ['wait for the model', 'Thought.'], ['double a title', 'Doubled.']] as const) {
   scripts.set(prompt, [{ text: answer }]);
 }
+// As after a restore: a backup has the run, but not its talk with the model.
+runRecoveryStore().purgeProject(lost!.projectId);
 let service = createHeadlessApi();
 await service.start();
 try {
+  const [{ id: approvalId }] = (await call('list_approvals', { projectId: lost!.projectId })).approvals;
+  let over = await read(lost!);
+  for (; over.status === 'waiting'; over = await read(lost!)) await delay(50); // Until the service has looked.
+  assert.deepEqual([over.status, /restored from a backup. Start a new run/.test(over.error)], ['failed', true], over.error);
+  await refused(call('approve_action', { projectId: lost!.projectId, approvalId }), 'conflict', /no longer needed/);
+
   // Both still wait for the same decision, also after a normal stop, and nothing was sent.
   const [first, second] = [await read(edited!), await read(paid!)];
   assert.deepEqual([first.status, second.status, requestsTo(video).length], ['waiting', 'waiting', 0]);

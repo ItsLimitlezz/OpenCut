@@ -61,7 +61,7 @@
     "occ": "tsx cli/main.ts",
     "build:cli": "node scripts/build-cli.mjs",
     "verify:cli": "tsx cli/cli.verify.ts && tsx cli/bundle.verify.ts && tsx cli/errors.verify.ts && tsx cli/key.verify.ts && tsx cli/remote-client.verify.ts && tsx cli/remote-service.verify.ts && tsx cli/remote-transfer.verify.ts && tsx cli/remote.verify.ts && tsx cli/serve.verify.ts",
-    "verify:headless-agent": "tsx server/headless/agent-run.verify.ts && tsx server/headless/agent-approvals.verify.ts && tsx server/headless/agent-restart.verify.ts && tsx cli/agent-service.verify.ts",
+    "verify:headless-agent": "tsx server/headless/agent-run.verify.ts && tsx server/headless/agent-approvals.verify.ts && tsx server/headless/agent-restart.verify.ts && tsx cli/agent-service.verify.ts && tsx server/headless/agent-faults.verify.ts",
     "verify:headless-approvals": "tsx server/headless/agent-actions.verify.ts && tsx server/headless/agent-questions.verify.ts && tsx server/headless/agent-recovery.verify.ts",
     "verify:agent-headless-seams": "tsx server/headless/agent-model.verify.ts && tsx server/headless/agent-seams.verify.ts && tsx server/headless/provider-keys.verify.ts && node docker/install-headless.verify.mjs",
     "verify:backup": "tsx server/backup/backup.verify.ts && tsx server/backup/restore.verify.ts && tsx server/backup/restore-agent.verify.ts && tsx server/backup/relink.verify.ts && tsx server/backup/recovery.verify.ts",

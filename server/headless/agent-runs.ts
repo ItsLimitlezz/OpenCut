@@ -18,7 +18,9 @@ import {
 } from '../agent-runs/store.ts';
 import { activateOfflineAgentRuntimeBackend } from '../external-agent/agent-runtime-persistence.ts';
 import { withdrawActions } from './agent-actions.ts';
-import { carryOut, type RunPolicy, scopesFor, toolCatalog, toolsOf } from './agent-host.ts';
+import {
+  carryOut, type HostOutcome, instructionsFor, type RunPolicy, scopesFor, toolCatalog, toolsOf, type WaitsFor,
+} from './agent-host.ts';
 import { type AgentModel, chooseModel, openAiApiMode, ratesOf, supportsImages } from './agent-models.ts';
 import { withdrawQuestions } from './agent-questions.ts';
 import { waitForChange } from './agent-requests.ts';
@@ -40,7 +42,8 @@ const MAX_STEPS = 200;
 const MAX_CONTINUATIONS = 100;
 const MAX_ANSWER_TOKENS = 32_000;
 const MAX_ERROR_LENGTH = 4000;
-const STOP_WAIT_MS = 10_000;
+/** Docker kills the service 10 seconds after it asked it to stop, and jobs need 5 of them. */
+const STOP_WAIT_MS = 3_000;
 const RETRY_MS = 10_000;
 /** How long the agent loop keeps what it knew of a run that is over. */
 const KEEP_LEDGER_MS = 7 * 24 * 60 * 60_000;
@@ -49,22 +52,6 @@ const CLAIM_ID = 'headless';
 
 const KEY_GONE = 'The key that started this run was revoked or has expired, so the run ended. Start a new one with another key.';
 const RESTARTED = 'The service was restarted in the middle of your work. The results above are complete. Go on where you left off.';
-
-const EDITS: Record<RunPolicy['edits'], string> = {
-  apply: 'Your edits are applied at once.',
-  ask: 'A person approves each edit before it is applied. Put what belongs together into one apply_edit call, with a summary that a reviewer understands. If an edit is rejected, follow the reason; do not send the same edit again.',
-  deny: 'You cannot edit in this run. Look at the project and answer.',
-};
-
-const instructionsFor = ({ edits }: RunPolicy): string => `You edit a video project in OpenChatCut, on a server and without a screen. The user gave you a task and is not watching, so finish it yourself.
-
-- Call read_timeline first. describe_tools lists the editor tools for apply_edit and inspect, and with the name of a tool it returns the arguments. Look them up before you use a tool for the first time.
-- ${EDITS[edits]}
-- If a tool answers stale_revision, somebody else changed the project and nothing of yours was written: read the timeline again and redo the edit against what is there now.
-- After an edit that changes the picture, look at the frames it touched with render_frames if you have that tool.
-- Exports and transcriptions run in the background: follow them with get_job and waitSeconds.
-- Ask the user only what you can neither find out nor decide.
-- When you are done, say in a few sentences what you changed and what is still open. Never claim something that no tool result shows.`;
 
 const host = (): ServerRunHost => ({
   catalog: toolCatalog(),
@@ -87,34 +74,40 @@ interface Call {
   readonly argsDigest: string;
 }
 
-/** Carry out a tool call and keep what happened. Undefined if the run stopped first: whoever goes on with it repeats the call. */
+/**
+ * Carry out a tool call and keep what happened. Undefined if the run stopped first: whoever goes on with
+ * it repeats the call. Rejects if that could not be stored. The model must not hear of it as a failed call,
+ * or it would do again what may have happened.
+ */
 async function carry(agentRun: AgentRun, { toolCallId, name, args = {} }: Call, signal: AbortSignal): Promise<Outcome | undefined> {
   const isThis = (step: RunStep) => step.toolCallId === toolCallId;
-  const change = (step: Partial<RunStep>, more: (run: AgentRun) => Partial<AgentRun> = () => ({})) => changeAgentRun(agentRun, (run) => (
-    { ...more(run), steps: run.steps.map((known) => (isThis(known) ? { ...known, ...step } : known)) }
+  const change = (step: Partial<RunStep>, known: Partial<AgentRun> = {}, imageChars = 0) => changeAgentRun(agentRun, (run) => (
+    { ...known, imageChars: run.imageChars + imageChars, steps: run.steps.map((other) => (isThis(other) ? { ...other, ...step } : other)) }
   ));
+  const run = await changeAgentRun(agentRun, ({ steps, revision }) => (steps.some(isThis) ? {} : {
+    steps: [...steps.slice(-MAX_STEPS + 1), { toolCallId, tool: name, status: 'running', startedAt: Date.now(), revision }],
+  }));
+  const { revision } = run.steps.find(isThis)!;
+  let notStored: unknown;
+  const wait = (waitsFor: WaitsFor) => change({ waitsFor }).then(() => undefined, (error: unknown) => {
+    notStored = error;
+    throw error;
+  });
+  let done: HostOutcome;
   try {
-    const run = await changeAgentRun(agentRun, ({ steps, revision }) => (steps.some(isThis) ? {} : {
-      steps: [...steps.slice(-MAX_STEPS + 1), { toolCallId, tool: name, status: 'running', startedAt: Date.now(), revision }],
-    }));
-    const { revision } = run.steps.find(isThis)!;
-    const { result, revision: known, imageChars = 0 } = await carryOut(
-      { ...run, images: supportsImages(run) }, { toolCallId, name, args, revision },
-      async (waitsFor) => { await change({ waitsFor }); }, signal,
-    );
-    const job = result.job as { readonly id: string } | undefined;
-    // Before the model gets the result: its next call has to work on this revision.
-    await change({ status: 'done', endedAt: Date.now(), jobId: job?.id }, (now) => (
-      { revision: known ?? now.revision, imageChars: now.imageChars + imageChars }
-    ));
-    return { result };
+    done = await carryOut({ ...run, images: supportsImages(run) }, { toolCallId, name, args, revision }, wait, signal);
   } catch (reason) {
     if (signal.aborted) return undefined;
+    if (notStored) throw notStored;
     const { code, message } = toApiError(reason, `${name} of agent run ${agentRun.id}`);
     const error = `${code}: ${message}`.slice(0, MAX_ERROR_LENGTH);
     await change({ status: 'failed', endedAt: Date.now(), error });
     return { error };
   }
+  const { result, imageChars, ...known } = done;
+  // Before the model gets the result: its next call has to work on this revision.
+  await change({ status: 'done', endedAt: Date.now(), jobId: (result.job as { readonly id: string } | undefined)?.id }, known, imageChars);
+  return { result };
 }
 
 /** Store the outcome of a call, then give it to the model if the loop is waiting for it. */
@@ -125,7 +118,7 @@ function deliver(run: ServerRun, { toolCallId, argsDigest }: Call, outcome: Outc
   settleToolResult(run, settled);
 }
 
-async function serve(agentRun: AgentRun, run: ServerRun, call: Call, signal: AbortSignal): Promise<void> {
+async function serve(agentRun: AgentRun, run: ServerRun, call: Call, signal: AbortSignal, fail: (error: unknown) => void): Promise<void> {
   try {
     const claim = { toolCallId: call.toolCallId, argsDigest: call.argsDigest, claimId: CLAIM_ID };
     const claims = [claimRunRecoveryTool(run, claim), claimToolRequest(run, claim)];
@@ -133,21 +126,21 @@ async function serve(agentRun: AgentRun, run: ServerRun, call: Call, signal: Abo
     const outcome = await carry(agentRun, call, signal);
     if (outcome) deliver(run, call, outcome);
   } catch (error) {
-    if (signal.aborted) return;
-    console.error(`[headless] agent run ${agentRun.id} stops, because a tool call failed:`, error);
-    run.abort?.abort(new Error('The service could not carry out a tool call. Continue the run to try it again.'));
+    if (!signal.aborted) fail(error);
   }
 }
 
 /** What a browser tab does for the editor: watch the events of the run and carry out the tools it asks for. */
-async function serveTools(agentRun: AgentRun, run: ServerRun, from: number, signal: AbortSignal): Promise<void> {
+async function serveTools(
+  agentRun: AgentRun, run: ServerRun, from: number, signal: AbortSignal, fail: (error: unknown) => void,
+): Promise<void> {
   const calls: Array<Promise<void>> = [];
   let last = from;
   while (!signal.aborted && !isRunTerminal(run)) {
     await waitForRunEvents(run, last, signal);
     for (const { id, type, data } of run.events.filter((event) => event.id > last)) {
       last = id;
-      if (type === 'tool-request') calls.push(serve(agentRun, run, data as Call, signal));
+      if (type === 'tool-request') calls.push(serve(agentRun, run, data as Call, signal, fail));
     }
   }
   await Promise.all(calls);
@@ -157,17 +150,26 @@ async function serveTools(agentRun: AgentRun, run: ServerRun, from: number, sign
 async function attempt(agentRun: AgentRun, stop: AbortSignal, ...[run, input, deps]: Parameters<typeof executeRun>): Promise<void> {
   const { budget, createdBy, usage } = agentRun;
   const over = new AbortController();
-  const tools = serveTools(agentRun, run, run.eventCursor, AbortSignal.any([stop, over.signal]));
+  let failure: unknown;
+  const tools = serveTools(agentRun, run, run.eventCursor, AbortSignal.any([stop, over.signal]), (error) => {
+    failure ??= error;
+    run.abort?.abort(error);
+  });
   let { requests } = usage;
+  let counted: Promise<unknown> = Promise.resolve();
   const working = executeRun(run, input, {
     ...deps,
     createApiModel: (provider, model, apiMode) => withRunBudget(
       createDirectLanguageModel(provider, model, apiMode),
       { ...budget, rates: ratesOf(agentRun), used: usage },
       async (now) => {
-        if (now.requests > requests && !await isKeyActive(createdBy.id)) throw new Error(KEY_GONE);
+        const isNew = now.requests > requests;
         requests = now.requests;
-        await changeAgentRun(agentRun, () => ({ usage: now }));
+        if (isNew && !await isKeyActive(createdBy.id)) throw new Error(KEY_GONE);
+        counted = changeAgentRun(agentRun, ({ revision, readRevision = revision }) => (
+          { usage: now, ...(isNew ? { revision: readRevision, readRevision: undefined } : {}) }
+        )).catch((error: unknown) => { throw toApiError(error, `counting a request of agent run ${agentRun.id}`); });
+        await counted;
       },
     ),
   });
@@ -180,7 +182,9 @@ async function attempt(agentRun: AgentRun, stop: AbortSignal, ...[run, input, de
     stop.removeEventListener('abort', abort);
     over.abort();
     await tools;
+    await counted.catch(() => undefined); // A request that broke off is counted after the loop has ended.
   }
+  if (failure) throw failure; // The loop only knows that a tool gave no answer.
 }
 
 type Ending = Pick<AgentRun, 'status' | 'answer' | 'error'>;
@@ -221,7 +225,10 @@ async function drive(agentRun: AgentRun, begin: Begin, signal: AbortSignal): Pro
   let working: Promise<void> | undefined;
   let ending: Ending;
   try {
-    run = await begin((...args) => (working = attempt(agentRun, signal, ...args)), signal);
+    run = await begin((...args) => {
+      working = attempt(agentRun, signal, ...args);
+      return working.catch(() => undefined); // The agent loop ignores what it gets here, and that would end the process.
+    }, signal);
     await working;
     ending = endingOf(run);
   } catch (error) {
@@ -312,14 +319,18 @@ function checkBudget(budget: Limits, model: AgentModel): void {
   }
 }
 
-/** Forget the oldest runs that are over, and refuse one more if too many are not. */
-async function makeRoom(projectId: string): Promise<void> {
-  const known = await agentRuns.list(projectId);
-  const over = known.filter(isOver);
-  if (known.length - over.length >= MAX_OPEN) {
-    throw new ApiError('conflict', `This project already has ${MAX_OPEN} agent runs that are not over. Cancel one with cancel_agent_run, or wait.`);
-  }
-  await Promise.all(over.slice(KEEP_OVER).map(({ id }) => agentRuns.remove(projectId, id)));
+/** Store a new run, and forget the oldest ones that are over. Refuses it if too many are not. */
+function storeNew(agentRun: AgentRun): Promise<void> {
+  const { projectId } = agentRun;
+  return withLock(`agent-runs:${projectId}`, async () => {
+    const known = await agentRuns.list(projectId);
+    const over = known.filter(isOver);
+    if (known.length - over.length >= MAX_OPEN) {
+      throw new ApiError('conflict', `This project already has ${MAX_OPEN} agent runs that are not over. Cancel one with cancel_agent_run, or wait.`);
+    }
+    await Promise.all(over.slice(KEEP_OVER).map(({ id }) => agentRuns.remove(projectId, id)));
+    await agentRuns.write(agentRun);
+  });
 }
 
 /** Start a run. Sending the same request again returns the run that it started. */
@@ -339,13 +350,12 @@ export function startAgentRun(
     checkRights(policy, principal);
     const model = chooseModel(request);
     checkBudget(budget, model);
-    await makeRoom(projectId);
     const agentRun: AgentRun = {
       id, projectId, createdAt: Date.now(), createdBy: actorOf(principal), request, ...model, policy, budget, status: 'running',
       usage: { requests: 0, inputTokens: 0, outputTokens: 0, costUsd: ratesOf(model) ? 0 : null, estimated: false },
       revision: null, imageChars: 0, continuations: [], steps: [],
     };
-    await agentRuns.write(agentRun);
+    await storeNew(agentRun);
     let run: ServerRun | undefined;
     try {
       run = createRun({ id, ...model, projectId, sessionGeneration: await prepareRunAdmission(projectId), backend: 'api' });

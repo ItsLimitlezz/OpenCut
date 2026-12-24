@@ -11,6 +11,8 @@ export interface ScriptedReply {
   readonly usage?: readonly [number, number];
   /** An answer with this status instead. */
   readonly status?: number;
+  /** The connection breaks half a second after this, before the answer is complete. */
+  readonly broken?: true;
   /** Take the request and never answer. */
   readonly hang?: true;
 }
@@ -55,7 +57,9 @@ export async function startFakeProvider(): Promise<FakeProvider> {
       { index, id: `call-${index}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }
     ));
     res.writeHead(200, { 'content-type': 'text/event-stream' });
-    res.end(`${text ? chunk({ content: text }, null) : ''}${calls.length ? chunk({ tool_calls: toolCalls }, null) : ''}${chunk({}, calls.length ? 'tool_calls' : 'stop')}data: [DONE]\n\n`);
+    res.write(`${text ? chunk({ content: text }, null) : ''}${calls.length ? chunk({ tool_calls: toolCalls }, null) : ''}`);
+    if (reply.broken) return void setTimeout(() => res.destroy(), 500);
+    res.end(`${chunk({}, calls.length ? 'tool_calls' : 'stop')}data: [DONE]\n\n`);
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   return {

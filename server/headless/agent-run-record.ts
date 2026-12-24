@@ -49,8 +49,10 @@ export interface AgentRun extends StoredRecord {
   readonly budget: Limits;
   readonly usage: RunUsage;
   readonly status: (typeof RUN_STATUSES)[number];
-  /** The project as the model knows it. */
+  /** The project as the model knew it when it made its last calls, with the edits it made since. */
   readonly revision: string | null;
+  /** As it has read it since. This counts from its next request on: until then it has not seen the result. */
+  readonly readRevision?: string;
   readonly imageChars: number;
   /** What it was told after the prompt, oldest first. */
   readonly continuations: ReadonlyArray<{ readonly requestId: string; readonly message: string; readonly budget?: Partial<Limits>; readonly at: number }>;

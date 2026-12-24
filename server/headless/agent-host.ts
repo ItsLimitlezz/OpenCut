@@ -53,8 +53,10 @@ export interface WaitsFor {
 
 export interface HostOutcome {
   readonly result: JsonObject;
-  /** The project as the model knows it from now on. */
+  /** The project after an edit of the run. */
   readonly revision?: string;
+  /** The project as the model has read it. */
+  readonly readRevision?: string;
   readonly imageChars?: number;
 }
 
@@ -68,6 +70,8 @@ const HOST_ARGUMENTS = ['projectId', 'expectedRevision', 'requestId'];
 /** Every request sends all pictures of the run again, and the store of a run has room for 4 MiB. */
 const MAX_IMAGE_CHARS = 2 * 1024 * 1024;
 const MAX_IMAGES = 4;
+/** The agent loop shortens longer results, and then nextOffset would skip what it left out. */
+const PAGE_SIZE = 20;
 const DEFAULT_LONG_EDGE = 512;
 const LONG_EDGE = { type: 'integer', minimum: 160, maximum: 768, description: `Longer side of the images in pixels. Default ${DEFAULT_LONG_EDGE}.` };
 /** Shorter than the time after which the agent loop gives up on a tool. */
@@ -101,6 +105,7 @@ function shownSchema(name: string, inputSchema: JsonObject): JsonObject {
     for (const list of ['frames', 'seconds']) properties[list] = { ...properties[list], maxItems: MAX_IMAGES };
     properties.longEdge = LONG_EDGE;
   }
+  if (properties.limit) properties.limit = { ...properties.limit, maximum: PAGE_SIZE, description: `Most entries to return. Default ${PAGE_SIZE}.` };
   const required = ((inputSchema.required ?? []) as string[]).filter((property) => !HOST_ARGUMENTS.includes(property));
   return { ...inputSchema, properties, required };
 }
@@ -155,6 +160,23 @@ export const toolCatalog = (): AgentToolSchema[] => allTools().map(({ schema }) 
 export function toolsOf(run: Pick<HostRun, 'policy' | 'images'>): AgentToolSchema[] {
   return allTools().filter(({ allowed }) => allowed(run)).map(({ schema }) => schema);
 }
+
+const EDITS: Record<RunPolicy['edits'], string> = {
+  apply: 'Your edits are applied at once.',
+  ask: 'A person approves each edit before it is applied. Put what belongs together into one apply_edit call, with a summary that a reviewer understands. If an edit is rejected, follow the reason; do not send the same edit again.',
+  deny: 'You cannot edit in this run. Look at the project and answer.',
+};
+
+/** The system prompt. The one of the editor names tools that only a browser has. */
+export const instructionsFor = ({ edits }: RunPolicy): string => `You edit a video project in OpenChatCut, on a server and without a screen. The user gave you a task and is not watching, so finish it yourself.
+
+- Call read_timeline first. describe_tools lists the editor tools for apply_edit and inspect, and with the name of a tool it returns the arguments. Look them up before you use a tool for the first time.
+- ${EDITS[edits]}
+- If a tool answers stale_revision, somebody else changed the project and nothing of yours was written: read the timeline again and redo the edit against what is there now.
+- After an edit that changes the picture, look at the frames it touched with render_frames if you have that tool.
+- Exports and transcriptions run in the background: follow them with get_job and waitSeconds.
+- Ask the user only what you can neither find out nor decide.
+- When you are done, say in a few sentences what you changed and what is still open. Never claim something that no tool result shows.`;
 
 const EDIT_SCOPE = { apply: 'edit', ask: 'propose', deny: undefined } as const;
 
@@ -218,7 +240,7 @@ async function edit(run: HostRun, call: HostCall, principal: Principal, wait: Wa
     return { result: { status: 'rejected', reason: proposal.reason ?? 'No reason was given.', note: 'The project did not change.' } };
   }
   const { resultRevision: revision } = proposal;
-  return { result: { status: 'applied', revision, changes: await proposalChanges(projectId, id) }, revision };
+  return { result: { status: 'applied', revision, changes: await proposalChanges(projectId, id) }, revision, readRevision: undefined };
 }
 
 async function externalAction(run: HostRun, call: HostCall, principal: Principal, wait: Wait, signal: AbortSignal): Promise<HostOutcome> {
@@ -253,6 +275,7 @@ async function operation(run: HostRun, call: HostCall, principal: Principal, sig
   }
   const result = await dispatcher.dispatch(name, {
     ...(name === 'render_frames' ? { longEdge: DEFAULT_LONG_EDGE } : {}),
+    ...(has('limit') ? { limit: PAGE_SIZE } : {}),
     ...call.args,
     ...(has('projectId') ? { projectId } : {}),
     ...(has('requestId') ? { requestId: jobIdOf(run, call) } : {}),
@@ -268,7 +291,7 @@ async function operation(run: HostRun, call: HostCall, principal: Principal, sig
       ...(name !== 'read_timeline' && current !== undefined && revision !== null && current !== revision
         ? { note: 'The project has changed since you read the timeline. Read it again before you edit.' } : {}),
     },
-    ...(name === 'read_timeline' ? { revision: current } : {}),
+    ...(name === 'read_timeline' ? { readRevision: current } : {}),
     imageChars: images.reduce((sum, { data }) => sum + data.length, 0),
   };
 }

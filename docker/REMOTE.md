@@ -286,7 +286,7 @@ follow | jq '.run | {status, waitingFor, answer, error, usage}'
 | --- | --- |
 | `running` | It works. `steps` shows what it did |
 | `waiting` | It needs you. `waitingFor` has the ID of an approval or of a question |
-| `paused` | It stopped before the end, for example because its budget is used up or the provider did not answer. `error` says why |
+| `paused` | It stopped before the end, for example because its budget is used up, the provider did not answer or the disk is full. `error` says why |
 | `completed` | It is done, and `answer` is what it says about it |
 | `failed`, `cancelled` | It is over. What it had changed until then stays |
 
