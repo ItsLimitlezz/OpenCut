@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ratesOf, setModelPrices } from './agent-models.ts';
-import { loadModelPrices, loadProviderKeys } from './provider-keys.ts';
+import { loadModelPrices, loadProviderKeys, savedProviderKeys } from './provider-keys.ts';
 
 const CANARY = 'canary-91d0c7be44';
 const file = join(TEST_ROOT, 'provider-keys.env');
@@ -14,6 +14,8 @@ writeFileSync(file, `# Keys\r\nLLM_ANTHROPIC_API_KEY="${CANARY}" \r\nPROXY_URL=h
 
 assert.deepEqual(loadProviderKeys(), {}, 'no file is a service without providers');
 assert.deepEqual(loadProviderKeys(file), { LLM_ANTHROPIC_API_KEY: CANARY, PROXY_URL: 'http://proxy:3128' });
+assert.deepEqual(savedProviderKeys(join(TEST_ROOT, 'missing')), {}, 'nothing was saved in the web editor yet');
+assert.deepEqual(savedProviderKeys(file), loadProviderKeys(file), 'and there the same settings count');
 
 const refused = (path: string, message: RegExp) => assert.throws(() => loadProviderKeys(path), (error: Error) => {
   assert.match(error.message, message);

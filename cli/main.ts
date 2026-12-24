@@ -13,6 +13,7 @@ const USAGE = `occ — OpenChatCut command line
 Usage
   occ doctor [--json]
   occ serve [--port 5199] [--socket <path>] [--json]
+            [--web-origin <https address> [--web-port 5200] [--web-dir dist]]
   occ status [--json]
   occ logs [--lines 100] [--level info|warn|error] [--json]
   occ key create <name> --scopes read,edit|all [--project <project>] [--expires-in 30d] [--json]
@@ -75,6 +76,12 @@ Remote
     --timeout <seconds>        limit for the whole command (default: none)
   Keys are made on the server with \`occ key create\`, which shows the token only once.
   \`occ serve --socket <path>\` also listens on a Unix socket, for SSH port forwarding.
+
+Web editor
+  With --web-origin, the service also offers the editor to people who have an account.
+  It listens on 127.0.0.1 and --web-port. A proxy in front of it, such as Caddy, answers
+  at the https address, ends TLS there and passes on the Host header. --web-dir is the
+  folder with the built editor.
 
 Exit codes
   0  done

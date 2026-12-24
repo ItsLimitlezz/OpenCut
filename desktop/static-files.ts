@@ -23,7 +23,8 @@ export function staticMime(name: string): string {
   return EXTRA_MIME[ext] ?? mimeFor(name);
 }
 
-async function sendFile(req: IncomingMessage, res: ServerResponse, file: string): Promise<boolean> {
+/** False if there is no such file. */
+export async function sendFile(req: IncomingMessage, res: ServerResponse, file: string): Promise<boolean> {
   let size: number;
   try {
     const info = await stat(file);

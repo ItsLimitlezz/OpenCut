@@ -1,12 +1,22 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { parseEnvText } from '../env-text.ts';
 import { KEY_NAMES } from '../keystore.ts';
+import { runtimeProfile } from '../runtime-profile.ts';
 
 // Settings of the editor that say where media is kept or may come from. Only the operator's own
 // configuration decides that here: a file from another installation must not change it.
-const PLACES: ReadonlySet<string> = new Set(['AGENT_IMPORT_ROOTS', 'MEDIA_DIR', 'OPENCHATCUT_SKILLS_DIR']);
+const PLACES: ReadonlySet<string> = new Set(['AGENT_IMPORT_ROOTS', 'MEDIA_DIR', 'OPENCHATCUT_DATA_DIR', 'OPENCHATCUT_SKILLS_DIR']);
 export const MODEL_PRICES = 'AGENT_MODEL_PRICES';
-const isProviderSetting = (name: string) => !PLACES.has(name) && !name.startsWith('R2_');
+export const isProviderSetting = (name: string) => !PLACES.has(name) && !name.startsWith('R2_');
+
+const providerSettings = (values: Record<string, string>): Record<string, string> => (
+  Object.fromEntries(KEY_NAMES.filter(isProviderSetting).flatMap((name) => (values[name] ? [[name, values[name]]] : [])))
+);
+
+/** The provider settings that an administrator saved in the web editor. */
+export function savedProviderKeys(path = runtimeProfile().keystorePath): Record<string, string> {
+  return existsSync(path) ? providerSettings(parseEnvText(readFileSync(path, 'utf8'))) : {};
+}
 
 function readLines(path: string): Record<string, string> {
   try {
@@ -27,9 +37,7 @@ export function loadModelPrices(path = process.env.OPENCHATCUT_PROVIDER_KEYS_FIL
  */
 export function loadProviderKeys(path = process.env.OPENCHATCUT_PROVIDER_KEYS_FILE): Record<string, string> {
   if (path === undefined) return {};
-  const values = readLines(path);
-  const keys = Object.fromEntries(KEY_NAMES.filter(isProviderSetting)
-    .flatMap((name) => (values[name] ? [[name, values[name]]] : [])));
+  const keys = providerSettings(readLines(path));
   if (!Object.keys(keys).length) {
     throw new Error('The provider keys file has none of the settings for providers. It needs lines such as LLM_ANTHROPIC_API_KEY=...');
   }

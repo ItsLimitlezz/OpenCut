@@ -1,6 +1,6 @@
 import { once } from 'node:events';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { connect, type ListenOptions } from 'node:net';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { type AddressInfo, connect, type ListenOptions } from 'node:net';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { lstat, mkdir, realpath, unlink } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -12,7 +12,7 @@ import { registerVideoAction } from '../../server/headless/actions/video.ts';
 import { API_PREFIX, ApiError } from '../../server/headless/contract.ts';
 import { createHeadlessApi } from '../../server/headless/http.ts';
 import { setModelPrices } from '../../server/headless/agent-models.ts';
-import { loadModelPrices, loadProviderKeys } from '../../server/headless/provider-keys.ts';
+import { loadModelPrices, loadProviderKeys, savedProviderKeys } from '../../server/headless/provider-keys.ts';
 import { NOT_RUNNING, readiness } from '../../server/headless/service-status.ts';
 import { loopbackHost, trustedLoopback } from '../../server/project-store-http-auth.ts';
 import { runtimeProfile } from '../../server/runtime-profile.ts';
@@ -27,6 +27,7 @@ import { flagText, rejectUnknownFlags, type CommandLine } from '../args.ts';
 import { CliError, UsageError } from '../errors.ts';
 import { printJson, writeStdout } from '../output.ts';
 import { checkRuntime } from './doctor.ts';
+import { openWebServer, WEB_FLAGS, webFlags } from './serve-web.ts';
 
 /** Where `path` leads, also if the end of it does not exist yet. */
 async function destinationOf(path: string): Promise<string> {
@@ -68,12 +69,13 @@ async function removeLeftoverSocket(path: string): Promise<void> {
 }
 
 export async function runServeCommand(line: CommandLine, json: boolean): Promise<void> {
-  rejectUnknownFlags(line, ['port', 'socket', 'data-dir', 'json']);
+  rejectUnknownFlags(line, ['port', 'socket', 'data-dir', 'json', ...WEB_FLAGS]);
   if (line.positionals.length) throw new UsageError('serve takes no positional arguments');
   const raw = flagText(line, 'port') ?? process.env.OPENCHATCUT_PORT ?? '5199';
   if (!/^\d+$/.test(raw) || Number(raw) > 65535) throw new UsageError('Expected a port from 0 to 65535');
   const socketFlag = flagText(line, 'socket');
   const socket = socketFlag === undefined ? undefined : resolve(socketFlag);
+  const web = webFlags(line);
 
   // Local desktop imports are permissive by default. A service always has
   // an explicit allowlist, even when the operator supplied no configuration.
@@ -84,7 +86,7 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
   }
   if (roots === inbox) await mkdir(inbox, { recursive: true, mode: 0o700 });
   try {
-    seedKeystore({ ...loadProviderKeys(), AGENT_IMPORT_ROOTS: roots });
+    seedKeystore({ ...loadProviderKeys(), ...(web && savedProviderKeys()), AGENT_IMPORT_ROOTS: roots });
     setModelPrices(loadModelPrices());
   } catch (error) {
     throw new CliError((error as Error).message);
@@ -109,9 +111,12 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
   let isRunning = false;
   const answering = new Set<ServerResponse>();
   let origin: string;
-  const answer = async (req: IncomingMessage, res: ServerResponse, trusted: boolean) => {
+  const track = (res: ServerResponse) => {
     answering.add(res);
     res.once('close', () => answering.delete(res));
+  };
+  const answer = async (req: IncomingMessage, res: ServerResponse, trusted: boolean) => {
+    track(res);
     const reply = (status: number, body: object) => {
       req.resume();
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -136,7 +141,9 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
   const server = createServer((req, res) => answer(req, res, trustedLoopback(req)));
   // Only this machine and its SSH users reach the socket, and it has no peer address to check.
   const socketServer = createServer((req, res) => answer(req, res, loopbackHost(req.headers.host)));
-  const listen = async (listener: typeof server, where: ListenOptions, problem: string) => {
+  let webServer: Server | undefined;
+  let webAddress: string | undefined;
+  const listen = async (listener: Server, where: ListenOptions, problem: string) => {
     listener.listen(where);
     await once(listener, 'listening').catch(error => { throw new CliError(`${problem} (${error.code}).`); });
   };
@@ -160,10 +167,21 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
       await listening;
     }
     await api.start().catch(error => { throw error instanceof ApiError ? new CliError(error.message) : error; });
+    if (web) { // Only now, because the routes of the editor tidy up in the library too.
+      try {
+        webServer = await openWebServer(web, api);
+        webServer.on('request', (_req, res) => track(res));
+        await listen(webServer, { port: web.port, host: '127.0.0.1' }, `Cannot listen on port ${web.port} for the web editor. Choose another one with --web-port`);
+        webAddress = `http://127.0.0.1:${(webServer.address() as AddressInfo).port}`;
+      } catch (error) {
+        await api.close();
+        throw error;
+      }
+    }
   } catch (error) {
-    for (const listener of [server, socketServer]) { // Otherwise the process would stay.
-      listener.close();
-      listener.closeAllConnections();
+    for (const listener of [server, socketServer, webServer]) { // Otherwise the process would stay.
+      listener?.close();
+      listener?.closeAllConnections();
     }
     throw error;
   }
@@ -175,6 +193,7 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
     isRunning = false;
     server.close();
     socketServer.close(); // Also removes the socket file.
+    webServer?.close();
     const closed = Promise.all([closeMcpSessions(), api.close()]);
     // At once, because an export that waits for its bundle cannot stop before that ends.
     const cleared = Promise.race([disposeServeBundle().catch(() => undefined), delay(8000, undefined, { ref: false })]);
@@ -184,6 +203,7 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
     for (const end = Date.now() + 3000; answering.size && Date.now() < end;) await delay(20);
     server.closeAllConnections();
     socketServer.closeAllConnections();
+    webServer?.closeAllConnections();
     await cleared;
     // Normally nothing is left and the process ends by itself. But Remotion closes its browser itself
     // on SIGTERM, and if a page is just opening then, Remotion's own server stays open forever.
@@ -191,6 +211,6 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
-  if (json) printJson({ origin, socket, pid: process.pid });
-  else writeStdout(`OpenChatCut headless listening on ${origin}${socket === undefined ? '' : ` and ${socket}`}`);
+  if (json) printJson({ origin, socket, pid: process.pid, web: webAddress });
+  else writeStdout(`OpenChatCut headless listening on ${origin}${socket === undefined ? '' : ` and ${socket}`}${web ? `. The editor for ${web.origin} listens on ${webAddress}` : ''}`);
 }

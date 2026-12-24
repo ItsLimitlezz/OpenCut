@@ -26,6 +26,8 @@ occ key revoke <id>
 ```
 
 - `occ serve` 只监听本机回环地址；加上 `--socket <path>` 后同时监听 Unix socket，供 SSH 端口转发使用。
+- `occ serve --web-origin https://edit.example.org` 另外在本机 5200 端口（`--web-port`）为有账号的用户提供网页编辑器，
+  由前面的反向代理负责 TLS 并保留 Host；`--web-dir` 指定构建好的编辑器目录，默认 `dist`。
 - `occ status` 查询本机服务是否就绪、磁盘剩余空间和未完成的任务；未就绪时退出码为 1，没有响应时为 6。
 - `occ logs` 读取资料库中的服务日志，服务停止后也可用；日志中不含密钥。
 - `occ key create` 的 stdout 只有 token，且只显示这一次；其余信息写到 stderr。`--scopes all` 表示除 `operate` 外的全部权限，
