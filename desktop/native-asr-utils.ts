@@ -87,7 +87,8 @@ export function whisperLanguage(language: string | undefined): string {
   if (!value || value === 'auto' || value === 'autodetect') return 'auto';
   if (value.startsWith('zh') || value === 'cmn' || value === 'yue') return 'zh';
   if (value.startsWith('en')) return 'en';
-  return value.slice(0, 3);
+  // whisper.cpp knows no regions: it refuses `pt-br`, and also `pt-`.
+  return value.split(/[-_]/, 1)[0]!;
 }
 
 // whisper.cpp emits BPE tokens, not words: only a token whose raw text begins
@@ -99,8 +100,8 @@ export function whisperLanguage(language: string | undefined): string {
 // language list (Chinese, Japanese, Thai, Lao, Myanmar). Korean uses spaces
 // (whisper.cpp splits 안녕하세요 into 안녕 + 하세요), so Hangul joins like
 // Russian instead of fragmenting.
-const NO_SPACE_SCRIPT_TOKEN =
-  /[\u0E00-\u0E7F\u0E80-\u0EFF\u1000-\u109F\u1780-\u17FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\u{20000}-\u{2FA1F}]/u;
+export const OPENS_WORD =
+  /^[\s\u0E00-\u0E7F\u0E80-\u0EFF\u1000-\u109F\u1780-\u17FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\u{20000}-\u{2FA1F}]/u;
 
 interface MutableChunk {
   text: string;
@@ -118,10 +119,7 @@ function appendWhisperToken(chunks: MutableChunk[], rawText: string, start: numb
   const text = rawText.trim();
   if (!text) return;
   const previous = chunks[chunks.length - 1];
-  // `text[0]` tears surrogate pairs, and the CJK extension ranges are astral:
-  // test the first code point.
-  const first = String.fromCodePoint(text.codePointAt(0)!);
-  if (!previous || /^\s/.test(rawText) || NO_SPACE_SCRIPT_TOKEN.test(first)) {
+  if (!previous || OPENS_WORD.test(rawText)) {
     chunks.push({ text, start, end });
     return;
   }

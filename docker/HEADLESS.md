@@ -23,7 +23,7 @@ occ_server tools ls --all --json > headless-tools.json
 
 The installer waits for readiness and exits nonzero on failure. Run it again after you update the checkout: it rebuilds the image and reuses the volumes. To start an installed image again without building or pulling, for example after a change to `.env`, use `./docker/install-headless.sh --reuse-image`. This option fails if the image is missing. Do not use it after an update, because the old image may not know the new settings. Keep the same Compose project name across runs. To inspect a failure, use `occ_compose logs --tail 100 server`. If the service cannot start, run `occ_compose run --rm --no-deps server doctor --json`.
 
-The preflight checks writable storage, FFmpeg, FFprobe, Chromium, the Remotion bundle, a bundled font, whisper.cpp, Silero VAD and MediaPipe assets. A missing dependency blocks startup. The speech recognition executable is included. Language model weights and an unattended transcription workflow are separate work.
+The preflight checks writable storage, FFmpeg, FFprobe, Chromium, the Remotion bundle, a bundled font, whisper.cpp, Silero VAD and MediaPipe assets. A missing dependency blocks startup. It also checks the speech model. Without that one the service starts, and only transcription is off.
 
 ## Make a cut
 
@@ -80,6 +80,12 @@ Work that takes long, such as an export, runs as a job in a process of its own. 
 
 An unfinished job keeps its frozen copy in the library under `headless/job-inputs`.
 
+## Transcription
+
+The image holds the Whisper model `small` (190 MB) and recognizes speech on the CPU, without a network. On an old server that is busy, 45 seconds of speech took about three minutes. Keep 1 GB of memory free for it.
+
+To use another model, set `ASR_MODEL` in `.env` to `tiny`, `base`, `medium` or `large-v3-turbo` and run the installer again. The first two are faster and mishear more. The last two are 540 and 570 MB, and slow without a GPU.
+
 ## Verify a build
 
 Run the bundled smoke tests in disposable containers, separate from the live library.
@@ -89,6 +95,8 @@ docker run --rm --network none --shm-size=1g --entrypoint node \
   openchatcut-headless:0.2.18 docker/headless-smoke.mjs
 docker run --rm --network none --shm-size=1g --entrypoint node \
   openchatcut-headless:0.2.18 docker/remote-smoke.mjs
+docker run --rm --network none --shm-size=1g --entrypoint node \
+  openchatcut-headless:0.2.18 docker/speech-smoke.mjs
 ```
 
-The first creates a temporary video and token, checks access controls, imports and trims through MCP, restarts the service, renders through the CLI and decodes the video and audio. The second acts as a remote client through the Unix socket: it imports, uploads, edits, checks that a stale edit is refused, exports, downloads and revokes its key. Neither touches the installed library.
+The first creates a temporary video and token, checks access controls, imports and trims through MCP, restarts the service, renders through the CLI and decodes the video and audio. The second acts as a remote client through the Unix socket: it imports, uploads, edits, checks that a stale edit is refused, exports, downloads and revokes its key. The third transcribes a short recording and checks at which frames its words are found. None of them touches the installed library.

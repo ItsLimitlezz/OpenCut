@@ -4,9 +4,10 @@ import { constants } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { ensureBrowser } from '@remotion/renderer';
-import { ffmpegBin, ffprobeBin, sileroVadBin, whisperCliBin } from '../../server/media-binaries.ts';
+import { ffmpegBin, ffprobeBin, sileroVadBin, whisperCliBin, whisperVadBin } from '../../server/media-binaries.ts';
 import { uploadDir } from '../../server/media-dir.ts';
 import { runtimeProfile } from '../../server/runtime-profile.ts';
+import { installedSpeechModel } from '../../server/speech/model.ts';
 import { rejectUnknownFlags, type CommandLine } from '../args.ts';
 import { CliError, UsageError } from '../errors.ts';
 import { printJson, writeStdout } from '../output.ts';
@@ -15,6 +16,11 @@ import { CLI_PUBLIC_DIR as publicDir } from '../profile.ts';
 const run = promisify(execFile);
 /** Long, because a busy server needs many seconds to load a browser. */
 const PROBE = { timeout: 30_000 };
+
+/** Everything but transcription works without it, so nothing may stop on it. */
+const SPEECH_HINT = 'Transcription is off. Run node scripts/sync-asr-model.mjs small ~/.openchatcut/asr-models, '
+  + 'or check OPENCHATCUT_ASR_MODEL (tiny, base, small, medium or large-v3-turbo) and OPENCHATCUT_ASR_MODEL_DIR. '
+  + 'A whisper-cli of your own needs whisper-vad-speech-segments beside it.';
 
 async function writable(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: 0o700 });
@@ -38,7 +44,15 @@ async function chromium(): Promise<void> {
   await run(browser.path, ['--version'], PROBE);
 }
 
-export async function checkRuntime() {
+interface RuntimeCheck {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly hint?: string;
+  /** Says that the service runs without it. */
+  readonly optional?: boolean;
+}
+
+export async function checkRuntime(): Promise<RuntimeCheck[]> {
   const profile = runtimeProfile();
   const bundle = process.env.CC_REMOTION_BUNDLE;
   const checks = [
@@ -63,13 +77,17 @@ export async function checkRuntime() {
         await asset(join(publicDir, 'mediapipe', file));
       }
     }],
+    ['speech', SPEECH_HINT, async () => {
+      if (!await installedSpeechModel()) throw new Error('missing model');
+      await run(whisperVadBin(), ['--help'], PROBE);
+    }],
   ] as const;
   return Promise.all(checks.map(async ([name, hint, check]) => {
     try {
       await check();
       return { name, ok: true };
     } catch {
-      return { name, ok: false, hint };
+      return { name, ok: false, hint, ...(name === 'speech' ? { optional: true } : {}) };
     }
   }));
 }
@@ -78,8 +96,10 @@ export async function runDoctorCommand(line: CommandLine, json: boolean): Promis
   rejectUnknownFlags(line, ['data-dir', 'json']);
   if (line.positionals.length) throw new UsageError('doctor takes no positional arguments');
   const checks = await checkRuntime();
-  const ok = checks.every(check => check.ok);
+  const ok = checks.every(check => check.ok || check.optional);
   if (json) printJson({ ok, checks });
-  else for (const check of checks) writeStdout(check.ok ? `ok    ${check.name}` : `fail  ${check.name} — ${check.hint}`);
+  else for (const check of checks) writeStdout(
+    check.ok ? `ok    ${check.name}` : `${check.optional ? 'warn' : 'fail'}  ${check.name} — ${check.hint}`,
+  );
   if (!ok) throw new CliError('Headless runtime checks failed.');
 }
