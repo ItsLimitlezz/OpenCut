@@ -181,6 +181,6 @@ export default {
   '没有匹配的技能': 'No matching skills',
   '确认?': 'Confirm?',
   '说明': 'Description',
-  '还没有最近使用的模板。点卡片右上角＋或拖到时间线后会出现在这里。': 'No recently used templates yet. Click ＋ on a card or drag one to the timeline and it will appear here.',
+  '还没有最近使用的模板。点卡片右上角＋或拖到时间线后会出现在这里。': 'No recently used templates yet. Click + on a card or drag one to the timeline and it will appear here.',
   '查看内容': 'View contents',
 } as Record<string, string>;

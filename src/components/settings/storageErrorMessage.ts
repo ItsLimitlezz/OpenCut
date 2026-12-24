@@ -1,4 +1,5 @@
 import { t } from '../../i18n/locale';
+import { tMessage } from '../../i18n/message';
 
 /** Native diagnostics stay in logs; storage APIs expose stable codes. */
 export function storageErrorMessage(code: string): string {
@@ -12,6 +13,6 @@ export function storageErrorMessage(code: string): string {
     case 'STORAGE_RELOCATION_BUSY': return t('工程库或迁移任务正在使用中，请完成当前操作后重试。');
     case 'STORAGE_RELOCATION_RECOVERY_REQUIRED': return t('目录切换尚未恢复。请保留原目录与迁移记录，检查恢复状态后重试。');
     case 'STORAGE_RELOCATION_FAILED': return t('存储迁移失败，原目录已保留。请检查目标目录和应用日志。');
-    default: return code;
+    default: return tMessage(code);
   }
 }

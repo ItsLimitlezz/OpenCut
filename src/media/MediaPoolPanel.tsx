@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useMusicAnalysisCards } from '../audio/intelligence/useMusicAnalysisCards';
 import { useT } from '../i18n/locale';
+import { tMessage } from '../i18n/message';
 import type { MediaAsset, MediaAssetRelinkPatch, MediaFolder } from '../editor/types';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useMediaPoolRelink } from './useMediaPoolRelink';
@@ -385,7 +386,7 @@ export function MediaPoolPanel({
         {currentFolder && <button aria-label={t('重命名文件夹')} onClick={renameFolder}>{t('重命名')}</button>}
         {currentFolder && <button aria-label={t('删除空文件夹')} disabled={assets.some((asset) => asset.folderId === currentFolder.id) || folders.some((folder) => folder.parentId === currentFolder.id)} onClick={deleteFolder}>{t('删除')}</button>}
       </div>}
-      {(error ?? directoryImportError) && <div className="cc-media-error">{error ?? directoryImportError}</div>}
+      {(error ?? directoryImportError) && <div className="cc-media-error">{tMessage(error ?? directoryImportError ?? '')}</div>}
       {busy && <div className="cc-media-status">{t('正在导入素材…')}</div>}
       {assets.length > 0 && <div className="cc-media-export-guide">{t('点击素材右上角“⋯”：图片、视频和音频可下载原文件，MG 可导出透明 MOV。')}</div>}
 

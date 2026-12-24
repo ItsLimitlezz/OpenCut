@@ -4,6 +4,7 @@ import type { EditorCommands } from '../editor/store';
 import type { TimelineItem, TimelineState } from '../editor/types';
 import { Icon } from '../components/icons';
 import { useT } from '../i18n/locale';
+import { tMessage, tName } from '../i18n/message';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { mapScenesToItem, sceneMarkerActions, sceneSplitActions } from './apply';
 import {
@@ -128,7 +129,7 @@ export function SceneDetectionDialog({ state, commands, item, onClose }: SceneDe
         <header className="cc-scene-header">
           <div>
             <h2 id="cc-scene-title">{t('场景检测')}</h2>
-            <p>{item.name} · {t('本机分析，不上传素材')}</p>
+            <p>{tName(item.name)} · {t('本机分析，不上传素材')}</p>
           </div>
           <button type="button" autoFocus className="cc-scene-icon-button" onClick={close} aria-label={t('关闭')}>
             <Icon name="x" size={17} />
@@ -169,7 +170,7 @@ export function SceneDetectionDialog({ state, commands, item, onClose }: SceneDe
             ) : (
               <button type="button" className="cc-scene-button primary" onClick={() => void start()}>{job ? t('重新检测') : t('开始检测')}</button>
             )}
-            {error && <p className="cc-scene-error">{error}</p>}
+            {error && <p className="cc-scene-error">{tMessage(error)}</p>}
           </aside>
 
           <main className="cc-scene-results">

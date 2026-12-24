@@ -1,15 +1,16 @@
 import type { RefObject } from 'react';
 import { isSelectionRefKind } from '../../agent/selection-refs';
 import type { SkillDefinition } from '../../agent/skills/skill-types';
-import { localizedCatalogText, tData, useT } from '../../i18n/locale';
+import { localizedCatalogText, useT } from '../../i18n/locale';
+import { tMessage } from '../../i18n/message';
 import { theme } from '../../theme';
 import { Icon } from '../icons';
-import { REF_ICON, type RefItem } from './ChatComposerContract';
+import { REF_ICON, shownName, type RefItem } from './ChatComposerContract';
 import { ComposerPopover } from './ComposerPopover';
 
 function referenceChipText(reference: RefItem): string {
-  if (isSelectionRefKind(reference.kind)) return reference.name;
-  return `@${reference.kind === 'template' ? tData(reference.name) : reference.name}`;
+  if (isSelectionRefKind(reference.kind)) return tMessage(reference.name);
+  return `@${shownName(reference)}`;
 }
 
 function ActiveSkillBadge({ skill, onCancel }: {
@@ -76,7 +77,7 @@ function ImportStatus({ pending, reason, error, onDismiss }: {
       )}
       {error && (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: theme.accent, minWidth: 0 }}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{error}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tMessage(error)}</span>
           {onDismiss && (
             <button type="button" title={t('关闭')} onClick={onDismiss}
               style={{ background: 'none', border: 'none', cursor: 'pointer', color: theme.accent, padding: 0, lineHeight: 0, display: 'grid', flexShrink: 0 }}>

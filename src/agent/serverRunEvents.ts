@@ -3,6 +3,8 @@ import type { AgentContextUsage } from './context-compaction';
 import { contextOverflowGuidance } from './context-overflow-guidance';
 import type { ServerRunEventStream } from './serverRunFetchEventStream';
 import { parseToolFailures, toolFailureNoteText } from './toolFailureNote';
+import { t } from '../i18n/locale';
+import { tMessage } from '../i18n/message';
 
 export type ServerRunTerminalStatus = 'awaiting_user' | 'completed' | 'failed' | 'cancelled';
 export type ServerRunEventCommit = 'committed' | 'replayed' | 'ignored' | 'failed';
@@ -196,11 +198,11 @@ function bindCompletionEvents(
 
 function ralphStopText(reason: unknown): string {
   switch (reason) {
-    case 'stop-marker': return '收到结束标记 STOP.';
-    case 'tool-failure': return '工具调用失败。';
-    case 'confirmation-required': return '需要用户确认。';
-    case 'max-iterations': return '达到迭代上限。';
-    case 'no-tool-progress': return '本轮没有新的工具调用。';
+    case 'stop-marker': return t('收到结束标记 STOP.');
+    case 'tool-failure': return t('工具调用失败。');
+    case 'confirmation-required': return t('需要用户确认。');
+    case 'max-iterations': return t('达到迭代上限。');
+    case 'no-tool-progress': return t('本轮没有新的工具调用。');
     default: return String(reason ?? '');
   }
 }
@@ -219,13 +221,13 @@ function bindRalphEvents(
       const iteration = typeof data.iteration === 'number' ? data.iteration : 0;
       const maxIterations = typeof data.maxIterations === 'number' ? data.maxIterations : 0;
       if (data.event === 'continued') {
-        handlers.appendMessage({ role: 'note', text: `Ralph 循环 ${iteration}/${maxIterations}：自动继续下一步。` });
+        handlers.appendMessage({ role: 'note', text: t('Ralph 循环 {iteration}/{maxIterations}：自动继续下一步。', { iteration, maxIterations }) });
       } else if (data.event === 'stopped') {
-        handlers.appendMessage({ role: 'note', text: `Ralph 循环已停止：${ralphStopText(data.stopReason)}` });
+        handlers.appendMessage({ role: 'note', text: t('Ralph 循环已停止：{reason}', { reason: ralphStopText(data.stopReason) }) });
       } else if (data.event === 'paused') {
-        handlers.appendMessage({ role: 'note', text: 'Ralph 循环已挂起：等待用户回答后自动继续。' });
+        handlers.appendMessage({ role: 'note', text: t('Ralph 循环已挂起：等待用户回答后自动继续。') });
       } else if (data.event === 'resumed' && iteration > 0) {
-        handlers.appendMessage({ role: 'note', text: `Ralph 循环已恢复：已自动继续 ${iteration}/${maxIterations} 次。` });
+        handlers.appendMessage({ role: 'note', text: t('Ralph 循环已恢复：已自动继续 {iteration}/{maxIterations} 次。', { iteration, maxIterations }) });
       }
     });
   });
@@ -254,7 +256,7 @@ function bindErrorEvent(
       handlers.transportError(source, runId);
       return;
     }
-    handlers.appendMessage({ role: 'error', text: contextOverflowGuidance(data.message) ?? data.message });
+    handlers.appendMessage({ role: 'error', text: contextOverflowGuidance(data.message) ?? tMessage(data.message) });
     handleCommit(commitEvent(event, handlers), runId, handlers);
   });
 }

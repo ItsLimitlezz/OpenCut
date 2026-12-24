@@ -13,6 +13,7 @@ import { ScriptView } from './TranscriptViews';
 import { theme } from '../theme';
 import { Icon } from '../components/icons';
 import { useT } from '../i18n/locale';
+import { tMessage, tName } from '../i18n/message';
 import { clipLabel, isLikelyNonSpeech, mediaOnTrack, pickDefaultTrack, trackTitle, type TranscriptTrackOption } from './trackOptions';
 
 export type { TranscriptTrackOption } from './trackOptions';
@@ -235,7 +236,7 @@ export function TranscriptPanel({
                 title={t.id}
               >
                 <span className="cc-tx-track-alias">{t.alias}</span>
-                {t.name ? <span className="cc-tx-track-name">{t.name}</span> : null}
+                {t.name ? <span className="cc-tx-track-name">{tName(t.name)}</span> : null}
                 <span className="cc-tx-track-count">{speechN || n}</span>
               </button>
             );
@@ -294,10 +295,10 @@ export function TranscriptPanel({
               </p>
             ) : (
               <button type="button" onClick={() => void transcribeTrack()} disabled={busy} className="cc-tx-btn primary lg">
-                {busy ? (progressNote ?? t('转写中…')) : t('转写 {alias}（{n} 段）', { alias: activeTrack?.alias ?? '', n: clips.length })}
+                {busy ? (progressNote ? tMessage(progressNote) : t('转写中…')) : t('转写 {alias}（{n} 段）', { alias: activeTrack?.alias ?? '', n: clips.length })}
               </button>
             )}
-            {status === 'error' && <div className="cc-tx-error">{error}</div>}
+            {status === 'error' && <div className="cc-tx-error">{tMessage(error ?? '')}</div>}
           </div>
         ) : (
           <>
@@ -470,8 +471,8 @@ export function TranscriptPanel({
                 );
               })}
             </div>
-            {(status === 'error' || error) && <div className="cc-tx-error">{error}</div>}
-            {busy && progressNote && <div className="cc-tx-muted" style={{ marginTop: 8 }}>{progressNote}</div>}
+            {(status === 'error' || error) && <div className="cc-tx-error">{tMessage(error ?? '')}</div>}
+            {busy && progressNote && <div className="cc-tx-muted" style={{ marginTop: 8 }}>{tMessage(progressNote)}</div>}
             {!busy && trackHasWords && (
               <>
                 <div className="cc-tx-muted" style={{ marginTop: 10 }}>

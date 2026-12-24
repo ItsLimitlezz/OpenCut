@@ -6,6 +6,7 @@ import { useVisibleRefresh } from '../useLiveDirectories';
 import { useState } from 'react';
 import { theme, themeAlpha } from '../../theme';
 import { t, useT } from '../../i18n/locale';
+import { errorText, tMessage } from '../../i18n/message';
 import { VendorIcon } from './vendorIcons';
 import { Icon } from '../icons';
 import { CodexAccountCard } from './CodexAccountCard';
@@ -238,14 +239,14 @@ export function TestConnectionRow({ page, ctx }: { page: SettingsVendorPage; ctx
       const suffix = staged && body.ok ? t('（按当前输入测试，记得保存）') : '';
       // The server appends measured latency after the translatable status.
       const latency = body.message.match(/ · \d+ms$/)?.[0] ?? '';
-      const message = t(body.message.slice(0, body.message.length - latency.length)) + latency;
+      const message = tMessage(body.message.slice(0, body.message.length - latency.length)) + latency;
       setResult({ page: page.key, scope, ok: body.ok, message: message + suffix });
       const modelField = page.fields.find((field) => field.discoverableModel);
       if (body.ok && modelField && Array.isArray(body.models)) {
         ctx.onModelsDiscovered(modelField.name, body.models);
       }
     } catch (err) {
-      setResult({ page: page.key, scope, ok: false, message: err instanceof Error ? err.message : String(err) });
+      setResult({ page: page.key, scope, ok: false, message: errorText(err) });
     } finally {
       setBusy(false);
     }
@@ -413,7 +414,7 @@ function DirectoryInput({ field, shown, stagedClear, onStage }: {
       const selected = await picker(shown || undefined);
       if (selected) onStage(field, selected);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('无法打开目录选择器'));
+      setError(reason instanceof Error ? errorText(reason) : t('无法打开目录选择器'));
     } finally {
       setBusy(false);
     }

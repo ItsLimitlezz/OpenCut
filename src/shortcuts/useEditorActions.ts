@@ -7,6 +7,7 @@ import type { TimelineShortcutApi } from './timelineApi';
 import type { ActionBindings } from './useActionBindings';
 import { useActionBindings } from './useActionBindings';
 import { useShortcutDispatcher } from './useShortcutDispatcher';
+import { getLocale, t } from '../i18n/locale';
 
 interface EditorActionDeps {
   commands: EditorCommands;
@@ -150,7 +151,7 @@ export function useEditorActions(deps: EditorActionDeps): void {
     ...navigationActions(deps),
     ...viewActions(deps),
     'save-version': () => {
-      const name = `版本 ${new Date().toLocaleString('zh-CN', {
+      const name = `${t('版本')} ${new Date().toLocaleString(getLocale() === 'zh' ? 'zh-CN' : getLocale(), {
         month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
       })}`;
       void saveVersion(deps.projectId, name, deps.docRef.current).then(deps.openHistory);

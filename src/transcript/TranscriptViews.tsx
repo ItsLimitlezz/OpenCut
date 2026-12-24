@@ -12,6 +12,7 @@ import {
 import { msToFrame, type TranscriptWord } from './types';
 import { Icon } from '../components/icons';
 import { useT } from '../i18n/locale';
+import { tMessage } from '../i18n/message';
 
 interface WordRowProps {
   words: IndexedWord[];
@@ -67,7 +68,7 @@ export function ParagraphView({ groups, deleted, editMode, onWord }: ViewProps) 
       {groups.map((p, i) => (
         <div key={i} className="cc-tx-speech">
           <div className="cc-tx-speech-label" style={{ color: speakerColor(p.speaker) }}>
-            {speakerLabel(p.speaker)}
+            {tMessage(speakerLabel(p.speaker))}
           </div>
           <div className="cc-tx-speech-body">
             <span className="cc-tx-grip" aria-hidden>⋮⋮</span>
@@ -174,7 +175,7 @@ export function ScriptView({
               }}
             >
               <div className="cc-tx-speech-label" style={{ color: speakerColor(row.speaker) }}>
-                {speakerLabel(row.speaker)}
+                {tMessage(speakerLabel(row.speaker))}
               </div>
               <div className="cc-tx-speech-body">
                 <span
@@ -251,7 +252,7 @@ export function SegmentView({ groups, deleted, editMode, onWord, fps }: ViewProp
       {groups.map((s, i) => (
         <div key={i} className="cc-tx-speech">
           <div className="cc-tx-speech-label" style={{ color: speakerColor(s.speaker) }}>
-            {speakerLabel(s.speaker)}
+            {tMessage(speakerLabel(s.speaker))}
             <span className="cc-tx-muted" style={{ marginLeft: 8, fontWeight: 400 }}>
               {msToFrame(s.words[0]!.start, fps)}f
             </span>

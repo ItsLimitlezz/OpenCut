@@ -1,4 +1,5 @@
 import { useT } from '../i18n/locale';
+import { errorText } from '../i18n/message';
 import { purgeProjectCascade } from '../persist/mediaCleanup';
 import {
   createProject,
@@ -48,7 +49,7 @@ async function importProject(t: Translate, file: File, refresh: () => Promise<vo
       ? t('已导入「{name}」;缺 {n} 个素材({list})', {
         name: result.meta.name,
         n: result.mediaMissing.length,
-        list: result.mediaMissing.map((source: string) => source.split('/').pop()).join('、'),
+        list: result.mediaMissing.map((source: string) => source.split('/').pop()).join(t('、')),
       })
       : t('已导入「{name}」(素材 {a}/{b})', {
         name: result.meta.name,
@@ -56,7 +57,7 @@ async function importProject(t: Translate, file: File, refresh: () => Promise<vo
         b: result.mediaTotal,
       });
   } catch (error) {
-    return t('导入失败:{error}', { error: error instanceof Error ? error.message : String(error) });
+    return t('导入失败:{error}', { error: errorText(error) });
   }
 }
 

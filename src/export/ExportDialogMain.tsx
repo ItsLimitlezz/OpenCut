@@ -1,6 +1,7 @@
 import { diagnoseExport } from './exportDiagnosis';
 import type { ProjectDoc, TimelineState } from '../editor/types';
 import { useT } from '../i18n/locale';
+import { tMessage, tName } from '../i18n/message';
 import { ExportDestinationBar } from './ExportDestinationBar';
 import { ExportFooter } from './ExportDialogFooter';
 import { ExportTabContent } from './ExportDialogTabs';
@@ -27,7 +28,7 @@ function ExportMainHeader({ model }: { model: ExportDialogModel }) {
   const activeTab = EXPORT_TABS.find((entry) => entry.key === model.tab) ?? EXPORT_TABS[0];
   return (
     <div className="cc-export-main-header">
-      <div><h3>{t(activeTab.label)}</h3><p>{activeTab.summary}</p></div>
+      <div><h3>{t(activeTab.label)}</h3><p>{t(activeTab.summary)}</p></div>
       <RenderBadge tab={model.tab} renderEngine={model.workflow.renderEngine}
         engine={model.workflow.engineInfo} reason={model.workflow.engineReason} />
     </div>
@@ -52,7 +53,7 @@ function BackgroundExportJobs({ model }: { model: ExportDialogModel }) {
           <div className="cc-export-progress-meta" key={job.id}>
             <button type="button" onClick={() => viewJob(job.id)}
               aria-pressed={selectedJobId === job.id}>
-              {job.label} · {job.progress.phase} · {job.progress.percent}%
+              {tName(job.label)} · {job.progress.phase} · {job.progress.percent}%
             </button>
             {!terminal && (
               <button type="button" onClick={() => cancelJob(job.id)}>{t('取消')}</button>
@@ -79,11 +80,11 @@ function StructuredExportFailure({ model }: { model: ExportDialogModel }) {
     cancelled: null,
     unknown: null,
   }[issue];
-  if (!failure) return <div role="alert" className="cc-export-error">{advice && <strong>{advice}</strong>}<p>{message}</p></div>;
+  if (!failure) return <div role="alert" className="cc-export-error">{advice && <strong>{advice}</strong>}<p>{tMessage(message)}</p></div>;
   return (
     <div className="cc-export-error" role="alert">
       {advice && <p>{advice}</p>}
-      <strong>{failure.message}</strong>
+      <strong>{tMessage(failure.message)}</strong>
       <div>{failure.stage} · {failure.code} · {failure.retryable ? 'retryable' : 'not retryable'}</div>
       <div>cleanup: {failure.cleanupStatus}</div>
       {failure.targetPath && <div>{failure.targetPath}</div>}
@@ -91,7 +92,7 @@ function StructuredExportFailure({ model }: { model: ExportDialogModel }) {
         <ul>
           {failure.mediaIssues.map((issue, index) => (
             <li key={`${issue.code}-${issue.itemId ?? issue.source ?? index}`}>
-              {issue.itemId ? `${issue.itemId}: ` : ''}{issue.message}
+              {issue.itemId ? `${issue.itemId}: ` : ''}{tMessage(issue.message)}
             </li>
           ))}
         </ul>

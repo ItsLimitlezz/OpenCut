@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import type { DesignStyle } from '../../editor/types';
 import { useT } from '../../i18n/locale';
+import { tMessage } from '../../i18n/message';
 import { sanitizeFileName } from '../../media/fileName';
 import {
   buildDesignStyleRecipe,
@@ -33,7 +34,7 @@ export function DesignStyleTransferButtons(props: DesignStyleTransferButtonsProp
       downloadRecipe(recipe.name, JSON.stringify(recipe, null, 2));
       setError('');
     } catch (cause) {
-      setError(t(messageOf(cause, '配方导出失败')));
+      setError(tMessage(messageOf(cause, '配方导出失败')));
     }
   };
 
@@ -46,7 +47,7 @@ export function DesignStyleTransferButtons(props: DesignStyleTransferButtonsProp
       props.onImported(saved);
       setError('');
     } catch (cause) {
-      setError(t(messageOf(cause, '配方导入失败')));
+      setError(tMessage(messageOf(cause, '配方导入失败')));
     } finally {
       if (inputRef.current) inputRef.current.value = '';
     }

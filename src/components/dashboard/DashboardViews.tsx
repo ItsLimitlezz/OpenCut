@@ -165,7 +165,7 @@ function ProjectGrid({ props, model }: { props: DashboardProps; model: Dashboard
     <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(232px, 1fr))', alignItems: 'start', gap: 16 }}>
         <button onClick={props.onNew} style={newCard} title={t('新建工程')}>
-          <span style={{ fontSize: 30, color: theme.textDim, lineHeight: 1 }}>＋</span>
+          <span style={{ fontSize: 30, color: theme.textDim, lineHeight: 1 }}>{t('＋')}</span>
           <span style={{ fontSize: 13, color: theme.textDim }}>{t('新建工程')}</span>
         </button>
         {model.visibleProjects.map((project) => <ProjectCard key={project.id} project={project} props={props} model={model} />)}

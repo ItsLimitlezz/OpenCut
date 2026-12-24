@@ -19,6 +19,7 @@ import {
   acquireServerRunOwnership,
   releaseServerRunOwnership,
 } from './serverRunOwnership';
+import { t } from '../i18n/locale';
 
 export type ServerRunRecoveryPreparation =
   | { readonly kind: 'inactive' }
@@ -44,7 +45,7 @@ export type ServerRunRecoveryPreparation =
 
 function validateCursor(metadata: ServerRunMetadata, cursor: number): void {
   if (typeof metadata.firstEventId === 'number' && cursor < metadata.firstEventId - 1) {
-    throw permanentServerRunRecoveryError('服务端任务事件已超出可恢复窗口。');
+    throw permanentServerRunRecoveryError(t('服务端任务事件已超出可恢复窗口。'));
   }
 }
 

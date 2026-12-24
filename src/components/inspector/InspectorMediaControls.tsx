@@ -6,6 +6,7 @@ import type { TimelineItem, TransitionItem, TransitionType, ZoomEffect, ZoomShap
 import { AUDIO_TRANSITION_ORDER, TRANSITION_LABELS, TRANSITION_ORDER, ZOOM_SHAPE_LABELS, ZOOM_SHAPE_ORDER } from '../../editor/types';
 import type { SelectedPreviewStatus } from '../../gl/previewAdapter';
 import { useT } from '../../i18n/locale';
+import { errorText } from '../../i18n/message';
 import { showAppToast } from '../../ui/appToast';
 import { Icon } from '../icons';
 import { SliderRow } from './InspectorKeyframeControls';
@@ -40,7 +41,7 @@ export function IsolateVoiceControl({
         else showAppToast(t('人声隔离已应用'));
       })
       .catch((e: unknown) => {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorText(e);
         setErr(msg);
         showAppToast(msg, { error: true });
       })

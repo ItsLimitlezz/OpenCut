@@ -82,7 +82,7 @@ export const TemplateCard = memo(function TemplateCard({
               />
             </>
           ) : (
-            <span className="cc-template-thumb-missing">＋</span>
+            <span className="cc-template-thumb-missing">{t('＋')}</span>
           )}
         </div>
         <div className="cc-template-meta">

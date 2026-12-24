@@ -5,6 +5,7 @@ import type {
   CodexAgentStatus, CodexLoginStartResponse,
 } from '../../../shared/codex-agent';
 import { useT } from '../../i18n/locale';
+import { tMessage } from '../../i18n/message';
 import { theme, themeAlpha } from '../../theme';
 import { Icon } from '../icons';
 import {
@@ -38,7 +39,7 @@ export function CodexAccountCard({ controller }: {
       <ActionRow state={state} controller={controller}
         onLoadModels={() => { void controller.discoverModels(); }} />
       {state !== 'error' && (controller.error ?? controller.status?.error) && (
-        <div role="alert" style={errorText}>{controller.error ?? controller.status?.error}</div>
+        <div role="alert" style={errorText}>{tMessage(controller.error ?? controller.status?.error ?? '')}</div>
       )}
       {state === 'signed-in' && controller.modelError && <div role="alert" style={errorText}>{controller.modelError}</div>}
     </section>

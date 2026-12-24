@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { PlayerRef } from '@remotion/player';
 import { useT } from '../i18n/locale';
+import { tName } from '../i18n/message';
 import { Icon } from './icons';
 import { HistoryGestureProvider } from './inspector/InspectorKeyframeControls';
 import { InspectorContent, type InspectorTab } from './inspector/InspectorContent';
@@ -53,7 +54,7 @@ function InspectorHeader({ panel }: { panel: InspectorPanelProps }) {
       <span className="cc-insp-heading">
         <span className="cc-insp-title">{caption ? t('字幕属性') : t('片段属性')}</span>
         {caption ? <span className="cc-insp-title-name" title={caption.target.cue.text}>{caption.target.cue.text}</span>
-          : item && <span className="cc-insp-title-name" title={item.name}>{count > 1 ? t('{n} 个片段', { n: count }) : item.name}</span>}
+          : item && <span className="cc-insp-title-name" title={tName(item.name)}>{count > 1 ? t('{n} 个片段', { n: count }) : tName(item.name)}</span>}
       </span>
       {item?.denoisedSrc && <span className="cc-insp-pill">{t('人声隔离')}</span>}
     </button>

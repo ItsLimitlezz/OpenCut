@@ -259,7 +259,7 @@ function AssetBadges(props: MediaAssetCardProps) {
         type="button"
         className="cc-asset-favorite"
         aria-pressed={!!asset.favorite}
-        aria-label={`${asset.favorite ? t('取消收藏') : t('收藏')}：${asset.name}`}
+        aria-label={`${asset.favorite ? t('取消收藏') : t('收藏')}${t('：')}${asset.name}`}
         title={asset.favorite ? t('取消收藏') : t('收藏')}
         onClick={(event) => {
           event.stopPropagation();

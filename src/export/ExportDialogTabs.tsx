@@ -2,6 +2,7 @@ import type { ProjectDoc, TimelineState } from '../editor/types';
 import { trackAlias } from '../editor/types';
 import { Icon } from '../components/icons';
 import { useT } from '../i18n/locale';
+import { tMessage } from '../i18n/message';
 import { jianyingDraftPayload } from './jianyingDraftRequest';
 import {
   MAX_VIDEO_BITRATE_MBPS,
@@ -298,7 +299,7 @@ function JianyingTab({ project, base }: { project: ProjectDoc; base: string }) {
       <p className="cc-export-footnote">
         {t('剪映 6.0 起草稿文件已加密，本工具生成明文草稿，建议使用剪映 5.9.0 或更早版本打开；CapCut 国际版不受此限制。')}
       </p>
-      {error && <p className="cc-export-error" role="alert">{error}</p>}
+      {error && <p className="cc-export-error" role="alert">{tMessage(error)}</p>}
       {outcome && (
         <div className="cc-export-info">
           <span><Icon name="check" size={19} /></span>
@@ -313,7 +314,7 @@ function JianyingTab({ project, base }: { project: ProjectDoc; base: string }) {
               <br />
               {outcome.draftPath}
               {outcome.warnings.length > 0 && (
-                <><br />{outcome.warnings.join('；')}</>
+                <><br />{outcome.warnings.map(tMessage).join(t('；'))}</>
               )}
             </p>
           </div>

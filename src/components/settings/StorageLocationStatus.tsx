@@ -3,6 +3,7 @@ import type { KeyStatusResponse } from './settingsFields';
 import { flushBeforeStorageRelocation } from '../../persist/storageRelocation';
 import { theme } from '../../theme';
 import { useT } from '../../i18n/locale';
+import { errorText } from '../../i18n/message';
 import { storageErrorMessage } from './storageErrorMessage';
 
 export function StorageLocationStatus({ status, refresh }: { status: KeyStatusResponse | null; refresh: () => Promise<void> }) {
@@ -37,16 +38,16 @@ export function StorageLocationStatus({ status, refresh }: { status: KeyStatusRe
         throw new Error(storageErrorMessage(body.error || t('取消迁移失败')));
       }
       await refresh();
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
   };
   return <div style={{ fontSize: 12, lineHeight: 1.6, overflowWrap: 'anywhere' }}>
-    <div>{t('当前工程目录')}：{storage.dataDir}</div>
-    <div>{t('当前媒体目录')}：{storage.mediaDir}</div>
-    {storage.availableBytes !== null && <div>{t('媒体磁盘剩余空间')}：{(storage.availableBytes / 2 ** 30).toFixed(2)} GiB</div>}
+    <div>{t('当前工程目录')}{t('：')}{storage.dataDir}</div>
+    <div>{t('当前媒体目录')}{t('：')}{storage.mediaDir}</div>
+    {storage.availableBytes !== null && <div>{t('媒体磁盘剩余空间')}{t('：')}{(storage.availableBytes / 2 ** 30).toFixed(2)} GiB</div>}
     {storage.pending && <div role="status" style={{ marginTop: 10 }}>
-      <div>{t('待迁移工程目录')}：{storage.pending.destination}</div>
-      <div>{t('待迁移媒体目录')}：{storage.pending.destinationMedia}</div>
+      <div>{t('待迁移工程目录')}{t('：')}{storage.pending.destination}</div>
+      <div>{t('待迁移媒体目录')}{t('：')}{storage.pending.destinationMedia}</div>
       <p>{t('迁移将在程序退出后、工程库重新打开前执行。原目录保留，校验成功后才切换。')}</p>
       {storage.pending.error && <p style={{ color: theme.danger }}>{storageErrorMessage(storage.pending.error)}</p>}
       {storage.desktop && storage.pending.state === 'queued' && <button type="button" disabled={busy} onClick={() => { void restart(); }}>{t('关闭工程库并重启迁移')}</button>}
