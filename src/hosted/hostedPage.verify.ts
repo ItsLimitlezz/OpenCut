@@ -148,7 +148,7 @@ try {
   assert.equal(await press(ada, 'Escape'), 'Account');
   assert.equal(await ada.offers('Log out'), false);
   await resize(ada, DESK);
-  await ada.click('＋ Sequence');
+  await ada.click('+ Sequence');
   await serverHas(filmId, 3);
   await ada.shows('Sequence 3');
 
@@ -159,7 +159,7 @@ try {
 
   // A lost network keeps the changes here, and a window that closes meanwhile leaves them to the next one.
   isDown = true;
-  await ada.click('＋ Sequence');
+  await ada.click('+ Sequence');
   await ada.shows('Your changes are kept in this browser');
   await ada.close();
   ada = await newWindow();
@@ -181,7 +181,7 @@ try {
   // He may only watch the film.
   await bob.run((id) => { location.hash = `#/editor/${id}`; }, filmId);
   await bob.shows('View only.');
-  await bob.click('＋ Sequence');
+  await bob.click('+ Sequence');
   await sleep(1_500);
   assert.equal(namesOf(filmId).length, 4);
   await bob.click('Comments');
@@ -198,7 +198,7 @@ try {
   await bob.goto(`/?again#/editor/${filmId}`);
   await bob.shows('Recut');
   isDown = true;
-  await bob.click('＋ Sequence');
+  await bob.click('+ Sequence');
   await bob.shows('No connection');
   project.doc = { ...project.doc, timelines: project.doc.timelines.slice(0, 2) };
   isDown = false;
@@ -226,7 +226,7 @@ try {
   await bob.click('Log in again');
   await until(() => bob.run(() => document.title === 'login').catch(() => false), () => 'No login page.');
   await bob.goto('/login-as?user=bob');
-  await bob.shows('＋ Sequence');
+  await bob.shows('+ Sequence');
   assert.equal(await bob.run(() => location.hash), `#/editor/${copy}`);
 
   // The names of all databases say whose they are, except for the one of the local editor, which is as it was.

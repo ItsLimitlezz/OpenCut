@@ -9,7 +9,6 @@ import {
   loadChat,
   loadProjectForEditing,
   purgeProject,
-  randomProjectName,
   renameProject,
   resetProjectStoreMemory,
   saveChat,
@@ -23,6 +22,7 @@ import {
 import { pendingAutosaveAfterObservation, recoverFailedAutosave } from './autosaveRecovery';
 import { kvKeys, kvSet } from './sharedKv';
 import { getLocale, setLocale } from '../i18n/locale';
+import { randomProjectName } from './projectName';
 import {
   MAX_AUTOMATIC_VERSIONS,
   listVersions,

@@ -3,10 +3,10 @@ import { messageOf } from '../hosted/retry';
 import { useT } from '../i18n/locale';
 import { errorText } from '../i18n/message';
 import { purgeProjectCascade } from '../persist/mediaCleanup';
+import { randomProjectName } from '../persist/projectName';
 import {
   createProject,
   duplicateProject,
-  randomProjectName,
   renameProject,
   restoreProject,
 } from '../persist/projectStore';
