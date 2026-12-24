@@ -43,14 +43,15 @@ export function watchLimits(tempDir: string, limits: JobLimits, onBreach: (error
   heard(phase?: string): void;
   stop(): void;
 } {
-  const startedAt = Date.now();
+  // Not the time of day, which jumps when the clock of the server is set.
+  const startedAt = performance.now();
   let heardAt = startedAt;
   let stallMs = limits.stallMs;
   let timer: NodeJS.Timeout;
   let stopped = false;
 
   async function breach(): Promise<JobError | undefined> {
-    const now = Date.now();
+    const now = performance.now();
     if (now - heardAt > stallMs) {
       return { code: 'job_timeout', message: `The job made no progress for ${Math.round(stallMs / MINUTE)} minutes and was stopped. Start it again.`, retryable: true };
     }
@@ -80,7 +81,7 @@ export function watchLimits(tempDir: string, limits: JobLimits, onBreach: (error
 
   return {
     heard(phase) {
-      heardAt = Date.now();
+      heardAt = performance.now();
       if (phase !== undefined) stallMs = limits.phaseStallMs?.[phase] ?? limits.stallMs;
     },
     stop() {

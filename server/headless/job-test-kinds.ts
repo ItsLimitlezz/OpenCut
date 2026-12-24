@@ -39,12 +39,13 @@ const task: JobTask<Script> = async ({ acts, trace }, { update, paid, beforePaid
   }
   if (act === 'throw') throw new Error('the task failed');
   if (act === 'pay' || act === 'die-submitting' || act === 'die-accepted') {
-    await beforePaidRequest('fake');
+    const first = beforePaidRequest('fake');
+    await beforePaidRequest('fake').catch(() => note('second request refused'));
+    await first;
     note('request');
     if (act === 'die-submitting') die();
     await paidRequestAccepted('task-1');
     if (act === 'die-accepted') die();
-    await beforePaidRequest('fake').catch(() => note('second request refused'));
   }
   if (act === 'die') die();
   const memory: Buffer[] = [];

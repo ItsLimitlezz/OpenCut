@@ -147,6 +147,8 @@ async function accept({ kind, request, controller: { signal } }: ActiveJob, id: 
   } catch (error) {
     await Promise.all(leftovers.map(removeLeftover));
     await removeWork(job).catch(log(`could not tidy up after job ${id}`));
+    // It may be there although writing it failed. The same requestId would then find a job that never runs.
+    await jobStore.remove(projectId, id).catch(log(`could not remove job ${id}`));
     throw error;
   }
   return job;
@@ -276,7 +278,9 @@ function launch(kind: JobKind, id: string, request: JobRequest, principal: Princ
   active.set(id, entry);
   entry.accepted.then(
     (job) => {
-      entry.job = job;
+      const { signal } = entry.controller;
+      // Cancelled when it was too late to refuse it.
+      entry.job = signal.aborted && signal.reason !== STOPPED ? { ...job, cancelRequested: true } : job;
       return follow(entry);
     },
     () => {

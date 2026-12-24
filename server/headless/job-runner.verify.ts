@@ -2,11 +2,14 @@
 // nor a cancellation leaves anything running or lets a paid request be sent twice.
 import { createTestProject, principal, TEST_ROOT } from './test-library.ts';
 import assert from 'node:assert/strict';
+import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { once } from 'node:events';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { inputPath, type Job, jobFolder, jobStore } from './job-record.ts';
+import type { StartMessage } from './job-runner.ts';
 import { type Script, tracesIn } from './job-test-kinds.ts';
 import { cancelJob, getJob, startJob } from './jobs.ts';
 
@@ -66,6 +69,12 @@ const steps = ({ trace }: Run) => tracesIn(trace).map((line) => line.replace(/^s
   const next = await start(['finish']);
   while (!tracesIn(hangs.trace).length) await delay(20);
   assert.equal((await read(next, 0)).status, 'queued', 'one at a time');
+  // Somebody sets the clock of the server. That is not a reason to stop it.
+  const { now } = Date;
+  Date.now = () => now() + 24 * 60 * 60_000;
+  await delay(3000);
+  Date.now = now;
+  assert.equal((await read(hangs, 0)).status, 'running');
   const { tempDir } = (await jobStore.read(projectId, hangs.job.id))!;
   const asked = Date.now();
   assert.equal((await cancelJob(projectId, hangs.job.id, caller)).status, 'cancelled');
@@ -73,6 +82,17 @@ const steps = ({ trace }: Run) => tracesIn(trace).map((line) => line.replace(/^s
   assert(!existsSync(tempDir!));
   await assertGone(hangs);
   assert.equal((await read(next)).status, 'completed');
+}
+
+// A worker whose service died while it was still loading does nothing.
+{
+  const trace = join(TEST_ROOT, randomUUID());
+  const input = join(TEST_ROOT, 'input.json');
+  writeFileSync(input, JSON.stringify({ input: { projectId, acts: ['finish'], trace } satisfies Script }));
+  const worker = fork(new URL('./job-worker.ts', import.meta.url));
+  worker.send({ kind: 'scripted', inputPath: input, folder: TEST_ROOT, tempDir: TEST_ROOT } satisfies StartMessage, () => worker.disconnect());
+  assert.deepEqual(await once(worker, 'exit'), [1, null]);
+  assert.deepEqual(tracesIn(trace), []);
 }
 
 // Too long without news, too much memory or too little disk space: stopped, and not tried again.
@@ -92,13 +112,13 @@ for (const [kind, act, code] of [
 {
   const [pays, unknown, accepted] = [await start(['pay']), await start(['die-submitting', 'pay']), await start(['die-accepted', 'pay'])];
   assert.equal((await read(pays)).status, 'completed');
-  assert.deepEqual(steps(pays), ['start', 'request', 'second request refused']);
+  assert.deepEqual(steps(pays), ['start', 'second request refused', 'request']);
   const { status, error } = await read(unknown);
   assert.deepEqual([status, error!.code, error!.retryable], ['failed', 'submission_unknown', false]);
-  assert.deepEqual(steps(unknown), ['start', 'request']);
+  assert.deepEqual(steps(unknown), ['start', 'second request refused', 'request']);
   const followed = await read(accepted);
   assert.deepEqual([followed.status, followed.attempt], ['completed', 2]);
-  assert.deepEqual(steps(accepted), ['start', 'request', 'start', 'follow task-1']);
+  assert.deepEqual(steps(accepted), ['start', 'second request refused', 'request', 'start', 'follow task-1']);
 }
 
 // Installing an update replaces the worker's file while the service runs.

@@ -9,7 +9,8 @@ import { killProcesses } from './job-processes.ts';
 import { type FrozenInput, type PaidRequest, type TaskError, writeResult } from './job-record.ts';
 import { BUILD_ID, type StartMessage, type StoredMessage, type WorkerMessage } from './job-runner.ts';
 
-const tell = (message: WorkerMessage) => { if (process.connected) process.send!(message); };
+/** Without the callback, a service that has just died would end this process before it could end what it started. */
+const tell = (message: WorkerMessage) => { if (process.connected) process.send!(message, () => undefined); };
 
 const [{ kind, inputPath, folder, tempDir, paid, buildId }] = await once(process, 'message') as [StartMessage];
 // The service has died, or it wants the job to stop.
@@ -27,9 +28,8 @@ seedKeystore({});
 let current = paid;
 async function storePaid(next: PaidRequest): Promise<boolean> {
   const answer = once(process, 'message') as Promise<[StoredMessage]>;
-  tell({ paid: next });
+  tell({ paid: current = next });
   const [{ stored }] = await answer;
-  if (stored) current = next;
   return stored;
 }
 
@@ -45,6 +45,7 @@ async function work() {
   }
   const { input } = JSON.parse(await readFile(inputPath, 'utf8')) as FrozenInput;
   const run = await JOB_KINDS.get(kind)!.task();
+  if (!process.connected) process.exit(1); // The service died while this was loading, perhaps before anybody listened for that.
   return run(input, {
     folder,
     update: (progress) => tell({ progress }),

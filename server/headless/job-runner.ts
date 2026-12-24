@@ -81,7 +81,7 @@ export async function runAttempt({ job, folder, env, limits, signal, onProgress,
       onProgress(message.progress);
       return;
     }
-    const answer = (stored: boolean) => { if (child.connected) child.send({ stored } satisfies StoredMessage); };
+    const answer = (stored: boolean) => { if (child.connected) child.send({ stored } satisfies StoredMessage, () => undefined); };
     onPaid(message.paid).then(() => answer(true), () => answer(false));
   });
   // Both: what the worker said last can arrive after its end.

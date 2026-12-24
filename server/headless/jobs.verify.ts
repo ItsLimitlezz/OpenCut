@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { closeSync, constants, existsSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, openSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ProjectDoc } from '../../src/editor/types.ts';
 import { createExportFailure } from '../../src/export/exportFailure.ts';
@@ -61,12 +61,16 @@ replaceAttemptRunner(({ job: { id, ...running }, env, folder, signal, onProgress
 process.env.CC_REMOTION_BUNDLE = 'prebuilt';
 /** Runs before the export is accepted. */
 let accepting: (signal: AbortSignal) => Promise<unknown> = async () => {};
+/** Runs when it is, before that is stored. */
+let accepted: () => unknown = () => {};
 (JOB_KINDS as Map<string, JobKind>).set('export', {
   ...JOB_KINDS.get('export')!,
   async accept(args, signal) {
     await accepting(signal);
     signal.throwIfAborted();
-    return exportKind.accept(args as Parameters<typeof exportKind.accept>[0], signal) as ReturnType<JobKind['accept']>;
+    const job = await exportKind.accept(args as Parameters<typeof exportKind.accept>[0], signal);
+    accepted();
+    return job as unknown as Awaited<ReturnType<JobKind['accept']>>;
   },
 });
 
@@ -205,6 +209,35 @@ const start = (args: JsonObject = {}) => job('start_export', { projectId, ...arg
   await start({ requestId });
   await (await rendering(requestId)).complete();
   assert.equal((await finished(projectId, requestId)).status, 'completed');
+
+  // The disk fails when the record of the job is already there.
+  const again = randomUUID();
+  const { ino } = statSync(jobStore.directory(projectId));
+  const repaired = await fillDisk((file) => file.ino === ino);
+  await refused(start({ requestId: again }), 'storage_full');
+  repaired();
+  await start({ requestId: again });
+  await (await rendering(again)).complete();
+  assert.equal((await finished(projectId, again)).status, 'completed');
+}
+
+// A slow disk does not let an old state replace a newer one.
+{
+  const { id } = await start();
+  const { update, complete } = await rendering(id);
+  const { promise: gate, resolve: open } = Promise.withResolvers<false>();
+  let writes = 0;
+  const normal = await fillDisk(() => (writes++ ? false : gate));
+  update({ phase: 'rendering', progress: 0.25 });
+  await until(() => writes);
+  update({ phase: 'finalizing', progress: 0.9 });
+  await delay(200);
+  open(false);
+  await delay(200);
+  normal();
+  assert.equal((await jobStore.read(projectId, id))!.phase, 'finalizing');
+  await complete();
+  await finished(projectId, id);
 }
 
 // A render that fails later is a failed job with a reason a person can read, without host paths.
@@ -291,6 +324,15 @@ const { id: busy } = await createTestProject('Busy');
   await refused(call('cancel_job', { projectId, jobId: requestId }), 'not_found');
   await starting;
   accepting = async () => {};
+
+  // A moment later it is too late to refuse it, so it is a job that never runs.
+  const late = randomUUID();
+  let cancelling: Promise<Job>;
+  accepted = () => { cancelling = job('cancel_job', { projectId, jobId: late }); };
+  await start({ requestId: late });
+  const { status, attempt } = await cancelling!;
+  assert.deepEqual([status, attempt], ['cancelled', 0]);
+  accepted = () => {};
 }
 
 // Only the newest finished records stay; an unfinished one is never dropped.
