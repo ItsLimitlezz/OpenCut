@@ -244,6 +244,11 @@ try {
     await takeBack();
     assert.equal(await run(asked), false, `${how} takes the deletion back`);
   }
+  // A finger gives focus to nothing, and only what has focus can lose it.
+  await click('[title="Delete"]');
+  await run(`(document.activeElement.blur(), true)`);
+  await wait(100);
+  assert.equal(await run(asked), false, 'and so does a tap beside it');
   await run(`document.querySelector('[title="Rename"]').focus()`);
   await press('a');
   await press('b');

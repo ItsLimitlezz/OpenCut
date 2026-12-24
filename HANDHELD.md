@@ -113,7 +113,7 @@ A browser reports a controller only after you press one of its buttons.
 
 ## Controller
 
-The hint bar at the bottom shows what the buttons do right now. It hides when you use touch.
+The hint bar at the bottom shows what the buttons do right now. It stays when you use touch, so that nothing moves under your finger.
 
 | Button | Editor | Open panel or menu |
 | --- | --- | --- |
