@@ -9,7 +9,7 @@ import {
 import type { TimelineItem, TrackId } from '../../editor/types';
 import { useT } from '../../i18n/locale';
 import { theme } from '../../theme';
-import { HH_ROW_H, TOUCH_TARGET } from './handheldTimelineGeometry';
+import { HH_ROW_H, NARROW_PX, TOUCH_TARGET, foldSlivers } from './handheldTimelineGeometry';
 import { trimEdgeOf, trimmedTiming, type TrimEdge } from './trimSession';
 
 const CLIP_H = TOUCH_TARGET;
@@ -40,6 +40,7 @@ const HandheldClip = memo(function HandheldClip({ item, startFrame, durationInFr
 }) {
   const t = useT();
   const audible = item.kind === 'audio' || item.kind === 'video';
+  const narrow = durationInFrames * px < NARROW_PX;
   return (
     <button
       type="button"
@@ -51,20 +52,20 @@ const HandheldClip = memo(function HandheldClip({ item, startFrame, durationInFr
       onClick={() => onSelect(item.id)}
       style={{
         position: 'absolute', left: startFrame * px, width: durationInFrames * px, top: CLIP_TOP, height: CLIP_H,
-        display: 'flex', alignItems: 'flex-end', padding: '0 8px 4px', overflow: 'hidden', whiteSpace: 'nowrap',
+        display: 'flex', alignItems: 'flex-end', padding: narrow ? 0 : '0 8px 4px', overflow: 'hidden', whiteSpace: 'nowrap',
         borderRadius: 4, color: '#fff', fontSize: 12, textAlign: 'left', touchAction: 'none', userSelect: 'none',
         background: CLIP_COLOR[item.kind] ?? theme.clipMg,
         backgroundImage: item.kind === 'image' && item.src ? `linear-gradient(90deg, transparent 0%, rgba(0,0,0,.4) 78%), url(${item.src})` : undefined,
         backgroundSize: 'auto 100%', backgroundRepeat: 'no-repeat',
       }}
     >
-      {audible && (
+      {audible && !narrow && (
         <ClipMediaLayers
           item={item} px={px} fps={fps} height={CLIP_H} clipStartFrame={startFrame} durationInFrames={durationInFrames}
           srcInFrame={srcInFrame} playbackRate={item.playbackRate ?? 1} visibleWindow={visibleWindow}
         />
       )}
-      <span className={`cc-clip-label${item.kind === 'audio' ? ' audio' : ''}`}>{item.name}</span>
+      {!narrow && <span className={`cc-clip-label${item.kind === 'audio' ? ' audio' : ''}`}>{item.name}</span>}
     </button>
   );
 });
@@ -126,9 +127,9 @@ export const HandheldLane = memo(function HandheldLane({
   // A clip whose handle is under a finger must stay mounted, or its pointer events stop.
   const trimmedId = drag?.id;
   const pinned = useMemo(() => new Set(trimmedId ? [trimmedId] : []), [trimmedId]);
-  const items = useMemo(() => visibleTimelineItems(
+  const { wide: items, runs } = useMemo(() => foldSlivers(visibleTimelineItems(
     indexes.itemWindowsByTrack.get(trackId), visibleWindow, pinned, indexes.itemById, indexes.itemOrderById, trackId,
-  ), [indexes, pinned, trackId, visibleWindow]);
+  ), px, (item) => item.id === handlesFor), [handlesFor, indexes, pinned, px, trackId, visibleWindow]);
   const transitions = (indexes.transitionsByTrack.get(trackId) ?? []).flatMap((transition) => {
     const incoming = indexes.itemById.get(transition.incomingItemId);
     return incoming && intersectFrameRange(incoming.startFrame, 1, visibleWindow) ? [{ id: transition.id, frame: incoming.startFrame }] : [];
@@ -136,14 +137,20 @@ export const HandheldLane = memo(function HandheldLane({
   const target = items.find((item) => item.id === handlesFor);
   const targetTiming = target ? trimmedTiming(target, drag) : null;
   const pushed = drag && ripple && drag.mode === 'trim-right' ? drag.deltaF : 0;
+  const shiftOf = (item: TimelineItem) => (pushed && drag && item.startFrame >= drag.baseStart + drag.baseDur ? pushed : 0);
   return (
     <div style={{ position: 'absolute', inset: 0, opacity: hidden ? 0.4 : locked ? 0.75 : 1 }}>
+      {runs.map(({ first, endFrame }) => (
+        <div key={first.id} aria-hidden style={{
+          position: 'absolute', left: (first.startFrame + shiftOf(first)) * px, width: (endFrame - first.startFrame) * px,
+          top: CLIP_TOP, height: CLIP_H, background: CLIP_COLOR[first.kind] ?? theme.clipMg, pointerEvents: 'none',
+        }} />
+      ))}
       {items.map((item) => {
         const timing = trimmedTiming(item, drag);
-        const shift = pushed && drag && item.startFrame >= drag.baseStart + drag.baseDur ? pushed : 0;
         return (
           <HandheldClip
-            key={item.id} item={item} startFrame={timing.startFrame + shift} durationInFrames={timing.durationInFrames}
+            key={item.id} item={item} startFrame={timing.startFrame + shiftOf(item)} durationInFrames={timing.durationInFrames}
             srcInFrame={timing.srcInFrame} selected={selectedIds.includes(item.id)} muted={muted}
             px={px} fps={fps} visibleWindow={visibleWindow} onSelect={onSelect}
           />

@@ -18,7 +18,7 @@ export function useEdgeHandles(actions: EdgeHandleActions): EdgeHandleEvents {
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   const events = useMemo(() => {
-    let finger: { id: number; startX: number; moved: boolean } | null = null;
+    let finger: { id: number; handle: HTMLElement; startX: number; moved: boolean } | null = null;
     const frames = createFrameCoalescer<number>(
       (callback) => requestAnimationFrame(callback),
       (handle) => cancelAnimationFrame(handle),
@@ -27,9 +27,10 @@ export function useEdgeHandles(actions: EdgeHandleActions): EdgeHandleEvents {
       onEnter: (itemId, edge) => actionsRef.current.enter(itemId, edge),
       onPointerDown(event) {
         event.stopPropagation();
-        if (event.button !== 0 || finger) return;
+        // A handle that left the page under a finger (its clip was deleted) never reports the release.
+        if (event.button !== 0 || finger?.handle.isConnected) return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        finger = { id: event.pointerId, startX: event.clientX, moved: false };
+        finger = { id: event.pointerId, handle: event.currentTarget, startX: event.clientX, moved: false };
       },
       onPointerMove(event) {
         if (finger?.id !== event.pointerId) return;

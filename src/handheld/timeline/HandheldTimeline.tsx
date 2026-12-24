@@ -81,7 +81,8 @@ export function HandheldTimeline({
   const seekFrame = (frame: number) => {
     const clamped = Math.max(0, Math.min(Math.round(frame), total - 1));
     playerRef.current?.seekTo(clamped);
-    paintPlayhead(clamped);
+    // Forced: the throttled timecode would otherwise stop on a frame before the one shown.
+    paintPlayhead(clamped, true);
   };
 
   const [editMode, setEditMode] = usePersistedState<EditMode>('cc.editMode', 'selection');
@@ -111,7 +112,7 @@ export function HandheldTimeline({
   // Input handlers outlive renders (a finger or trigger can be held across many), so they read the
   // newest closures through one ref.
   const live = { seekFrame, total, scrubTo: (frame: number) => {
-    seekTimelineFromPointer(playerRef.current, Math.max(0, Math.min(Math.round(frame), total - 1)), paintPlayhead);
+    seekTimelineFromPointer(playerRef.current, Math.max(0, Math.min(Math.round(frame), total - 1)), (at) => paintPlayhead(at, true));
   } };
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -184,6 +185,8 @@ export function HandheldTimeline({
     if (event.button !== 0) return;
     caughtGlideRef.current = motion.moving;
     motion.stop();
+    // A mouse press can be released outside before it is captured; a first contact starts afresh.
+    if (event.isPrimary) gestures.cancel();
     gestures.down(event.pointerId, event.clientX, event.clientY, event.timeStamp);
   };
 
@@ -197,18 +200,17 @@ export function HandheldTimeline({
     if (!trim.dragRef.current) onSelectCaption?.(selection);
   }, [onSelectCaption, trim.dragRef]);
 
-  // D-pad focus can land on a clip rendered beyond the screen edge; bring it under the playhead.
-  // Focus coming back from a closed dialog has no previous element here and must not seek.
+  // D-pad focus can land on a clip, caption or marker rendered beyond the screen edge; bring it to
+  // the playhead. Focus coming back from a closed dialog has no previous element here and must not seek.
   const onFocus = (event: React.FocusEvent<HTMLElement>) => {
-    const clip = event.target.closest<HTMLElement>('[data-timeline-clip]');
-    const item = clip && indexes.itemById.get(clip.dataset.timelineClip!);
-    if (!item || !event.currentTarget.contains(event.relatedTarget)) return;
-    view.revealTrack(trackIds.indexOf(item.track));
-    const half = (rootRef.current?.clientWidth ?? 0) / 2 / pixelsPerFrame();
-    const end = item.startFrame + item.durationInFrames - 1;
-    if (end < playheadRef.current - half || item.startFrame > playheadRef.current + half) {
-      seekFrame(Math.max(item.startFrame, Math.min(playheadRef.current, end)));
-    }
+    const { currentTarget: root, target } = event;
+    if (!root.contains(event.relatedTarget)) return;
+    const track = target.closest<HTMLElement>('[data-handheld-track]');
+    if (track) view.revealTrack(trackIds.indexOf(track.dataset.handheldTrack!));
+    const { left, right } = root.getBoundingClientRect();
+    const box = target.getBoundingClientRect();
+    if (box.right < left) seekFrame(view.frameAtClientX(box.right) - 1);
+    else if (box.left > right) seekFrame(view.frameAtClientX(box.left));
   };
   // Focus left behind on a clip that has moved off screen would send the next D-pad press back to
   // it, so let go of it whenever the rendered stretch moves on.
@@ -224,6 +226,7 @@ export function HandheldTimeline({
   const handlesTrack = handlesFor ? indexes.itemById.get(handlesFor)?.track : undefined;
   const rows = trackIds.length * HH_ROW_H;
   return (
+    <>
     <section
       ref={rootRef}
       className="hh-timeline"
@@ -234,6 +237,8 @@ export function HandheldTimeline({
       onPointerMove={(event) => gestures.move(event.pointerId, event.clientX, event.clientY, event.timeStamp)}
       onPointerUp={(event) => gestures.up(event.pointerId, event.timeStamp)}
       onPointerCancel={gestures.cancel}
+      // A finger that rests before it scrubs is a long press, which opens the browser's menu.
+      onContextMenu={(event) => event.preventDefault()}
       onClickCapture={(event) => { if (caughtGlideRef.current && event.detail > 0) event.stopPropagation(); }}
       style={{
         // `clip`, not `hidden`: focusing a clip must not scroll the content out from under the playhead.
@@ -301,14 +306,15 @@ export function HandheldTimeline({
       <div data-handheld-playhead className="cc-playhead" style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 2, marginLeft: -1, pointerEvents: 'none', zIndex: 6 }} />
       {drag && <TrimBar drag={drag} ripple={ripple} onNudge={trim.nudge} onCommit={trim.commit} onCancel={trim.cancel}
         onRippleChange={(on) => setEditMode(on ? 'trim' : 'selection')} />}
-      {editing && (
-        <div role="dialog" aria-modal="true" aria-label={t('标记')}
-          onPointerDown={(event) => event.stopPropagation()}
-          onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setEditMarker(null); } }}
-          style={{ position: 'fixed', inset: 0, zIndex: 40, display: 'grid', placeItems: 'center', background: themeAlpha.shadow(0.5) }}>
-          <MarkerEditor touch editing={editing} fps={state.fps} commands={commands} onClose={() => setEditMarker(null)} />
-        </div>
-      )}
     </section>
+    {/* Beside the timeline, not inside: touches and shortcuts in the dialog must not reach it. */}
+    {editing && (
+      <div role="dialog" aria-modal="true" aria-label={t('标记')}
+        onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setEditMarker(null); } }}
+        style={{ position: 'fixed', inset: 0, zIndex: 40, display: 'grid', placeItems: 'center', background: themeAlpha.shadow(0.5) }}>
+        <MarkerEditor touch editing={editing} fps={state.fps} commands={commands} onClose={() => setEditMarker(null)} />
+      </div>
+    )}
+    </>
   );
 }

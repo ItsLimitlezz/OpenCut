@@ -18,12 +18,14 @@ export interface TimelineGestureHandlers {
 
 /** Movement below this stays a tap, so an unsteady thumb can still select a clip. */
 export const TOUCH_SLOP_PX = 8;
+/** A single finger moving this far next to a resting one is a gesture of its own. */
+const ONE_FINGER_SLOP_PX = 3 * TOUCH_SLOP_PX;
 /** Fingers closer than this give unusable distance ratios. */
 const MIN_PINCH_PX = 24;
 /** A finger that rested this long before lifting was placing the playhead, not flicking it. */
 const FLICK_MAX_REST_MS = 60;
 
-interface Pointer { id: number; x: number; y: number }
+interface Pointer { id: number; x: number; y: number; moved: boolean }
 
 export interface TimelineGestures {
   down(id: number, x: number, y: number, time: number): void;
@@ -55,7 +57,9 @@ export function createTimelineGestures(handlers: TimelineGestureHandlers): Timel
       // Decide once per gesture, so a pan does not also zoom by a few percent.
       const pinched = Math.abs(nextDistance - distance);
       const panned = Math.abs(nextMiddle - middleY);
-      if (Math.max(pinched, panned) < TOUCH_SLOP_PX) return;
+      // Fingers report one after the other: judged after the first, a pan looks like a pinch.
+      const slop = pointers.every((pointer) => pointer.moved) ? TOUCH_SLOP_PX : ONE_FINGER_SLOP_PX;
+      if (Math.max(pinched, panned) < slop) return;
       mode = pinched >= panned ? 'pinch' : 'pan';
     }
     if (mode === 'pinch') handlers.onPinch(nextDistance / distance);
@@ -67,7 +71,7 @@ export function createTimelineGestures(handlers: TimelineGestureHandlers): Timel
   return {
     down(id, x, y, time) {
       if (pointers.length >= 2) return;
-      pointers.push({ id, x, y });
+      pointers.push({ id, x, y, moved: false });
       if (pointers.length === 1) {
         mode = 'tap';
         startX = x;
@@ -76,10 +80,12 @@ export function createTimelineGestures(handlers: TimelineGestureHandlers): Timel
         lastTime = time;
         return;
       }
-      if (mode === 'done') return;
       if (mode === 'scrub') handlers.onScrubEnd(0);
       mode = 'two';
-      for (const pointer of pointers) handlers.capture(pointer.id);
+      for (const pointer of pointers) {
+        pointer.moved = false;
+        handlers.capture(pointer.id);
+      }
       distance = spread();
       middleY = middle();
     },
@@ -89,6 +95,7 @@ export function createTimelineGestures(handlers: TimelineGestureHandlers): Timel
       const dx = x - pointer.x;
       pointer.x = x;
       pointer.y = y;
+      pointer.moved = true;
       if (mode === 'two' || mode === 'pinch' || mode === 'pan') { moveTwo(); return; }
       if (mode === 'tap') {
         if (Math.hypot(x - startX, y - startY) < TOUCH_SLOP_PX) return;

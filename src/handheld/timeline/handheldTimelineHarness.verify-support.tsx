@@ -53,7 +53,7 @@ const doc = {
     trackOrder: ['C1', 'V3', 'V2', 'V1', 'A1', 'A2'],
     tracks: {
       C1: { kind: 'caption', captions: {
-        enabled: true, preset: 'classic', sourceEntries: [{ id: 'lane', kind: 'manual', words: [{ id: 'cue', text: 'Hello there', start: 0, end: 3000 }] }],
+        enabled: true, preset: 'classic', sourceEntries: [{ id: 'lane', itemId: 'manual:lane', kind: 'manual', words: [{ id: 'cue', text: 'Hello there', start: 0, end: 3000 }] }],
       } },
       V3: { kind: 'video' }, V2: { kind: 'video' }, V1: { kind: 'video' }, A1: { kind: 'audio' }, A2: { kind: 'audio', muted: true },
     },
@@ -76,6 +76,7 @@ export interface HarnessWindow {
   player: PlayerRef;
   state: TimelineState;
   undo: () => void;
+  remove: (id: string) => void;
   trims: Array<Drag | null>;
   captions: CaptionSelectionRef[];
   commits: number;
@@ -85,14 +86,22 @@ export interface HarnessWindow {
 const player = createPlayer(CLIP * CLIPS - 1);
 const harness: HarnessWindow = { player, trims: [], commits: 0, control: null, shortcuts: null } as unknown as HarnessWindow;
 (window as unknown as { harness: HarnessWindow }).harness = harness;
+const empty = location.search === '?empty';
+if (empty) {
+  doc.timelines[0]!.items = [];
+  doc.timelines[0]!.markers = [];
+  doc.timelines[0]!.tracks = { V1: { kind: 'video' }, A1: { kind: 'audio' } };
+  doc.timelines[0]!.trackOrder = ['V1', 'A1'];
+}
 
 function Harness() {
   const editor = useEditor(doc);
-  const playerRef = useRef<PlayerRef | null>(player);
+  const playerRef = useRef<PlayerRef | null>(empty ? null : player);
   const [captions, setCaptions] = useState<CaptionSelectionRef[]>([]);
   const [, setTick] = useState(0);
   harness.state = editor.state;
   harness.undo = editor.commands.undo;
+  harness.remove = editor.commands.removeItem;
   harness.captions = captions;
   harness.rerender = () => setTick((tick) => tick + 1);
   return (

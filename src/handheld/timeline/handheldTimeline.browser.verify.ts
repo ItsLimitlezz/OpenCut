@@ -19,7 +19,7 @@ const server = await createServer({
     name: 'handheld-timeline-page',
     configureServer(vite) {
       vite.middlewares.use((request, response, next) => {
-        if (request.url !== PAGE) { next(); return; }
+        if (request.url?.split('?')[0] !== PAGE) { next(); return; }
         const html = `<!doctype html><html><body><div id="root"></div>
           <script type="module" src="/src/handheld/timeline/handheldTimelineHarness.verify-support.tsx"></script></body></html>`;
         void vite.transformIndexHtml(PAGE, html).then((body) => {
@@ -132,7 +132,7 @@ try {
   assert.equal(await run('return h.state.selectedId;'), null, 'and does not select the clip it lands on');
 
   // The Steam Deck trackpads are a mouse.
-  const mouse = (type: string, x: number) => cdp.send('Input.dispatchMouseEvent', { type, x, y: lane.y, button: 'left', buttons: 1, clickCount: 1 });
+  const mouse = (type: string, x: number, y = lane.y) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: 1, clickCount: 1 });
   await seek(9_000);
   await mouse('mousePressed', 700);
   for (let x = 690; x >= 600; x -= 10) await mouse('mouseMoved', x);
@@ -141,6 +141,19 @@ try {
   await wait(60);
   assert.ok(await frame() > 9_050, 'a mouse drag scrubs too');
   assert.equal(await run('return h.state.selectedId;'), null, 'and its release is not a click on the clip');
+  const pressY = 502;
+  await mouse('mousePressed', 640, pressY);
+  await mouse('mouseMoved', 640, pressY - 5);
+  await mouse('mouseReleased', 640, pressY - 5);
+  await seek(9_000);
+  await drag([{ x: 700, y: lane.y }], [{ x: 500, y: lane.y }]);
+  assert.ok(await frame() > 9_050, 'a press released outside the timeline does not leave it stuck');
+
+  const seekQuickly = await run<string>(`for (let i = 0; i < 7; i += 1) h.shortcuts.seekTo(9_000 + i);
+    return document.querySelector('.hh-timeline > span').textContent;`);
+  assert.match(seekQuickly, /^05:00\.20 /, 'the timecode shows the frame that fast steps end on');
+  assert.ok(await run(`return !document.querySelector('[data-timeline-clip]').dispatchEvent(
+    new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));`), 'a long press does not open the browser menu');
 
   // ── two fingers: pinch around the playhead, pan the tracks ────────────────
   await seek(9_045);
@@ -206,6 +219,23 @@ try {
   await wait(60);
   assert.deepEqual(await item('V2-50'), original);
 
+  // The clip can be deleted by the agent or an undo while its handle is held.
+  const held = await center('[data-edge="left"]');
+  await touch('touchStart', [held]);
+  await touch('touchMove', [{ x: held.x + 30, y: held.y }]);
+  await touch('touchMove', [{ x: held.x + 40, y: held.y }]);
+  await run(`h.remove('V2-50');`);
+  await wait(60);
+  assert.equal(await run('return h.trims.at(-1);'), null, 'the trim ends with its clip');
+  await touch('touchEnd', []);
+  await run('h.undo();');
+  await wait(60);
+  assert.deepEqual(await item('V2-50'), original);
+  await tap(await center('[data-timeline-clip="V2-50"]'));
+  await tap(await center('[data-edge="right"]'));
+  assert.ok(await run(`return !!document.querySelector('[data-trim-bar]');`), 'and the handles still work');
+  await run('h.control.cancel();');
+
   // ── the controller path: focus, split, shuttle ──────────────
   await run(`document.querySelector('[data-edge="left"]').focus(); document.activeElement.click();`);
   await wait(60);
@@ -255,6 +285,19 @@ try {
   await run('h.control.scrollTracks(-500);');
   await tap(await center('.cc-caption-track-cue'));
   assert.equal(await run('return h.captions[0]?.cueId;'), 'cue');
+  await run(`h.control.scrollTracks(500); document.querySelector('[data-timeline-clip="V1-0"]').focus();
+    document.querySelector('.cc-caption-track-cue').focus();`);
+  await wait(60);
+  assert.ok((await rect('.cc-caption-track-cue')).y >= 544, 'focusing a caption scrolls its track into view');
+  // Catch a glide without lifting into a click, then open the marker editor from the keyboard.
+  await drag([{ x: 700, y: lane.y }], [{ x: 500, y: lane.y }], 0, 4);
+  await drag([{ x: 500, y: lane.y }], [{ x: 640, y: lane.y }]);
+  await run('h.shortcuts.addMarker(true);');
+  await until(`document.querySelector('[role="dialog"]')`, 'the marker editor');
+  await tap(await center('[role="dialog"] span + button'));
+  assert.ok(await run(`return !document.querySelector('[role="dialog"]');`), 'the marker editor answers a tap after a glide');
+  await run('h.undo();');
+  await seek(30);
   await tap(await center('[aria-label$=": Beat"]'));
   assert.ok(await run(`return !!document.querySelector('[role="dialog"] textarea');`), 'a marker opens its editor');
   await run(`document.querySelector('[role="dialog"] textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));`);
@@ -270,6 +313,27 @@ try {
     assert.ok(await run(`return document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight;`));
     await shoot(`${width}x${height}`);
   }
+
+  // ── zoomed all the way out ────────────────────────────────────────────────
+  await seek(90_000);
+  await run('h.shortcuts.fitToView();');
+  await wait(1500);
+  const blocks = await run<number>(`return document.querySelectorAll('[data-handheld-track] *').length;`);
+  assert.ok(blocks < 900, `slivers share elements: ${blocks} for the whole timeline`);
+  await run('h.control.zoomBy(5);');
+  await until(`document.querySelector('[data-timeline-clip="V1-1000"]')`, 'clips to be drawn one by one again');
+  const perFrame = (await rect('[data-timeline-clip="V1-1001"]')).x - (await rect('[data-timeline-clip="V1-1000"]')).x;
+  assert.ok(perFrame < 18, `the clips are narrow here: ${perFrame}`);
+  assert.ok(Math.abs((await rect('[data-timeline-clip="V1-1000"]')).width - perFrame) < 0.5, 'a narrow clip is drawn at its real width');
+
+  // ── an empty project has no player ────────────────────────────────────────
+  await page.goto({ url: `http://127.0.0.1:${address.port}${PAGE}?empty`, timeout: 120_000 });
+  await until('h?.shortcuts && h.control', 'the empty timeline to mount');
+  await run(`const c = h.control; c.split(); c.beginTrim('left'); c.nudge(1); c.commit(); c.cancel(); c.zoomBy(2); c.shuttle(1); h.shortcuts.fitToView();`);
+  await drag([{ x: 700, y: 600 }], [{ x: 500, y: 600 }], 0, 4);
+  await wait(200);
+  assert.equal(await frame(), 0, 'there is nowhere to go');
+  assert.ok(await run(`return !!document.querySelector('.hh-timeline') && !h.trims.length;`));
   console.log(`handheldTimeline.browser.verify: ok (${played.frame - 9_000} frames played in ${played.commits} commits)`);
 } finally {
   await browser?.close({ silent: true });

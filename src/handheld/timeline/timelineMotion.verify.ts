@@ -1,6 +1,6 @@
 // Finger rules, the shuttle/coast loop and the rendered stretch, without a browser.
 import assert from 'node:assert/strict';
-import { centeredFrameWindow, LIVE_SCALE_MIN, RECENTER_PX } from './handheldTimelineGeometry';
+import { centeredFrameWindow, foldSlivers, LIVE_SCALE_MIN, RECENTER_PX } from './handheldTimelineGeometry';
 import { createPlayheadMotion } from './playheadMotion';
 import { createTimelineGestures } from './touchGestures';
 
@@ -68,6 +68,27 @@ function gestures() {
   assert.deepEqual(names(), ['capture', 'pan'], 'two fingers moving together pan the tracks');
   assert.equal(log.filter(([name]) => name === 'pan').reduce((sum, [, value]) => sum + value, 0), -20);
 }
+{
+  // Fingers held diagonally report one after the other, so the first half of each step looks like a pinch.
+  const { touch, names } = gestures();
+  touch.down(1, 100, 100, 0);
+  touch.down(2, 170, 170, 5);
+  for (let i = 1; i <= 3; i += 1) {
+    touch.move(1, 100, 100 + i * 15, i * 16);
+    touch.move(2, 170, 170 + i * 15, i * 16);
+  }
+  assert.deepEqual(names(), ['capture', 'pan'], 'a quick pan with diagonal fingers is not a pinch');
+}
+{
+  const { touch, names } = gestures();
+  touch.down(1, 100, 100, 0);
+  touch.down(2, 200, 100, 5);
+  touch.up(2, 10);
+  touch.down(2, 200, 100, 20);
+  touch.move(2, 215, 100, 30);
+  touch.move(2, 260, 100, 40);
+  assert.deepEqual(names(), ['capture', 'pinch'], 'pinching again next to a resting thumb works');
+}
 
 // ── motion loop ─────────────────────────────────────────────────────────────
 function player(start: number, last: number) {
@@ -127,6 +148,18 @@ for (const width of [1280, 1920]) {
     assert.ok(startFrame <= Math.max(0, center - reach) && endFrame >= center + reach, `no blank edge at ${width}px, ${px}px/frame`);
     assert.ok((endFrame - startFrame) * px < width * 2.5 + 1000, 'and not much more than the screen is rendered');
   }
+}
+
+// ── slivers ─────────────────────────────────────────────────────────────────
+{
+  const at = (startFrame: number, durationInFrames = 10) => ({ startFrame, durationInFrames });
+  const blocks = [at(20), at(0), at(10), at(60), at(70, 100)];
+  assert.deepEqual(foldSlivers(blocks, 1), { wide: [at(0), at(10), at(20), at(60), at(70, 100)], runs: [] });
+  assert.deepEqual(foldSlivers(blocks, 0.1), {
+    wide: [at(70, 100)], runs: [{ first: at(0), endFrame: 30 }, { first: at(60), endFrame: 70 }],
+  }, 'touching slivers share a run; a visible gap ends it');
+  const { wide, runs } = foldSlivers(blocks, 0.1, (block) => block.startFrame === 10);
+  assert.deepEqual([wide.length, runs.map((run) => run.first.startFrame)], [2, [0, 20, 60]], 'a kept block splits its run');
 }
 
 console.log('timelineMotion.verify: gestures, motion loop and rendered stretch passed');
