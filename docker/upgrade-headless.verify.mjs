@@ -255,7 +255,7 @@ const ON_NEW = [NEW.id, 'healthy', 2, 'first,migrated'];
   assert.deepEqual(outcome(host), ON_OLD);
 
   const before = host.files().length;
-  const { code, output } = await host.run('--agent', '--web');
+  const { code, output } = await host.run('--web', '--agent');
   assert.equal(code, 0, output);
   assert.match(output, /upgrade-headless\.sh --rollback --agent --web\n/);
   assert.deepEqual(outcome(host), ON_NEW);

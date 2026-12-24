@@ -107,17 +107,20 @@ keep_installed() {
   exit 1
 }
 
-files=
-options=
+has_agent=
+has_web=
 rollback=
 for option; do
   case "$option" in
     --rollback) rollback=yes ;;
-    --agent) options="$options $option" files="$files -f docker-compose.headless.agent.yml" ;;
-    --web) options="$options $option" files="$files -f docker-compose.web.yml" ;;
+    --agent) has_agent=yes ;;
+    --web) has_web=yes ;;
     *) say "Usage: $0 [--rollback] [--agent] [--web]"; exit 2 ;;
   esac
 done
+# In this order, as the installer does: the network of the second file replaces that of the first.
+files="${has_agent:+ -f docker-compose.headless.agent.yml}${has_web:+ -f docker-compose.web.yml}"
+options="${has_agent:+ --agent}${has_web:+ --web}"
 compose version > /dev/null
 exec 9< docker-compose.headless.yml
 trap 'exit 1' HUP INT TERM # Otherwise the traps for EXIT would say nothing after Ctrl-C.
@@ -126,16 +129,12 @@ image=$(compose config --images server)
 held=${image%:*}:installed
 
 container=$(installed_container)
-has_agent=
-case "$options" in *--agent*) has_agent=yes ;; esac
 if [ -n "$container" ] && [ -z "$has_agent" ] \
   && docker inspect --format '{{json .Config.Env}}' "$container" | grep -q '"OPENCHATCUT_PROVIDER_KEYS_FILE='; then
   say 'This server has the built-in agent. Add --agent, or it would be off afterwards.' \
     "To switch it off, run ./docker/install-headless.sh --reuse-image$options first."
   exit 1
 fi
-has_web=
-case "$options" in *--web*) has_web=yes ;; esac
 if [ -z "$has_web" ] && compose ps --all --format '{{.Service}}' | grep -qx web; then
   say "This server has the web editor. Add --web, or it would be gone afterwards."
   exit 1
