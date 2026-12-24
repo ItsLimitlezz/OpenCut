@@ -9,6 +9,7 @@ const VALID_UPLOAD_FINALIZE_HASH = /^[a-f0-9]{64}$/;
 const STRICT_PROJECT_SCOPED_KEY = /^(?:agent-runtime|agent-session-generation|external-proposal|offline-edit-session|project-edit-ownership|review):([a-zA-Z0-9_-]{1,160})$/;
 const STRICT_PROJECT_SCOPED_PREFIX = /^(?:agent-runtime|agent-artifact|agent-session-generation|agent-session-chat|agent-session-proposal|agent-session-runtime|agent-session-artifact|external-proposal|offline-edit-session|project-edit-ownership|review|upload-finalize):/;
 const LEGACY_PROJECT_SCOPED_KEY = /^(?:project|chat|creative-mode|thumb|proposal|versions|jobs):(.+)$/;
+const HEADLESS_APPROVAL_KEY = /^headless-approval:([a-zA-Z0-9_-]{1,160}):/;
 
 function sessionProjectId(key: string, namespace: string, trailingParts: number): string | undefined {
   if (!key.startsWith(`${namespace}:`)) return undefined;
@@ -54,7 +55,7 @@ export function projectIdFromProjectStoreKey(key: string): string | undefined {
   return sessionProjectId(key, 'agent-session-chat', 0)
     ?? sessionProjectId(key, 'agent-session-proposal', 0)
     ?? sessionProjectId(key, 'agent-session-runtime', 0)
-    ?? LEGACY_PROJECT_SCOPED_KEY.exec(key)?.[1];
+    ?? (HEADLESS_APPROVAL_KEY.exec(key) ?? LEGACY_PROJECT_SCOPED_KEY.exec(key))?.[1];
 }
 
 function isAgentRuntimeKey(key: string): boolean {

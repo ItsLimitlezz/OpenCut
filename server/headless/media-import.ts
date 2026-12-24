@@ -1,0 +1,222 @@
+// Imports into a project's media pool. Everything slow happens on files, before the
+// edit starts; the edit itself only adds the finished entries at the exact revision.
+import { randomUUID } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import { basename, join, parse, relative } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { importLocalPaths } from '../../src/agent/tools/agent-path-import-tools.ts';
+import { isPathInside } from '../directory-watch-import.ts';
+import { authorizedRoots, importAgentPaths, resolveAgentMediaPath } from '../local-path-import.ts';
+import { uploadDir } from '../media-dir.ts';
+import { MEDIA_REFERENCE_DIRECTORY } from '../media-references.ts';
+import { getStoredEntry } from '../plugins/project-store.ts';
+import { ApiError, serviceStopping, type JsonObject, type Principal } from './contract.ts';
+import { entriesOf, recordStore, type StoredRecord } from './records.ts';
+import { RECORD_ID } from './schema.ts';
+import { applyEdit, requireRevision } from './transaction.ts';
+
+const OUTSIDE = 'This path is not inside an approved media root. list_media without a path shows the roots.';
+const UNREADABLE_MEDIA = 'The service could not import this file. It may be damaged, still being written, in a format the service cannot decode, or too large for the free disk space.';
+const UNSUPPORTED = 'Files of this type cannot be imported.';
+const UNREADABLE = 'The service could not read this. It may be a special file, a folder it has no permission for, or a folder with too much in it to import at once.';
+
+const STOP_WAIT_MS = 5000;
+/** Imports that are running, each with the way to stop it. */
+const running = new Map<AbortController, Promise<ImportResult>>();
+
+interface AssetName {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: string;
+}
+
+export interface ImportResult extends JsonObject {
+  readonly projectId: string;
+  readonly previousRevision: string;
+  readonly revision: string;
+  readonly changed: boolean;
+  readonly imported: readonly AssetName[];
+  /** Files whose exact content the project already had, with the asset that has it. */
+  readonly duplicates: ReadonlyArray<AssetName & { readonly path: string }>;
+  readonly unsupportedFiles: readonly string[];
+  readonly errors: ReadonlyArray<{ readonly path: string; readonly error: string }>;
+}
+
+/** Why a path could not be opened, without the system's own text, which names host
+ *  paths. An error without a code is a defect and is thrown on. */
+export function mediaPathError(error: unknown): ApiError {
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === undefined) throw error;
+  if (code === 'PATH_OUTSIDE_IMPORT_ROOTS') return new ApiError('forbidden', OUTSIDE);
+  if (code === 'ENOTDIR') return new ApiError('invalid_request', 'This path leads to a file, not a folder.');
+  return new ApiError('not_found', 'There is no file or folder at this path that the service can read.');
+}
+
+interface ImportInput {
+  readonly projectId: string;
+  readonly expectedRevision: string;
+  readonly paths: readonly string[];
+  readonly principal: Principal;
+  readonly uploadFolder?: string;
+}
+
+/**
+ * Import files into the project's media pool at expectedRevision. Files in the approved
+ * media roots stay where they are. With `uploadFolder` only that folder is allowed, and
+ * the library stores the files itself, so that the folder can go afterwards.
+ */
+export async function importFiles(input: ImportInput): Promise<ImportResult> {
+  const controller = new AbortController();
+  const work = runImport(input, controller.signal);
+  running.set(controller, work);
+  try {
+    return await work;
+  } finally {
+    running.delete(controller);
+  }
+}
+
+/** End the running imports. One whose files are ready still adds them; the others remove what they made. */
+export async function stopImports(): Promise<void> {
+  for (const controller of running.keys()) controller.abort();
+  await Promise.race([Promise.allSettled(running.values()), delay(STOP_WAIT_MS, undefined, { ref: false })]);
+}
+
+/** What a running import has put into the upload directory, before its edit adds it to the project. */
+interface ImportFiles extends StoredRecord {
+  /** The new name of each file. Whatever is made of a file starts with the same UUID. */
+  readonly storedNames: readonly string[];
+}
+
+const uuidOf = (storedName: string) => parse(storedName).name;
+
+const imports = recordStore<ImportFiles>('imports', ({ storedNames, ...rest }) => (
+  Array.isArray(storedNames) && storedNames.every((name) => typeof name === 'string' && RECORD_ID.test(uuidOf(name)))
+    ? { ...rest, storedNames } as unknown as ImportFiles
+    : null
+));
+
+/** The files that neither the project nor one of its versions uses. */
+async function unusedOf({ projectId, storedNames }: ImportFiles): Promise<readonly string[]> {
+  const entries = await Promise.all(['project', 'versions'].map((kind) => getStoredEntry(`${kind}:${projectId}`)));
+  const documents = JSON.stringify(entries);
+  return storedNames.filter((name) => !documents.includes(uuidOf(name)));
+}
+
+/** End an import. `unwanted` are its files that did not become part of the project. */
+async function settle(
+  { id, projectId }: ImportFiles,
+  unwanted: Promise<readonly string[]> | readonly string[],
+): Promise<void> {
+  try {
+    const uuids = (await unwanted).map(uuidOf);
+    for (const folder of uuids.length ? [uploadDir(), join(uploadDir(), MEDIA_REFERENCE_DIRECTORY)] : []) {
+      // The name of an unfinished file has a dot before the UUID.
+      const left = (await entriesOf(folder)).filter((name) => uuids.some((uuid) => name.replace(/^\./, '').startsWith(uuid)));
+      await Promise.all(left.map((name) => rm(join(folder, name), { force: true })));
+    }
+    await imports.remove(projectId, id);
+  } catch (error) {
+    console.error('[headless] could not tidy up after an import. The next start of the service tries again:', error);
+  }
+}
+
+/** End the imports that a killed service had not finished. */
+export async function recoverImports(): Promise<void> {
+  for (const projectId of await imports.projectIds()) {
+    for (const files of await imports.list(projectId)) await settle(files, unusedOf(files));
+  }
+}
+
+async function runImport(
+  { projectId, expectedRevision, paths, principal, uploadFolder }: ImportInput,
+  signal: AbortSignal,
+): Promise<ImportResult> {
+  const { doc } = await requireRevision(projectId, expectedRevision);
+  const approved = uploadFolder === undefined ? authorizedRoots() : [uploadFolder];
+  const errors: Array<{ path: string; error: string }> = [];
+  const requested = new Map<string, string>();
+  // The client sees a file under the path it asked for, not where a link leads. The
+  // folder of an upload is not its business either.
+  const fail = (path: string, error: string) => errors.push({ path: uploadFolder ? basename(path) : path, error });
+  for (const path of paths) {
+    try {
+      requested.set(await resolveAgentMediaPath(path, approved), path);
+    } catch (error) {
+      fail(path, mediaPathError(error).message);
+    }
+  }
+
+  /** A file at or below a requested path, under the name the client used. */
+  const asRequested = (path: string): string => {
+    const [canonical, asked] = [...requested].find(([root]) => isPathInside(root, path)) ?? [path, path];
+    return uploadFolder ? basename(path) : join(asked, relative(canonical, path));
+  };
+
+  let files: ImportFiles = { id: randomUUID(), projectId, createdAt: Date.now(), storedNames: [] };
+  const unsupportedFiles: string[] = [];
+  const duplicateFiles: Array<{ path: string; contentHash: string }> = [];
+  let imported: readonly AssetName[] = [];
+  try {
+    const prepared = await importAgentPaths({
+      paths: [...requested.values()],
+      projectId,
+      knownHashes: doc.assets.flatMap((asset) => asset.sourceContentHash ?? []),
+    }, {
+      roots: approved,
+      store: uploadFolder !== undefined,
+      signal,
+      onStore: async (name) => {
+        files = { ...files, storedNames: [...files.storedNames, name] };
+        await imports.write(files);
+      },
+      onSkipped: (file, contentHash) => {
+        const path = asRequested(file);
+        if (contentHash === undefined) unsupportedFiles.push(path);
+        else duplicateFiles.push({ path, contentHash });
+      },
+    }).catch((error: unknown) => { throw signal.aborted ? serviceStopping() : error; });
+    for (const { path, code, error } of prepared.errors) {
+      console.error(`[headless] could not import ${path}: ${error}`);
+      fail(asRequested(path), code === 'IMPORT_FAILED_RETRYABLE' ? UNREADABLE_MEDIA : UNREADABLE);
+    }
+    if (!prepared.imported.length && !duplicateFiles.length && (errors.length || unsupportedFiles.length)) {
+      const [reason, ...others] = [
+        ...errors.map(({ path, error }) => `${path}: ${error}`),
+        ...unsupportedFiles.map((path) => `${path}: ${UNSUPPORTED}`),
+      ];
+      throw new ApiError(
+        'import_failed',
+        `Nothing could be imported. ${reason}${others.length ? ` The details name ${others.length} more.` : ''}`,
+        { errors, unsupportedFiles },
+      );
+    }
+
+    const { previousRevision, revision, changed } = await applyEdit({
+      projectId,
+      expectedRevision,
+      principal,
+      importsMedia: true,
+      steps: [{ tool: 'import_assets', args: { paths: [...requested.values()] } }],
+      executeTool: async (tool, args, context) => {
+        const result = await importLocalPaths(tool, args, context, {
+          importAgentPaths: async () => ({ ...prepared, errors: [] }),
+        });
+        imported = (result.imported as AssetName[]).map(({ id, name, kind }) => ({ id, name, kind }));
+        return result;
+      },
+    });
+    await settle(files, unusedOf(files)); // What a failed first try or a file that did not work left.
+    const assets = new Map<string | undefined, AssetName>(doc.assets.map((asset) => [asset.sourceContentHash, asset]));
+    prepared.imported.forEach(({ contentHash }, index) => assets.set(contentHash, imported[index]!));
+    const duplicates = duplicateFiles.map(({ path, contentHash }) => {
+      const { id, name, kind } = assets.get(contentHash)!;
+      return { path, id, name, kind };
+    });
+    return { projectId, previousRevision, revision, changed, imported, duplicates, unsupportedFiles, errors };
+  } catch (error) {
+    // Only an ApiError is a certain refusal. After anything else the project may have the files.
+    await settle(files, error instanceof ApiError ? files.storedNames : unusedOf(files));
+    throw error;
+  }
+}

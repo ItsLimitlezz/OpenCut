@@ -1,0 +1,185 @@
+// Machine keys: how a remote client proves who it is. One private file per key holds
+// what the key may do and a digest of its secret. Every request reads that file again,
+// so a revocation from another process works at once.
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { chmod, mkdir, readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import Ajv from 'ajv';
+import { atomicWriteFile } from '../plugins/project-store-durable.ts';
+import { runtimeProfile } from '../runtime-profile.ts';
+import { ApiError, SCOPES, type Principal, type Scope } from './contract.ts';
+import { PROJECT_ID, RECORD_ID } from './schema.ts';
+
+/** A key as an operator sees it. The secret is shown once, when it is issued. */
+export interface MachineKey {
+  readonly id: string;
+  readonly name: string;
+  readonly scopes: readonly Scope[];
+  readonly projectId?: string;
+  readonly createdAt: number;
+  readonly expiresAt?: number;
+  readonly revokedAt?: number;
+}
+
+export interface MachineKeyRequest {
+  readonly name: string;
+  readonly scopes: readonly Scope[];
+  readonly projectId?: string;
+  readonly expiresAt?: number;
+}
+
+interface KeyRecord extends MachineKey {
+  readonly secretSha256: string;
+}
+
+/** The last character of 32 bytes in base64url carries four bits, so only these occur. */
+const TOKEN = /^occ1\.([^.]+)\.([\w-]{42}[AEIMQUYcgkosw048])$/;
+/** Some letters and symbols are blank too: \p{DI} are the ignorable ones, U+2800 is an empty Braille cell. */
+const NAME = /^(?=.*[^\s\p{DI}\u2800])[^\p{C}\p{Zl}\p{Zp}]{1,80}$/u;
+
+/** Closed, so that a restriction this version does not know means no access, not more access. */
+const isRecord = new Ajv({ strict: true }).compile<KeyRecord>({
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    scopes: { type: 'array', items: { type: 'string' } },
+    projectId: PROJECT_ID,
+    createdAt: { type: 'integer' },
+    expiresAt: { type: 'integer' },
+    revokedAt: { type: 'integer' },
+    secretSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+  },
+  required: ['id', 'name', 'scopes', 'createdAt', 'secretSha256'],
+  additionalProperties: false,
+});
+
+function digest(secret: string): Buffer {
+  return createHash('sha256').update(secret).digest();
+}
+
+function directory(): string {
+  return join(runtimeProfile().authDir, 'machines');
+}
+
+function pathOf(id: string): string {
+  return join(directory(), `${id}.json`);
+}
+
+/** What is wrong with these rights, for the person who asked for them. */
+function problemWith({ name, scopes, projectId }: MachineKeyRequest): string | null {
+  if (!NAME.test(name)) return 'A key needs a name of 1 to 80 visible characters.';
+  if (scopes.length === 0) return `A key needs at least one scope: ${SCOPES.join(', ')}.`;
+  const unknown = scopes.find((scope) => !SCOPES.includes(scope));
+  if (unknown !== undefined) return `Unknown scope ${JSON.stringify(unknown)}. Choose from ${SCOPES.join(', ')}.`;
+  if (new Set(scopes).size !== scopes.length) return 'Name each scope only once.';
+  if (projectId !== undefined && scopes.includes('create')) {
+    return 'A key limited to one project cannot create projects. Leave out the "create" scope or the project.';
+  }
+  return null;
+}
+
+/** Null when there is no such key; throws when its record cannot be trusted. */
+async function readRecord(id: string): Promise<KeyRecord | null> {
+  let text: string;
+  try {
+    text = await readFile(pathOf(id), 'utf8');
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'ENOENT') return null;
+    throw new ApiError('internal', `The record of machine key ${id} cannot be read (${code}).`);
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    value = null;
+  }
+  // The id inside must match, or a copied file would give one key the rights of another.
+  if (isRecord(value) && value.id === id && problemWith(value) === null) return value;
+  throw new ApiError('internal', `The record of machine key ${id} is damaged, so the key gives no access.`);
+}
+
+async function readUsableRecord(id: string): Promise<KeyRecord | null> {
+  try {
+    return await readRecord(id);
+  } catch (error) {
+    console.error(`[headless] ${(error as Error).message}`);
+    return null;
+  }
+}
+
+async function writeRecord(record: KeyRecord): Promise<void> {
+  await mkdir(directory(), { recursive: true, mode: 0o700 });
+  // mkdir leaves an existing folder as it is, and one restored from a backup can be open to
+  // others. Not every file system has modes; that must not stop a revocation.
+  await chmod(directory(), 0o700).catch(() => undefined);
+  await atomicWriteFile(pathOf(record.id), JSON.stringify(record), { mode: 0o600 });
+}
+
+function withoutDigest({ secretSha256: _digest, ...key }: KeyRecord): MachineKey {
+  return key;
+}
+
+export async function issueMachineKey(request: MachineKeyRequest): Promise<{ key: MachineKey; token: string }> {
+  const { name, scopes, projectId, expiresAt } = request;
+  const problem = problemWith(request);
+  if (problem !== null) throw new ApiError('invalid_request', problem);
+  const createdAt = Date.now();
+  if (expiresAt !== undefined && !(expiresAt > createdAt)) {
+    throw new ApiError('invalid_request', 'The key would already have expired. Choose a time in the future.');
+  }
+  const secret = randomBytes(32).toString('base64url');
+  const record: KeyRecord = {
+    id: randomUUID(),
+    name,
+    scopes,
+    ...(projectId !== undefined ? { projectId } : {}),
+    createdAt,
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+    secretSha256: digest(secret).toString('hex'),
+  };
+  await writeRecord(record);
+  return { key: withoutDigest(record), token: `occ1.${record.id}.${secret}` };
+}
+
+/** Newest first. A damaged record is logged and left out. */
+export async function listMachineKeys(): Promise<MachineKey[]> {
+  let names: string[];
+  try {
+    names = await readdir(directory());
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+  const ids = names
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => name.slice(0, -5))
+    .filter((id) => RECORD_ID.test(id));
+  return (await Promise.all(ids.map(readUsableRecord)))
+    .filter((record) => record !== null)
+    .map(withoutDigest)
+    .sort((left, right) => right.createdAt - left.createdAt || left.id.localeCompare(right.id));
+}
+
+/** Null when there is no such key. Revoking twice is fine. */
+export async function revokeMachineKey(id: string): Promise<MachineKey | null> {
+  const record = RECORD_ID.test(id) ? await readRecord(id) : null;
+  if (!record) return null;
+  if (record.revokedAt !== undefined) return withoutDigest(record);
+  const revoked = { ...record, revokedAt: Date.now() };
+  await writeRecord(revoked);
+  return withoutDigest(revoked);
+}
+
+/** Null for an unknown, expired, revoked or damaged key. */
+export async function principalForToken(token: string): Promise<Principal | null> {
+  const [, id = '', secret = ''] = TOKEN.exec(token) ?? [];
+  if (!RECORD_ID.test(id)) return null;
+  const record = await readUsableRecord(id);
+  if (!record || !timingSafeEqual(digest(secret), Buffer.from(record.secretSha256, 'hex'))) return null;
+  if (record.revokedAt !== undefined) return null;
+  if (record.expiresAt !== undefined && record.expiresAt <= Date.now()) return null;
+  const { name, scopes, projectId } = record;
+  return { id, name, scopes, ...(projectId !== undefined ? { projectId } : {}) };
+}

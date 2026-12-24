@@ -45,9 +45,9 @@ export async function probeMcpEndpoint(
   const detail = await response.text().catch(() => '');
   if (response.status === 401) return { status: 'unauthorized', httpStatus: 401, detail };
   // The MCP endpoint answers a session-less GET with 400 ("MCP session id is
-  // required"); any successful/expected route response proves this server has
-  // the external MCP plugin mounted.
-  if (response.status === 400 || response.status === 200) {
+  // required"), and the stateless headless one with 405; any successful/expected
+  // route response proves this server has MCP mounted.
+  if (response.status === 400 || response.status === 405 || response.status === 200) {
     return { status: 'reachable', httpStatus: response.status };
   }
   return {
