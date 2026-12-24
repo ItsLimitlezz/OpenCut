@@ -1,6 +1,6 @@
 # Headless OpenChatCut
 
-The service runs the offline editing tools and the renderer on a CPU-only Linux server, without a desktop, web editor or user accounts. One trusted operator runs it. Other machines work on its projects over SSH with [keys that can be limited and revoked](REMOTE.md). The renderer uses a bundled headless Chromium process. The container has no network, so cloud providers and other outbound services are unavailable. Speech is recognized on the server itself. An export or a transcription that a restart interrupts goes on by itself: see [Jobs and restarts](#jobs-and-restarts).
+The service runs the offline editing tools and the renderer on a CPU-only Linux server, without a desktop, web editor or user accounts. One trusted operator runs it. Other machines work on its projects over SSH with [keys that can be limited and revoked](REMOTE.md). The renderer uses a bundled headless Chromium process. The container has no network, so cloud providers and other outbound services are unavailable unless you [open it](#model-providers). Speech is recognized on the server itself. An export or a transcription that a restart interrupts goes on by itself: see [Jobs and restarts](#jobs-and-restarts).
 
 ## Install and check
 
@@ -240,6 +240,22 @@ Where nothing was sent, look at the account of the provider before you start the
 The image holds the Whisper model `small` (190 MB) and recognizes speech on the CPU, without a network. On an old server that is busy, 45 seconds of speech took about three minutes, and much longer while other programs kept its CPU busy. Keep 1 GB of memory free for it. Clients start it with the operation `start_transcription`: see [Cut a recording by its words](REMOTE.md#cut-a-recording-by-its-words). Whisper usually leaves out "um" and "uh": in a test with spontaneous English it wrote down none of 16. `clean_script` cannot remove what is not written down.
 
 To use another model, set `ASR_MODEL` in `.env` to `tiny`, `base`, `medium` or `large-v3-turbo` and run the installer again. The first two are faster and mishear more. The last two are 540 and 570 MB, and slow without a GPU.
+
+## Model providers
+
+By default the service reaches no language model. To let it call one, write the keys into a file **outside the checkout** that user id 1000 can read, and name it in `.env`:
+
+```sh
+sudo install -o 1000 -m 600 /dev/null /srv/occ-provider-keys.env
+sudo tee /srv/occ-provider-keys.env > /dev/null # Type LLM_ANTHROPIC_API_KEY=..., then Enter and Ctrl+D.
+echo OCC_PROVIDER_KEYS_FILE=/srv/occ-provider-keys.env >> .env
+./docker/install-headless.sh --agent
+```
+
+Use this option every time you run the installer. Without it, the container has no network again.
+
+- **The file** has one `NAME=value` per line, with the names of the settings in `.env.example`, such as `LLM_OPENAI_API_KEY` or, for another address, `LLM_OPENAI_BASE_URL`. `PROXY_URL` sends the requests through a proxy. Settings that say where media is kept are ignored. The service does not start if it cannot read the file or finds none of these settings in it. After a change to the file, run `occ_compose restart server`. A native `occ serve` reads the file that `OPENCHATCUT_PROVIDER_KEYS_FILE` names.
+- **The network.** The container still publishes no ports, and clients still connect [through the socket](REMOTE.md#3-connect). But everything in it can now reach the internet and your local network, also the pages that Chromium renders. Use a firewall on the host if it should reach only the provider.
 
 ## Verify a build
 

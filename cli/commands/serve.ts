@@ -10,6 +10,7 @@ import { closeMcpSessions, handleMcpRequest } from '../../server/external-agent/
 import { isPathInside } from '../../server/directory-watch-import.ts';
 import { API_PREFIX, ApiError } from '../../server/headless/contract.ts';
 import { createHeadlessApi } from '../../server/headless/http.ts';
+import { loadProviderKeys } from '../../server/headless/provider-keys.ts';
 import { NOT_RUNNING, readiness } from '../../server/headless/service-status.ts';
 import { loopbackHost, trustedLoopback } from '../../server/project-store-http-auth.ts';
 import { runtimeProfile } from '../../server/runtime-profile.ts';
@@ -80,7 +81,11 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
     throw new UsageError('AGENT_IMPORT_ROOTS must contain absolute directory paths');
   }
   if (roots === inbox) await mkdir(inbox, { recursive: true, mode: 0o700 });
-  seedKeystore({ AGENT_IMPORT_ROOTS: roots });
+  try {
+    seedKeystore({ ...loadProviderKeys(), AGENT_IMPORT_ROOTS: roots });
+  } catch (error) {
+    throw new CliError((error as Error).message);
+  }
   await refuseRootsAroundLibrary();
   const failures = (await checkRuntime()).filter(check => !check.ok && !check.optional);
   if (failures.length) throw new CliError(failures.map(check => `${check.name}: ${check.hint}`).join('\n'));

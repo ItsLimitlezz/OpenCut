@@ -44,7 +44,7 @@ import {
 import type { RalphLoopEvent } from '../../shared/agent-ralph';
 export { executeBrowserTool, type ActivationState } from './browser-tool';
 export { turnDisposition, type TurnDisposition } from './acceptance-loop';
-export { serverRunBackend, resolveServerRunCapabilities, type ServerRunInput, type ExecuteRunDeps } from './execution-plan';
+export { serverRunBackend, resolveServerRunCapabilities, type ServerRunHost, type ServerRunInput, type ExecuteRunDeps } from './execution-plan';
 export {
   flushTextEvents,
   collectServerText,
