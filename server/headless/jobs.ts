@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { acquireExportPermit } from '../plugins/export-runtime.ts';
 import { TaskLimiter } from '../task-limiter.ts';
 import { actorOf, ApiError, serviceStopping, type Principal } from './contract.ts';
-import { toApiError } from './dispatch.ts';
+import { storageFailure, toApiError } from './dispatch.ts';
 import { JOB_KINDS, type JobKind } from './job-kinds.ts';
 import { killProcesses } from './job-processes.ts';
 import {
@@ -38,6 +38,7 @@ const SAVE_PROGRESS_MS = 5_000;
 const CANCEL_WAIT_MS = 15_000;
 const STOP_WAIT_MS = 5_000;
 const RESUME_WAIT_MS = 5_000;
+const SPACE_WAIT_MS = 5_000;
 
 const analysisLimiter = new TaskLimiter(1);
 /** They mostly wait for somebody else's server. */
@@ -202,7 +203,12 @@ async function attempt(entry: ActiveJob): Promise<Outcome | undefined> {
     await save(entry);
     return undefined;
   } catch (error) {
-    return signal.aborted ? undefined : unexpected(error, entry.job!);
+    if (signal.aborted) return undefined;
+    if (entry.job!.paid?.state !== 'accepted' || storageFailure(error) !== 'storage_full') return unexpected(error, entry.job!);
+    // Its result is paid for, so it waits for space instead of being given up.
+    log(`no space to go on with job ${entry.job!.id}`)(error);
+    await delay(SPACE_WAIT_MS, undefined, { signal }).catch(() => undefined);
+    return undefined;
   } finally {
     if (tempDir) await removeLeftover(tempDir);
     release();

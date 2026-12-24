@@ -210,7 +210,7 @@ const move = (project: string, expectedRevision: string, startFrame: number) => 
 {
   const { timeout } = AbortSignal;
   const action = await requestAction(request({ act: 'hang' }, { tool: 'fake_blind' }));
-  AbortSignal.timeout = (ms) => timeout.call(AbortSignal, ms === 600_000 ? 50 : ms);
+  AbortSignal.timeout = (ms) => timeout.call(AbortSignal, ms === 16 * 60_000 ? 50 : ms);
   const { status } = await approve(action);
   AbortSignal.timeout = timeout;
   assert.equal(status, 'outcome_unknown');

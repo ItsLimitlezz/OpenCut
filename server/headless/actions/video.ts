@@ -1,7 +1,7 @@
 // The external action "generate_video". The work is a job with the id of the action, which keeps what
 // became of the paid request on disk: see ../kinds/generate-video.ts.
 import { setTimeout as delay } from 'node:timers/promises';
-import { type ExternalAction, findAction, registerExternalAction, SubmissionRefused } from '../agent-actions.ts';
+import { type ActionEstimate, type ExternalAction, findAction, registerExternalAction, SubmissionRefused } from '../agent-actions.ts';
 import { ApiError, OPERATOR } from '../contract.ts';
 import { toApiError } from '../dispatch.ts';
 import { isFinished, type Job } from '../job-record.ts';
@@ -23,6 +23,15 @@ async function jobWhen(isSettled: (job: Job) => boolean, projectId: string, id: 
     if (isFinished(job) || isSettled(job)) return job;
     await delay(LOOK_MS, undefined, { signal });
   }
+}
+
+function estimate(input: VideoInput): ActionEstimate {
+  const { request, providerModel } = resolveVideo(input);
+  return {
+    costUsd: null,
+    note: `One video of ${request.durationSeconds} seconds in ${request.resolution ?? 'the default resolution'} from ${request.model}, model ${providerModel}. `
+      + 'The price is not known: the service has no price list, and the provider does not name a price beforehand. Look it up there before you approve this.',
+  };
 }
 
 function generateVideo(): ExternalAction<VideoInput> {
@@ -48,20 +57,20 @@ function generateVideo(): ExternalAction<VideoInput> {
       additionalProperties: false,
     },
 
-    estimate(input) {
-      const { request, providerModel } = resolveVideo(input);
-      return {
-        costUsd: null,
-        note: `One video of ${request.durationSeconds} seconds in ${request.resolution ?? 'the default resolution'} from ${request.model}, model ${providerModel}. `
-          + 'The price is not known: the service has no price list, and the provider does not name a price beforehand. Look it up there before you approve this.',
-      };
-    },
+    estimate,
 
     async submit(input, { submissionId, projectId, signal }) {
-      const { decidedBy } = (await findAction(projectId, submissionId))!;
-      await startJob('generate_video', { ...input, projectId }, { ...OPERATOR, ...decidedBy }, submissionId).catch((error: unknown) => {
+      const { decidedBy, estimate: approved } = (await findAction(projectId, submissionId))!;
+      try {
+        // The settings name the model, and may have changed while the request waited for its approval.
+        if (estimate(input).note !== approved.note) {
+          throw new ApiError('conflict', 'The settings for this provider have changed since the request, so it was not sent. Request the video again.');
+        }
+        const { providerModel } = resolveVideo(input);
+        await startJob('generate_video', { ...input, projectId, providerModel }, { ...OPERATOR, ...decidedBy }, submissionId);
+      } catch (error) {
         throw new SubmissionRefused(toApiError(error, `action ${submissionId}`).message); // There is no job, so nothing was sent.
-      });
+      }
       const job = await jobWhen(({ paid }) => paid?.state === 'accepted', projectId, submissionId, signal);
       if (isLost(job)) throw new Error(job.error?.message ?? 'cancelled while the request was sent');
       if (!job.paid || job.error?.code === 'provider_refused') {

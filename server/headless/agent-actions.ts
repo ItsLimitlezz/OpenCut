@@ -78,7 +78,8 @@ export interface ActionRecord extends AgentRequest, ExactRequest {
   readonly message?: string;
 }
 
-const SUBMIT_MS = 10 * 60_000;
+/** Longer than any provider may take to answer. Gemini has 15 minutes. */
+const SUBMIT_MS = 16 * 60_000;
 const LOOKUP_MS = 60_000;
 /** Shorter than the time after which proxies and clients give up on a request. */
 const ANSWER_MS = 30_000;

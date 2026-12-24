@@ -14,7 +14,7 @@ import { storeArtifact } from './artifacts.ts';
 import { JOB_KINDS } from './job-kinds.ts';
 import { attemptFolder, editKey, inputPath, inputStore, type Job, jobFolder, jobStore, writeResult } from './job-record.ts';
 import { type Script, tracesIn } from './job-test-kinds.ts';
-import { getJob, recoverJobs, resumeJobs } from './jobs.ts';
+import { getJob, recoverJobs, replaceAttemptRunner, resumeJobs } from './jobs.ts';
 import { applyEdit, requireProject } from './transaction.ts';
 
 const caller = principal(['edit']);
@@ -160,6 +160,23 @@ async function edits(id: string): Promise<{ readonly name: string; readonly vers
   assert.deepEqual([third!.error!.code, third!.error!.retryable], ['submission_unknown', false]);
   for (const { trace } of [cancelled, hopeless, unknown]) assert.deepEqual(tracesIn(trace), []);
   assert.deepEqual([fourth!.status, tracesIn(accepted.trace).slice(1)], ['completed', ['follow task-9']]);
+}
+
+// The disk is full when the job goes on. One that has paid waits for space, which another one does not.
+{
+  const free = await leave();
+  const accepted = await leave({ paid: { provider: 'fake', state: 'accepted', taskId: 'task-9' } });
+  const fullFor = new Set([free.job.id, accepted.job.id]);
+  const run = replaceAttemptRunner(async (attempt) => {
+    if (fullFor.delete(attempt.job.id)) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+    return run(attempt);
+  });
+  await restart();
+  const [first, second] = await Promise.all([free, accepted].map(({ job }) => finished(job)));
+  replaceAttemptRunner(run);
+  assert.deepEqual([first!.error!.code, tracesIn(free.trace)], ['storage_full', []]);
+  assert.deepEqual([second!.status, second!.interruptions, tracesIn(accepted.trace).slice(1)], ['completed', 1, ['follow task-9']]);
+  assert.equal(logged.splice(0).filter((line) => /disk full/.test(line)).length, 2);
 }
 
 // Jobs from a backup. The original may have gone on and paid since, so what is free is done again, a request that

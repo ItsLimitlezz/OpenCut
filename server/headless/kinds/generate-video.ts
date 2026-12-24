@@ -23,8 +23,14 @@ export type VideoInput = Required<Pick<VideoRequest, 'model' | 'prompt' | 'durat
 /** `file` is the name of the video in the folder of the attempt. */
 export type VideoResult = { readonly file: string };
 
-/** The settings of each provider, the key first. */
-const SETTINGS: Record<Provider, { readonly names: readonly [KeyName, ...KeyName[]]; readonly model?: keyof VideoOptions }> = {
+type VideoJobRequest = VideoInput & {
+  readonly projectId: string;
+  /** The model that was approved. A restart may bring other settings before the job is done. */
+  readonly providerModel: string;
+};
+
+/** The settings of each provider: key, address and model. That of fal is part of the request. */
+const SETTINGS: Record<Provider, { readonly names: readonly [KeyName, KeyName?, KeyName?]; readonly model?: keyof VideoOptions }> = {
   seedance2: { names: ['SEEDANCE_API_KEY', 'SEEDANCE_BASE_URL', 'SEEDANCE_VIDEO_MODEL'], model: 'seedanceModel' },
   byteplus: { names: ['BYTEPLUS_API_KEY', 'BYTEPLUS_BASE_URL', 'BYTEPLUS_VIDEO_MODEL'], model: 'byteplusModel' },
   kling: { names: ['KLING_API_KEY', 'KLING_BASE_URL', 'KLING_VIDEO_MODEL'], model: 'klingModel' },
@@ -62,14 +68,14 @@ const finished = ({ id, fileName, sizeBytes }: Upload): Outcome => (
 
 const RETRY_MS = 10_000;
 
-export const generateVideoKind: JobKind<VideoInput & { projectId: string }, ValidVideoRequest, VideoResult> = {
+export const generateVideoKind: JobKind<VideoJobRequest, ValidVideoRequest, VideoResult> = {
   name: 'generate_video',
   scope: 'review', // Nobody else could start it.
   lane: 'provider',
   // The money is spent by the time the disk is full: the task then waits for space.
   limits: { ...DEFAULT_LIMITS, freeDiskBytes: 0 },
 
-  async accept({ projectId, ...input }) {
+  async accept({ projectId, providerModel: _approved, ...input }) {
     const { revision } = await requireProject(projectId);
     const { request } = resolveVideo(input);
     if (await freeBytes(runtimeProfile().rootDir) < DEFAULT_LIMITS.freeDiskBytes) {
@@ -79,9 +85,13 @@ export const generateVideoKind: JobKind<VideoInput & { projectId: string }, Vali
   },
 
   async prepare(job) {
-    const { names } = SETTINGS[(job.request as unknown as VideoInput).model];
+    const { model, providerModel } = job.request as unknown as VideoJobRequest;
+    const { names: [key, address, modelName] } = SETTINGS[model];
     return {
-      ...Object.fromEntries([...names, 'PROXY_URL' as const].map((name) => [name, getKey(name)])),
+      [key]: getKey(key),
+      ...(address && { [address]: getKey(address) }),
+      ...(modelName && { [modelName]: providerModel }),
+      PROXY_URL: getKey('PROXY_URL'),
       // Where the shared code of the providers stores the video.
       MEDIA_DIR: attemptFolder(job),
     };

@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { seedKeystore } from '../../keystore.ts';
+import { type KeyName, seedKeystore } from '../../keystore.ts';
 import { ffmpegBin } from '../../media-binaries.ts';
 import { uploadDir } from '../../media-dir.ts';
 import { runtimeProfile } from '../../runtime-profile.ts';
@@ -19,7 +19,9 @@ import {
 import { createDispatcher } from '../dispatch.ts';
 import { createHeadlessApi } from '../http.ts';
 import type { Job } from '../job-record.ts';
-import { cancelJob, getJob } from '../jobs.ts';
+import { cancelJob, getJob, listJobs } from '../jobs.ts';
+import { generateVideoKind, resolveVideo, type VideoInput } from '../kinds/generate-video.ts';
+import { generateVideoTask } from '../kinds/generate-video-task.ts';
 import { recordStore } from '../records.ts';
 import { OPERATIONS } from '../registry.ts';
 import { requireProject } from '../transaction.ts';
@@ -172,6 +174,21 @@ unsuccessful.push((async () => {
 await Promise.all(unsuccessful);
 assert(logged.some((line) => /does not know what became of its paid request: .*Bad gateway/.test(line)));
 
+// Other settings since the request would buy something else than what was approved.
+{
+  const { asked, task } = requestNow();
+  const pending = await requestAction(asked);
+  seedKeystore({ OFOX_VIDEO_MODEL: 'expensive/model' });
+  const { status, message } = await approve(pending);
+  assert.deepEqual([status, task.posts], ['failed', 0]);
+  assert.match(message!, /settings for this provider have changed/);
+  await refused(jobOf(pending), 'not_found');
+  // A job that was approved before keeps its model.
+  const env = await generateVideoKind.prepare!({ ...(await listJobs(projectId))[0]!, attempt: 1 });
+  assert.equal(env.OFOX_VIDEO_MODEL, 'bytedance/seedance-2.0-fast');
+  seedKeystore({});
+}
+
 // Cancelled while the provider had the request but had not answered: it may cost money.
 {
   const { asked, task } = requestNow({ post: 'hang' });
@@ -243,6 +260,33 @@ for (const [plan, status, jobStatus, code] of [
   api = await start();
   assert.deepEqual([(await waitForAction(projectId, id, never)).status, task.posts], ['outcome_unknown', 0]);
   await api.close();
+}
+
+// Every provider: the job says so before the only request is sent, and only a clear no counts as one.
+{
+  const inputs: Record<string, [key: KeyName, input?: Partial<VideoInput>]> = {
+    seedance2: ['SEEDANCE_API_KEY'], byteplus: ['BYTEPLUS_API_KEY'], kling: ['KLING_API_KEY'], hailuo: ['MINIMAX_API_KEY', { durationSeconds: 6 }],
+    'grok-imagine-video': ['LLM_XAI_API_KEY'], ofox: ['LLM_OFOX_API_KEY'], 'agnes-video': ['AGNES_VIDEO_API_KEY'], 'gemini-omni': ['GEMINI_API_KEY'],
+    fal: ['FAL_KEY', { falModel: 'seedance-2.0' }],
+  };
+  seedKeystore(Object.fromEntries(Object.values(inputs).map(([key]) => [key, 'verify-key'])));
+  const { fetch } = globalThis;
+  let events: string[] = [];
+  for (const [model, [, input]] of Object.entries(inputs)) {
+    const { request: valid } = resolveVideo({ model: model as VideoInput['model'], prompt: 'A cat', durationSeconds: 5, ...input });
+    for (const [answer, code] of [[() => Response.json({}, { status: 400 }), 'provider_refused'], [() => Response.json({}, { status: 503 }), undefined],
+      [() => { throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }); }, undefined]] as const) {
+      events = [];
+      globalThis.fetch = async (_url, init) => { events.push(init!.method!); return answer(); };
+      const error = await generateVideoTask(valid, {
+        folder: TEST_ROOT, shared: TEST_ROOT, update() {},
+        beforePaidRequest: async () => { events.push('stored'); },
+        paidRequestAccepted: async () => { events.push('accepted'); },
+      }).then(() => assert.fail(), (reason: Error & { code?: string }) => reason);
+      assert.deepEqual([model, error.code, events], [model, code, ['stored', 'POST']], error.message);
+    }
+  }
+  globalThis.fetch = fetch;
 }
 
 // The key is only sent to the provider.
