@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { TimelineItem } from '../editor/types';
 import { useT } from '../i18n/locale';
+import { tName } from '../i18n/message';
 import type { TranscriptWord } from '../transcript/types';
 import {
   appendManualCue, appendManualLane, isManualCaptionEntry,
@@ -58,7 +59,7 @@ function ManualLanePanel(props: LanePanelProps) {
     <div className="cc-cap-bilingual-body">
       <div className="cc-cap-manual-toolbar">
         {lanes.length > 0 && <select className="cc-cap-select" value={laneId} onChange={(event) => setLaneId(event.target.value)}>
-          {lanes.map((entry) => <option key={entry.id} value={entry.id}>{entry.label ?? t('手动字幕车道')}</option>)}
+          {lanes.map((entry) => <option key={entry.id} value={entry.id}>{entry.label ? tName(entry.label) : t('手动字幕车道')}</option>)}
         </select>}
         <button type="button" className="cc-cap-btn sm" onClick={addLane}>{t('新建车道')}</button>
         {lane && <button type="button" className="cc-cap-btn sm ghost" onClick={() => onUpdate(removeManualLane(captions, lane.id))}>{t('删除车道')}</button>}

@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { theme } from '../../theme';
 import { useT } from '../../i18n/locale';
+import { errorText, tMessage } from '../../i18n/message';
 import { VendorIcon } from './vendorIcons';
 import { FieldRow, ON, TestConnectionRow, type FieldCtx } from './settingsVendorPane';
 import { modelValue, type SettingsField, type SettingsVendorPage } from './settingsSchema';
@@ -86,7 +87,7 @@ export function XaiOauthVendorPane({ page, hint, ctx }: {
       setStatus(body);
       await ctx.refreshStatus();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : String(error));
+      setActionError(errorText(error));
       await load();
     } finally {
       setBusy('');
@@ -115,7 +116,7 @@ export function XaiOauthVendorPane({ page, hint, ctx }: {
         <div style={{ fontSize: 11.5, display: 'flex', flexDirection: 'column', gap: 4 }}>
           {loggedIn && status.email && <span>{status.email}</span>}
           {expiryText && <span style={note}>{expiryText}</span>}
-          {status?.error && <span style={{ color: '#f77' }}>{status.error}</span>}
+          {status?.error && <span style={{ color: '#f77' }}>{tMessage(status.error)}</span>}
           {actionError && <span style={{ color: '#f77' }}>{actionError}</span>}
           {!loggedIn && (
             <>

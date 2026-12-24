@@ -1,11 +1,13 @@
-// RU dictionary (one shard and the hosted editor; split per domain when it grows). key = Chinese
+// RU dictionary (one shard, the agent's runs and the hosted editor; split per domain when it grows). key = Chinese
 // original text, value = Russian. Missing keys fall back to the Chinese original in t().
 // Coverage grows incrementally.
+import agentRuns from './agentRuns';
 import hostedSession from './hostedSession';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
 
 export const RU: Record<string, string> = {
+  ...agentRuns,
   ...hostedSession,
   ...hostedTransfer,
   ...serverConnection,

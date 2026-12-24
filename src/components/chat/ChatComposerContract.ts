@@ -5,6 +5,8 @@ import type { AgentSettings } from '../../agent/settings/agentSettings';
 import type { CodexReasoningOverride } from '../../agent/model-selection';
 import type { EditorDragPayload } from '../../editor/editorDrag';
 import type { IconName } from '../icons';
+import { tData } from '../../i18n/locale';
+import { tName } from '../../i18n/message';
 
 export type ChatMode = 'agent' | 'ask';
 export type RefItem = AgentReference;
@@ -53,3 +55,7 @@ export const REF_ICON: Record<RefItem['kind'], IconName> = {
   'library-resource': 'sparkles', item: 'film', timepoint: 'clock', timerange: 'clock',
   'canvas-region': 'aspect', 'transcript-selection': 'text',
 };
+
+/** A reference's name as shown to the person; the message to the model keeps the stored one. */
+export const shownName = (reference: RefItem): string =>
+  (reference.kind === 'template' ? tData(reference.name) : tName(reference.name));

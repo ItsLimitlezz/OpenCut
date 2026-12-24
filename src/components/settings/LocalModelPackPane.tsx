@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useT } from '../../i18n/locale';
+import { errorText, tMessage } from '../../i18n/message';
 import { theme } from '../../theme';
 import {
   cancelModelPackInstall,
@@ -35,7 +36,7 @@ function usePackCatalog() {
       setPacks(await fetchModelPackCatalog());
       setLoadError(null);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : String(error));
+      setLoadError(errorText(error));
     }
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
@@ -58,7 +59,7 @@ function usePackActions(refresh: () => Promise<void>) {
       await executeModelPackMutation(id, action);
       await refresh();
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorText(error);
       setErrors((current) => ({ ...current, [id]: message }));
     } finally {
       setBusyId(null);
@@ -126,7 +127,7 @@ function PackCard({ pack, busy, error: actionError, install, remove, cancel }: P
         <PackActions pack={pack} busy={busy} install={install} remove={remove} cancel={cancel} />
       </div>
       {pack.status === 'downloading' && <PackProgress pack={pack} />}
-      {error && <div role="alert" style={{ ...errorStyle, marginTop: 7 }}>{error}</div>}
+      {error && <div role="alert" style={{ ...errorStyle, marginTop: 7 }}>{tMessage(error)}</div>}
     </div>
   );
 }

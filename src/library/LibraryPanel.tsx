@@ -3,8 +3,8 @@ import { useMemo, useState, type RefObject } from 'react';
 import type { SequenceLibraryOption } from './sequenceOptions';
 import type { PlayerRef } from '@remotion/player';
 import { theme } from '../theme';
-import { sequenceName } from '../editor/sequenceName';
 import { useT } from '../i18n/locale';
+import { tMessage, tName } from '../i18n/message';
 import type { Tpl } from '../types';
 import type { MediaAsset, MediaAssetRelinkPatch, MediaFolder, TimelineItem, TrackId, TransitionType, ZoomShape } from '../editor/types';
 import type { MobileUploadRecord } from '../media/mobileUploadApi';
@@ -193,7 +193,7 @@ export function LibraryPanel({ reviewProject, semanticScopeId, templates, onAddT
       setMainTab('字幕');
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      void alertDialog(`${t('SRT 导入失败')}：${t(detail)}`);
+      void alertDialog(`${t('SRT 导入失败')}${t('：')}${tMessage(detail)}`);
     }
   };
 
@@ -228,7 +228,7 @@ export function LibraryPanel({ reviewProject, semanticScopeId, templates, onAddT
                 onClick={() => onAddSequence(option.id)}
                 className="cc-sequence-row"
               >
-                <span className="cc-sequence-name">{sequenceName(option.name, t)}</span>
+                <span className="cc-sequence-name">{tName(option.name)}</span>
                 <span className="cc-sequence-duration">{(option.durationInFrames / fps).toFixed(1)}s</span>
               </button>
             ))}

@@ -8,6 +8,7 @@ import {
 import { reported } from '../hosted/reported';
 import { useSessionState } from '../hosted/useHostedProjectSession';
 import { t, useT } from '../i18n/locale';
+import { tName } from '../i18n/message';
 
 interface VersionHistoryProps {
   projectId: string;
@@ -82,7 +83,7 @@ export function VersionHistory({ projectId, currentDoc, onRestore, onClose }: Ve
               <div key={v.id} style={row}>
                 <span style={{ color: theme.textDim, lineHeight: 0 }}><Icon name="clock" size={14} /></span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</div>
+                  <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tName(v.name)}</div>
                   <div style={{ fontSize: 11, color: theme.textDim }}>{relTime(v.createdAt)}</div>
                 </div>
                 {canEdit && <button onClick={() => void handleRestore(v)} style={ghostBtn}>{t('恢复')}</button>}

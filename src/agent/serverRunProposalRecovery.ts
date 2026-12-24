@@ -16,6 +16,7 @@ import {
   type DraftToolEvidence,
   type DurableToolEvidence,
 } from './serverRunToolReconcile';
+import { t } from '../i18n/locale';
 
 type ProposalRecoveryRef = MutableValue<{ seenToolCalls: Set<string> }>;
 
@@ -186,7 +187,7 @@ function freezeRunForReconcile(
   input: ServerRunStart,
   decision: { readonly reason?: string; readonly targets: readonly string[] },
 ): void {
-  const reason = decision.reason ?? '无法确认上一次编辑是否已生效，已暂停后续写入。';
+  const reason = decision.reason ?? t('无法确认上一次编辑是否已生效，已暂停后续写入。');
   turn.state.setMessages((messages) => [
     ...messages,
     {

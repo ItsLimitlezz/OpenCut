@@ -1,5 +1,6 @@
 import type { AnyAction } from '../editor/store';
 import type { ToolRecoveryPolicy } from './execution-policy';
+import { getLocale, t } from '../i18n/locale';
 
 /**
  * Reconciliation of browser-side effects after a restart.
@@ -92,6 +93,12 @@ function targetsOf(input: ServerToolReconcileInput): string[] {
   return unique.length ? unique.slice(0, 3) : [];
 }
 
+function unknownEditReason(targets: readonly string[]): string {
+  return targets.length
+    ? t('无法确认对 {targets} 的编辑是否已生效，已暂停后续写入。', { targets: targets.join(getLocale() === 'zh' ? '、' : ', ') })
+    : t('无法确认对目标片段的编辑是否已生效，已暂停后续写入。');
+}
+
 function isPureRead(policy: ToolRecoveryPolicy): boolean {
   return policy === 'pure' || policy === 'resume';
 }
@@ -106,7 +113,7 @@ export function reconcileServerTool(
     // cannot authorise this one, and it must not be silently overwritten.
     return {
       verdict: 'outcome-unknown',
-      reason: `工具 ${input.name} 的参数与已记录的操作不一致，无法确认哪一次已生效。`,
+      reason: t('工具 {tool} 的参数与已记录的操作不一致，无法确认哪一次已生效。', { tool: input.name }),
       targets,
     };
   }
@@ -123,7 +130,7 @@ export function reconcileServerTool(
       || (lastLanded >= 0 && currentIndex >= 0 && currentIndex < lastLanded)) {
       return {
         verdict: 'outcome-unknown',
-        reason: `工具 ${input.name} 的草稿编辑缺少落地标记，无法确认当前工程是否仍处于可安全重放的基线。无法确认对${targets.length ? ` ${targets.join('、')} ` : '目标片段'}的编辑是否已生效，已暂停后续写入。`,
+        reason: `${t('工具 {tool} 的草稿编辑缺少落地标记，无法确认当前工程是否仍处于可安全重放的基线。', { tool: input.name })}${unknownEditReason(targets)}`,
         targets,
       };
     }
@@ -169,21 +176,21 @@ export function reconcileServerTool(
       && input.draft.landedRevision === input.liveRevision) {
       return {
         verdict: 'outcome-unknown',
-        reason: `工具 ${input.name} 标记为已落地，但服务端没有收到结果。`,
+        reason: t('工具 {tool} 标记为已落地，但服务端没有收到结果。', { tool: input.name }),
         targets,
       };
     }
     return {
       verdict: 'outcome-unknown',
       reason: input.draft.landedRevision === undefined
-        ? `工具 ${input.name} 声称改动已落地，但没有可核对的项目版本。`
-        : `工具 ${input.name} 落地后工程又被修改过，无法判断改动是否仍然生效。`,
+        ? t('工具 {tool} 声称改动已落地，但没有可核对的项目版本。', { tool: input.name })
+        : t('工具 {tool} 落地后工程又被修改过，无法判断改动是否仍然生效。', { tool: input.name }),
       targets,
     };
   }
   return {
     verdict: 'outcome-unknown',
-    reason: `无法确认对${targets.length ? ` ${targets.join('、')} ` : '目标片段'}的编辑是否已生效，已暂停后续写入。`,
+    reason: unknownEditReason(targets),
     targets,
   };
 }

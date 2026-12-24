@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { changeRanges } from '../../agent/change-review';
 import type { ProjectDoc } from '../../editor/types';
 import { useT } from '../../i18n/locale';
+import { tName } from '../../i18n/message';
 const ReviewPlayer = lazy(() => import('./ReviewPlayer'));
 
 export function ChangeReview({ before, after, pause }: {
@@ -17,7 +18,7 @@ export function ChangeReview({ before, after, pause }: {
     <select aria-label={t('修改位置')} style={{ maxWidth: '100%' }} value={index}
       onChange={event => { setSide(null); setIndex(Number(event.target.value)); }}>
       {ranges.map((r, i) => <option key={i} value={i}>
-        {i+1}/{ranges.length} · {r.name} · {r.before?.toFixed(2) ?? '—'} → {r.after?.toFixed(2) ?? '—'} s
+        {i+1}/{ranges.length} · {tName(r.name)} · {r.before?.toFixed(2) ?? '—'} → {r.after?.toFixed(2) ?? '—'} s
       </option>)}
     </select>
     {(['before','after'] as const).map(which => <button type="button" key={which}

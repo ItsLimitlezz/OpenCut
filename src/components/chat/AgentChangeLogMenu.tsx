@@ -4,6 +4,7 @@ import { useState, type CSSProperties } from 'react';
 import type { AgentChangeSession } from '../../agent/changeLog';
 import { useT } from '../../i18n/locale';
 import { confirmDialog } from '../../handheld/dialogs/dialogs';
+import { tMessage, tName } from '../../i18n/message';
 import { theme, themeAlpha } from '../../theme';
 import { Icon } from '../icons';
 
@@ -36,8 +37,8 @@ export function AgentChangeLogMenu({
     <>
       <button
         type="button"
-        title={`${t('Agent 修改记录')}（${changeLog.length}）`}
-        aria-label={`${t('Agent 修改记录')}（${changeLog.length}）`}
+        title={`${t('Agent 修改记录')}${t('（{value}）', { value: changeLog.length })}`}
+        aria-label={`${t('Agent 修改记录')}${t('（{value}）', { value: changeLog.length })}`}
         onClick={() => setOpen(true)}
         onMouseEnter={(event) => { event.currentTarget.style.color = theme.text; event.currentTarget.style.background = theme.panelAlt; }}
         onMouseLeave={(event) => { event.currentTarget.style.color = theme.textDim; event.currentTarget.style.background = 'none'; }}
@@ -53,7 +54,7 @@ export function AgentChangeLogMenu({
             onClick={(event) => event.stopPropagation()} style={card}>
             <div style={header}>
               <span style={{ color: theme.accent, lineHeight: 0 }}><Icon name="clipboard" size={17} /></span>
-              <strong style={{ flex: 1, fontSize: 14 }}>{t('Agent 修改记录')}（{changeLog.length}）</strong>
+              <strong style={{ flex: 1, fontSize: 14 }}>{t('Agent 修改记录')}{t('（{value}）', { value: changeLog.length })}</strong>
               <button type="button" onClick={() => setOpen(false)} title={t('关闭')} style={iconButton}>
                 <Icon name="x" size={15} />
               </button>
@@ -64,13 +65,13 @@ export function AgentChangeLogMenu({
                 const disabled = running || !session.rollbackable;
                 return (
                   <div key={session.id} style={row}>
-                    <div style={{ color: theme.text, fontSize: 12.5, lineHeight: 1.45 }}>{session.summary}</div>
+                    <div style={{ color: theme.text, fontSize: 12.5, lineHeight: 1.45 }}>{tMessage(session.summary)}</div>
                     <div style={{ color: theme.textDim, fontSize: 11, marginTop: 3 }}>
                       {new Date(session.createdAt).toLocaleString()} · {session.operations.length} {t('项操作')}
                     </div>
                     {session.operations.map((operation, index) => (
                       <div key={`${session.id}:${index}`} style={{ color: theme.textDim, fontSize: 11.5, marginTop: 4 }}>
-                        {operation.action} · {operation.target} · {operation.impact}
+                        {tMessage(operation.action)} · {operation.target === '时间线' ? t(operation.target) : tName(operation.target)} · {tMessage(operation.impact)}
                       </div>
                     ))}
                     {current && !running && <ChangeReview before={session.beforeDoc} after={currentDoc} pause={pause} />}

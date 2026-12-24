@@ -29,6 +29,7 @@ import {
 import type { TimelineProps } from './timelineTypes';
 import { useTimelineController } from './useTimelineController';
 import { confirmDialog, promptDialog } from '../../handheld/dialogs/dialogs';
+import { tMessage, tName } from '../../i18n/message';
 
 export function Timeline(props: TimelineProps) {
   const {
@@ -142,7 +143,7 @@ The playhead line/triangle is pointerEvents:none, click it to click the ruler - 
             // Stable title (类型+序号) plus optional custom name as a second row,
             // so track naming never drifts when AI creates tracks with its own labels.
             const titleName = locale === 'en' ? alias : `${t(kindLabel)}${alias.slice(1)}`;
-            const customName = config.name || undefined;
+            const customName = config.name ? tName(config.name) : undefined;
             const deletePlan = trackDeletePlan(state, trackId);
             return (
               <div key={trackId} className="cc-track-row" style={{ height: rowHeightOf(trackId), background: isDropTarget ? `color-mix(in srgb, ${theme.success} 15%, ${theme.bg})` : undefined }}>
@@ -451,7 +452,7 @@ The playhead line/triangle is pointerEvents:none, click it to click the ruler - 
           background: clipJob.error ? theme.accent : theme.panelAlt, color: clipJob.error ? theme.onAccent : theme.text,
           border: `0.5px solid ${theme.borderLight}`, borderRadius: 4, padding: '9px 16px', fontSize: 12.5,
           boxShadow: `0 8px 28px ${themeAlpha.shadow(0.5)}`, display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span>{clipJob.msg}</span>
+          <span>{tMessage(clipJob.msg)}</span>
           {clipJob.error && <button onClick={() => setClipJob(null)} style={{ background: 'none', border: 'none', color: theme.onAccent, cursor: 'pointer', padding: 0, lineHeight: 0, display: 'grid', placeItems: 'center' }}><Icon name="x" size={14} /></button>}
         </div>
       )}

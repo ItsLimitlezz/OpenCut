@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { MediaAsset } from '../editor/types';
 import { useT } from '../i18n/locale';
+import { errorText } from '../i18n/message';
 import { exportMediaAsset } from './assetExport';
 
 interface AssetExportButtonProps {
@@ -21,13 +22,13 @@ export function AssetExportButton({ asset, fps, onError, onComplete }: AssetExpo
       await exportMediaAsset(asset, fps);
       onComplete?.();
     } catch (error) {
-      onError(t('素材导出失败：{message}', { message: error instanceof Error ? error.message : String(error) }));
+      onError(t('素材导出失败：{message}', { message: errorText(error) }));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <button type="button" disabled={busy} title={label} aria-label={`${label}：${asset.name}`}
+    <button type="button" disabled={busy} title={label} aria-label={`${label}${t('：')}${asset.name}`}
       onClick={(event) => { event.stopPropagation(); void run(); }}>
       {busy ? t('导出中…') : label}
     </button>

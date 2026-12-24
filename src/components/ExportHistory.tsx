@@ -7,6 +7,7 @@ import { useT } from '../i18n/locale';
 import {
   backdrop, card, emptyState, fmtSize, folderBtn, ghostBtn, iconBtn, relTime, row,
 } from './exportHistoryView';
+import { tMessage } from '../i18n/message';
 
 // Export history. Self-contained: renders its own topbar trigger
 // button AND the popover. GLOBAL history (single-user app) — loads straight from
@@ -59,7 +60,7 @@ export function ExportHistory() {
                   <div key={r.id} style={row}>
                     <span style={{ color: theme.textDim, lineHeight: 0 }}><Icon name="clock" size={14} /></span>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</div>
+                      <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tMessage(r.name)}</div>
                       <div style={{ fontSize: 11, color: theme.textDim }}>{meta(r)} · {relTime(r.createdAt)}</div>
                     </div>
                     {r.destinationId && window.openChatCutDesktop?.revealExport && (

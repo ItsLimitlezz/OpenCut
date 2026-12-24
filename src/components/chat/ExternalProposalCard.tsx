@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { ExternalProposalController } from '../../agent/useExternalAgentBridge';
 import type { TimelineState } from '../../editor/types';
 import { useT } from '../../i18n/locale';
+import { tMessage } from '../../i18n/message';
 import { theme } from '../../theme';
 import { ProposalCard } from './ProposalCard';
 import { Icon } from '../icons';
@@ -11,7 +12,7 @@ type ExternalGuard = NonNullable<ExternalProposalController['pendingGuard']>;
 type ConfirmGuard = ExternalProposalController['confirmGuard'];
 
 function ExternalErrorAlert({ message }: { message: string }) {
-  const t = useT();
+  useT(); // re-render when the language changes
   // Bridge errors surface as machine-readable strings; map the common
   // ownership-conflict cases to user-facing copy, then translate via i18n.
   const BRIDGE_ERROR_KEYS: Record<string, string> = {
@@ -20,7 +21,7 @@ function ExternalErrorAlert({ message }: { message: string }) {
     'cancellation poll failed: HTTP 409': '工程正在其他窗口编辑，连接已中断。请关闭其他窗口后重试。',
     'result failed: HTTP 409': '工程正在其他窗口编辑，结果未能送达。请关闭其他窗口后重试。',
   };
-  const text = t(BRIDGE_ERROR_KEYS[message] ?? message);
+  const text = tMessage(BRIDGE_ERROR_KEYS[message] ?? message);
   return (
     <div role="alert" style={{ margin: '10px 0', color: theme.danger, fontSize: 12 }}>
       {text}
@@ -37,7 +38,7 @@ function GuardDetails({ guard }: { guard: ExternalGuard }) {
       })}
       {!guard.details.length && (
         <div style={{ marginTop: 5, color: theme.textDim, overflowWrap: 'anywhere' }}>
-          {guard.summary}
+          {tMessage(guard.summary)}
         </div>
       )}
       <ApprovalDetails
@@ -107,7 +108,7 @@ function ExternalProposal({ external, onPreviewState }: {
   if (!proposal) return null;
   return (
     <ProposalCard
-      proposal={{ ...proposal, title: `${t('提案审核')} · ${proposal.title}` }}
+      proposal={{ ...proposal, title: `${t('提案审核')} · ${tMessage(proposal.title)}` }}
       onApply={external.applyProposal}
       onReject={external.rejectProposal}
       stale={external.proposalStale}

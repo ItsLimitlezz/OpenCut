@@ -8,6 +8,7 @@ import { AGENT_IMPORT_ROOTS_KEY, importAgentPathsWithGrant } from '../server/loc
 import { AGENT_LOCAL_MEDIA_CHANNEL } from '../shared/agent-local-media.ts';
 import { AGENT_LOCAL_TEXT_CHANNEL } from '../shared/agent-local-text.ts';
 import { AGENT_PATH_IMPORT_CHANNEL } from '../shared/directory-import.ts';
+import { dialogTitle } from './dialog-title.ts';
 import { trustedDesktopHandler } from './trusted-ipc.ts';
 
 function agentImportPickerDefaultPath(requestedPath: string): string {
@@ -42,7 +43,7 @@ export function installAgentImportIpc(origin: string): void {
       chooseRoot: async (requestedPath) => {
         const parent = BrowserWindow.fromWebContents(event.sender);
         const options: OpenDialogOptions = {
-          title: '选择允许 Agent 访问的素材文件夹',
+          title: dialogTitle('选择允许 Agent 访问的素材文件夹', 'Choose the media folders the Agent may read'),
           defaultPath: agentImportPickerDefaultPath(requestedPath),
           properties: ['openDirectory'],
         };

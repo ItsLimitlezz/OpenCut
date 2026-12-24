@@ -1,4 +1,5 @@
 import { useT } from '../../i18n/locale';
+import { tMessage } from '../../i18n/message';
 import { useEffect, useRef, useState, type PointerEvent } from "react"
 import { validQuad, type Quad } from "./geometry"
 import { assertCurrent, firstFrame, renderScreen, type ScreenSession } from "./render"
@@ -133,7 +134,7 @@ export function ScreenPanel({ session, onClose }: { session: ScreenSession; onCl
         : !valid ? (t('四角交叉或面积过小'))
         : still ? (t('保留原片段声音。跟踪丢失时停止，不会改动片段。'))
         : (t('正在读取首帧…'))}</p>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tMessage(error)}</p>}
     </div>
     <footer><div className="screen-actions">
       <button type="button" onClick={() => { task.current?.abort(); onClose() }}>{t('取消')}</button>

@@ -5,6 +5,7 @@ import { timelineTrackIds, trackKind, type TimelineState, type TrackId } from '.
 import type { CaptionPage, CaptionsData } from './types';
 import { theme, themeAlpha } from '../theme';
 import { useT } from '../i18n/locale';
+import { errorText } from '../i18n/message';
 import { resizedManualCueTiming, type ManualCueEdge } from './manualCaptions';
 import { captionPageSelection, manualCueForPage } from './captionPageSelection';
 import {
@@ -273,7 +274,7 @@ export function CaptionTrackLane({
       closeMenu();
     } catch (cause) {
       setMenuBusy(false);
-      setMenuError(cause instanceof Error ? cause.message : t('字幕翻译失败'));
+      setMenuError(cause instanceof Error ? errorText(cause) : t('字幕翻译失败'));
     }
   };
   return (

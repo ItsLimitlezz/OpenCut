@@ -267,7 +267,7 @@ export default {
   '自动校色预览已生成，可确认应用或取消': 'Auto color preview is ready. Apply or cancel it.',
   '自动校色分析失败：{error}': 'Auto color analysis failed: {error}',
   '已将自动校色应用到 {n} 个片段': 'Applied auto color to {n} clip(s)',
-  '＋ 添加特效…': '＋ Add effect…',
+  '＋ 添加特效…': '+ Add effect…',
   '尚未添加特效。': 'No effects added yet.',
   '上移': 'Move up',
   '下移': 'Move down',

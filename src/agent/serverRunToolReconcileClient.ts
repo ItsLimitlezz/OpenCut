@@ -15,6 +15,7 @@ import {
   type StoredToolAttempt,
 } from './serverRunSessionStorage';
 import { projectServerRunToolResult } from './serverRunToolResult';
+import { t } from '../i18n/locale';
 
 interface ExistingOutcome {
   readonly toolCallId: string;
@@ -54,7 +55,7 @@ export function collectRunEvidence(
     const local = drafts.get(toolCallId);
     const attempt = stored.get(toolCallId);
     const argsDigest = local?.argsDigest ?? attempt?.argsDigest ?? server!.argsDigest;
-    const name = local?.name ?? attempt?.name ?? server?.name ?? '未知工具';
+    const name = local?.name ?? attempt?.name ?? server?.name ?? t('未知工具');
     const saved = attempt?.argsDigest === argsDigest && attempt.status === 'error'
       ? { error: attempt.error! }
       : attempt?.argsDigest === argsDigest && attempt.status === 'result'
@@ -88,7 +89,7 @@ export function collectRunEvidence(
       // side-effecting claims must stay outcome-unknown.
       decision: unresolvedClaim && decision.verdict !== 'redispatch' && !isFrozenVerdict(decision.verdict)
         ? { ...decision, verdict: 'outcome-unknown' as const,
-          reason: `工具 ${name} 已取得执行权限，但还没有可补交的结果。` }
+          reason: t('工具 {tool} 已取得执行权限，但还没有可补交的结果。', { tool: name }) }
         : decision,
     };
   });
@@ -101,12 +102,12 @@ export function collectRunEvidence(
     existingOutcomes: blockedDecisions.length > 0 ? [] : existingOutcomes,
     decisions,
     summary: blocked
-      ? ['核对完成：仍有操作无法确认是否生效。',
+      ? [t('核对完成：仍有操作无法确认是否生效。'),
         ...blockedDecisions.map((entry) => `· ${entry.decision.reason ?? entry.name}`),
-        '需要继续等待可验证结果，或结束该任务。'].join('\n')
+        t('需要继续等待可验证结果，或结束该任务。')].join('\n')
       : existingOutcomes.length
-        ? '核对完成：已有工具结果可以补交，尚需服务端确认。'
-        : '核对完成：现有证据足以确认上次操作已结束，可以继续。',
+        ? t('核对完成：已有工具结果可以补交，尚需服务端确认。')
+        : t('核对完成：现有证据足以确认上次操作已结束，可以继续。'),
   };
 }
 
@@ -147,7 +148,7 @@ export async function submitExistingRunOutcomes(
           : { result: projectServerRunToolResult(outcome.result) }),
       }),
     });
-    if (!response.ok) throw new Error(`补交工具结果失败：HTTP ${response.status}`);
+    if (!response.ok) throw new Error(t('补交工具结果失败：HTTP {status}', { status: response.status }));
     if (active()) clearStoredToolAttempt(projectId, outcome.toolCallId);
   }
 }

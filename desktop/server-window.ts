@@ -10,6 +10,7 @@ import {
 import {
   SERVER_CHANNELS, SERVER_WINDOW, type LostServer, type ServerAnswer,
 } from '../shared/server-connection.ts';
+import { dialogTitle } from './dialog-title.ts';
 import { handheldPageUrl } from './handheld-launch.ts';
 import { installDesktopPageGuards } from './page-guards.ts';
 import { parseServerAddress, type ServerAddress } from './server-address.ts';
@@ -121,7 +122,7 @@ function saveInDownloads(item: DownloadItem): void {
   const path = freePath(app.getPath('downloads'), item.getFilename());
   item.setSavePath(path);
   item.once('done', (_event, state) => {
-    const failed = app.getLocale().startsWith('zh') ? '下载未完成' : 'The download did not finish';
+    const failed = dialogTitle('下载未完成', 'The download did not finish');
     new Notification({ title: basename(path), body: state === 'completed' ? path : failed }).show();
   });
 }

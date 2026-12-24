@@ -14,6 +14,7 @@ import { customTransitionUniforms, getCustomTransition } from '../../gl/customTr
 import { ALL_FX, serializableDefsFor } from '../../gl/fx/effects';
 import { TEMPLATES } from '../../editor/initial';
 import { t } from '../../i18n/locale';
+import { errorText } from '../../i18n/message';
 import { isIsolateAudioFxId, strengthFromAudioFxId } from '../../audio/isolateVoice';
 import { showAppToast } from '../../ui/appToast';
 
@@ -85,7 +86,7 @@ export function applyLibraryToClip({ state, commands, notice, getState, getAsset
         showAppToast(t('人声隔离已应用'));
       })
       .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : t('人声隔离失败');
+        const msg = err instanceof Error ? errorText(err) : t('人声隔离失败');
         showAppToast(msg, { error: true });
         notice(msg);
       });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { theme, themeAlpha } from '../theme';
 import { Icon } from '../components/icons';
 import { clearAppToast, subscribeAppToast, type AppToast } from './appToast';
+import { tMessage } from '../i18n/message';
 
 /** Fixed bottom-center toast; mirrors Timeline clipJob chrome. */
 export function AppToastHost() {
@@ -46,7 +47,7 @@ export function AppToastHost() {
         border: `0.5px solid ${theme.border}`,
       }}
     >
-      <span style={{ flex: 1 }}>{toast.msg}</span>
+      <span style={{ flex: 1 }}>{tMessage(toast.msg)}</span>
       {toast.error && (
         <button
           type="button"

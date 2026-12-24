@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { theme } from '../../theme';
 import { Icon } from '../icons';
 import { useT } from '../../i18n/locale';
+import { tMessage } from '../../i18n/message';
 import type { AgentRetry, DisplayMessage } from '../../agent/agent-session';
 import { parseWidgets } from './widget-parse';
 import { WidgetCard } from './WidgetCard';
@@ -117,7 +118,7 @@ overflowWrap:anywhere breaks long tokens - long errors/summaries are wrapped in 
         <span style={{ minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.45 }}>
           <span style={{ fontFamily: 'Geist Mono, ui-monospace, SFMono-Regular, Menlo, monospace', letterSpacing: 0.2 }}>{name}</span>
           {summary && <span style={{ opacity: 0.8 }}> · {summary}</span>}
-          {!ok && <span style={{ color: theme.danger }}>：{String(r!.error)}</span>}
+          {!ok && <span style={{ color: theme.danger }}>{t('：')}{tMessage(String(r!.error))}</span>}
           {!ok && onOpenSettings && isMissingModelPacksResult(r) && (
             <button type="button" onClick={() => onOpenSettings(missingPacksSettingsRoute(r))}
               style={{ marginLeft: 8, border: `0.5px solid ${theme.accent}`, background: 'transparent', color: theme.accent, borderRadius: 6, padding: '2px 10px', fontSize: 12, cursor: 'pointer' }}>
