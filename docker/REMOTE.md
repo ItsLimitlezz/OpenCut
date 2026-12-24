@@ -230,6 +230,8 @@ occ remote apply_edit --project "$project" --args @cut.json
 
 The API calls this `stale_revision`. Someone, here you, changed the project after you read it. Read the timeline again, decide whether the edit still makes sense, and send it with the new revision. Do not just swap the revision: clips may have moved.
 
+`project_busy` means that somebody is changing it right now. If it is a person in the web editor, the message names them. They have the project until about a minute after their last change. Wait for that, or send `"takeover": true` with `apply_edit`: their window then shows that the project changed, and they can keep what they had not saved as a copy.
+
 A change is sent only once. If the connection breaks before the answer arrives, the exit code is 6, and the message says whether the change may have been made and which operation shows it.
 
 ## 6. Upload a file

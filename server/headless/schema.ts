@@ -13,6 +13,9 @@ export const PROJECT_ID = {
   description: 'Project id from list_projects or create_project.',
 };
 
+// Not a UUID pattern: older editors made ids such as v_mabc12_x1y2.
+export const VERSION_ID = { type: 'string', minLength: 1, maxLength: 200, description: 'Version id from list_versions.' };
+
 export const EXPECTED_REVISION = {
   type: 'string',
   minLength: 1,

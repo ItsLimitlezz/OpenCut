@@ -22,6 +22,7 @@ interface ApplyEditArguments {
   readonly expectedRevision: string;
   readonly edits: readonly EditStep[];
   readonly summary?: string;
+  readonly takeover?: boolean;
 }
 
 const applyEditOperation = defineOperation<ApplyEditArguments>({
@@ -37,11 +38,12 @@ const applyEditOperation = defineOperation<ApplyEditArguments>({
       expectedRevision: EXPECTED_REVISION,
       edits: EDIT_STEPS,
       summary: { type: 'string', minLength: 1, maxLength: 500, description: 'What this change does, for the project history.' },
+      takeover: { type: 'boolean', description: 'Edit even while a person has the project open for editing in the web editor. Without it such a call fails with project_busy. Changes that they have not saved yet can no longer be saved to this project.' },
     },
     required: ['projectId', 'expectedRevision', 'edits'],
     additionalProperties: false,
   },
-  async run({ projectId, expectedRevision, edits, summary }, { principal }) {
+  async run({ projectId, expectedRevision, edits, summary, takeover = false }, { principal }) {
     assertAllowedSteps(edits);
     // Taken from the tools themselves: the edit runtime redacts results and archives
     // long ones where a client cannot read them, new item ids included.
@@ -52,6 +54,7 @@ const applyEditOperation = defineOperation<ApplyEditArguments>({
       steps: edits,
       principal,
       summary,
+      takeover,
       toolsChecked: true,
       executeTool: async (tool, args, context) => {
         const { timelines, activeTimelineId } = context.getDoc();

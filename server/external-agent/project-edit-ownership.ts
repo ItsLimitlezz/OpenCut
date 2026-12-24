@@ -12,6 +12,7 @@ import {
   renewedProjectEditOwnership,
   validProjectEditOwnershipIdentity,
   type ProjectEditOwnershipClaim,
+  type ProjectEditOwnershipRow,
 } from './project-edit-ownership-codec.ts';
 export {
   projectEditOwnershipKey,
@@ -28,7 +29,16 @@ export type BrowserOwnershipClaimResult =
 
 export type OfflineOwnershipClaimResult =
   | { status: 'claimed'; claim: ProjectEditOwnershipClaim; doc: ProjectDoc; revision: string }
-  | { status: 'busy' | 'missing' | 'blocked' };
+  | { status: 'busy'; current: ProjectEditOwnershipRow }
+  | { status: 'stale'; revision: string }
+  | { status: 'missing' | 'blocked' };
+
+export interface OfflineOwnershipClaimOptions extends Pick<ProjectEditOwnershipClaim, 'actor' | 'clientId'> {
+  /** Claim only at this revision. Otherwise nobody loses the project. */
+  readonly expectedRevision?: string;
+  /** Whether a lease that has not run out may be taken away. By default none may. */
+  readonly mayTake?: (current: ProjectEditOwnershipRow) => boolean;
+}
 
 export type OwnershipRenewResult =
   | { status: 'renewed'; claim: ProjectEditOwnershipClaim; doc: ProjectDoc }
@@ -111,6 +121,7 @@ export async function claimBrowserProjectOwnership(
 export async function claimOfflineProjectOwnership(
   projectId: string,
   ownerId: string,
+  { expectedRevision, mayTake, ...who }: OfflineOwnershipClaimOptions = {},
 ): Promise<OfflineOwnershipClaimResult> {
   if (!validProjectEditOwnershipIdentity(projectId, ownerId)) {
     return { status: 'blocked' };
@@ -122,7 +133,10 @@ export async function claimOfflineProjectOwnership(
     const compatibility = ownershipCompatibility(entry, projectId);
     if (compatibility === 'blocked') return { status: 'blocked' };
     const current = compatibility === 'current' ? parseProjectEditOwnership(entry.value, projectId)! : null;
-    if (current && current.leaseExpiresAt > Date.now()) return { status: 'busy' };
+    if (current && current.leaseExpiresAt > Date.now() && !mayTake?.(current)) return { status: 'busy', current };
+    if (expectedRevision !== undefined && project.revision !== expectedRevision) {
+      return { status: 'stale', revision: project.revision };
+    }
     if (current?.epoch === Number.MAX_SAFE_INTEGER) return { status: 'blocked' };
     const claim: ProjectEditOwnershipClaim = {
       projectId,
@@ -130,6 +144,7 @@ export async function claimOfflineProjectOwnership(
       ownerId,
       epoch: (current?.epoch ?? 0) + 1,
       baseRevision: project.revision,
+      ...who,
     };
     store.writeEntry(projectEditOwnershipKey(projectId), renewedProjectEditOwnership(claim, project.revision));
     return { status: 'claimed', claim, ...project };

@@ -11,7 +11,7 @@ import { recoverAgentRuns, stopAgentRuns, tidyAgentRuns } from './agent-runs.ts'
 import { openArtifact, recoverArtifacts } from './artifacts.ts';
 import { authenticate } from './auth.ts';
 import { readJsonBody } from './body.ts';
-import { API_PREFIX, ApiError, ERROR_STATUS, type Operation, type Principal } from './contract.ts';
+import { API_PREFIX, ApiError, ERROR_STATUS, type Operation, type Principal, webUserId } from './contract.ts';
 import { createDispatcher, toApiError } from './dispatch.ts';
 import { startFrames, stopFrames } from './frames.ts';
 import { recoverJobs, resumeJobs, stopJobs } from './jobs.ts';
@@ -174,7 +174,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
       throw new ApiError('not_found', `Nothing answers at this path. GET ${API_PREFIX}/operations lists what your key may use.`);
     }
     requireMethod(req, res, 'POST');
-    const args = await readJsonBody(req);
+    const args = await readJsonBody(req, webUserId(principal) ? operation.maxBodyBytes : undefined);
     // Again, because the key may have been revoked while the body was on its way.
     const result = await dispatcher.dispatch(operation.name, args, { principal: await identify(req, res), signal });
     return reply(req, res, 200, { ok: true, result });

@@ -68,6 +68,7 @@ export async function listExternalProjects(includeDeleted = false): Promise<Proj
 export async function createExternalProject(
   args: Record<string, unknown>,
   timelineName = '序列 1',
+  doc = emptyProject(args, timelineName),
 ): Promise<ProjectMeta> {
   const name = String(args.name ?? '').trim() || 'External MCP Project';
   const description = String(args.description ?? '').trim();
@@ -80,7 +81,7 @@ export async function createExternalProject(
   // One transaction: two clients creating projects at once must both stay listed.
   await withAtomicProjectStore((store) => {
     const listed = store.readEntry('projects').value;
-    store.writeEntry(`project:${meta.id}`, emptyProject(args, timelineName));
+    store.writeEntry(`project:${meta.id}`, doc);
     store.writeEntry('projects', [meta, ...(Array.isArray(listed) ? listed : [])]);
   });
   return meta;

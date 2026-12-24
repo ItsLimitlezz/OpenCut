@@ -37,6 +37,9 @@ export interface Principal {
 export type Actor = Pick<Principal, 'id' | 'name'>;
 export const actorOf = ({ id, name }: Principal): Actor => ({ id, name });
 
+/** The account behind a caller from the web editor. Undefined for the operator's token and for keys. */
+export const webUserId = ({ id }: Pick<Principal, 'id'>): string | undefined => /^user:([\w-]{1,100})$/.exec(id)?.[1];
+
 export const OPERATOR: Principal = Object.freeze({ id: 'operator', name: 'operator', scopes: SCOPES });
 
 export interface OperationContext {
@@ -65,6 +68,10 @@ export interface Operation<Args = JsonObject> {
    * open: run() must apply principal.projectId itself.
    */
   readonly access: 'project' | 'library' | 'open';
+  /** Set for what only the web editor calls. Keys, the operator's token and MCP clients neither see nor reach it. */
+  readonly audience?: 'editor';
+  /** Largest request body, if it may be larger than others because it holds a whole project. */
+  readonly maxBodyBytes?: number;
   /** False for operations that only read. */
   readonly mutates: boolean;
   /** JSON Schema of the arguments; must be a closed object. */
@@ -86,6 +93,8 @@ export const ERROR_STATUS = {
   conflict: 409,
   project_busy: 409,
   stale_revision: 409,
+  writer_active: 409,
+  writer_lost: 409,
   payload_too_large: 413,
   unsupported_media_type: 415,
   checksum_mismatch: 422,
@@ -122,4 +131,8 @@ export function staleRevision(expectedRevision: string, currentRevision: string)
     'The project changed since that revision. Read it again and redo the edit.',
     { expectedRevision, currentRevision },
   );
+}
+
+export function writerLost(): ApiError {
+  return new ApiError('writer_lost', 'This window no longer has the right to save this project. Ask for it again with claim_writer.');
 }

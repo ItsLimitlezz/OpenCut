@@ -28,6 +28,7 @@ import { ApiError, staleRevision, type JsonObject, type Principal } from './cont
 import { storageFailure } from './dispatch.ts';
 import { withProjectLock } from './lock.ts';
 import { assertAllowedSources } from './source-guard.ts';
+import { isWebLease } from './writer.ts';
 
 export interface EditStep {
   readonly tool: string;
@@ -48,6 +49,8 @@ export interface EditInput {
   readonly toolsChecked?: boolean;
   /** True for imports only: their new media comes from a file that was already approved. */
   readonly importsMedia?: boolean;
+  /** Whether to take the project from somebody who edits it in the web editor. Undefined where the caller has no such choice. */
+  readonly takeover?: boolean;
 }
 
 export interface EditResult {
@@ -73,8 +76,17 @@ interface DraftResult extends EditResult {
 /** Begins the owner of every edit lease that this service takes. */
 const LEASE_OWNER = 'headless-';
 
-function projectBusy(): ApiError {
-  return new ApiError('project_busy', 'Another editor is changing this project. Try again shortly.');
+function projectBusy(current?: ProjectEditOwnershipClaim, takeover?: boolean): ApiError {
+  if (!current?.actor || !isWebLease(current)) {
+    return new ApiError('project_busy', 'Another editor is changing this project. Try again shortly.');
+  }
+  const { name } = current.actor;
+  return new ApiError(
+    'project_busy',
+    `${name} is editing this project in the web editor. Try again once they are done${
+      takeover === undefined ? '.' : ', or send takeover: true to edit it anyway. They then see that it changed.'}`,
+    { writer: { name } },
+  );
 }
 
 export async function requireProject(projectId: string): Promise<OfflineStoredProject> {
@@ -93,14 +105,16 @@ export async function requireRevision(
   return stored;
 }
 
-async function claimAtRevision(projectId: string, ownerId: string, expectedRevision: string) {
+async function claimAtRevision(projectId: string, ownerId: string, expectedRevision: string, takeover?: boolean) {
   await requireRevision(projectId, expectedRevision);
-  const claimed = await claimOfflineProjectOwnership(projectId, `${LEASE_OWNER}${ownerId}`);
+  const claimed = await claimOfflineProjectOwnership(projectId, `${LEASE_OWNER}${ownerId}`, {
+    expectedRevision, mayTake: (current) => takeover === true && isWebLease(current),
+  });
   if (claimed.status === 'missing') throw new ApiError('not_found', `No project ${projectId}.`);
+  if (claimed.status === 'busy') throw projectBusy(claimed.current, takeover);
+  if (claimed.status === 'stale') throw staleRevision(expectedRevision, claimed.revision);
   if (claimed.status !== 'claimed') throw projectBusy();
-  if (claimed.revision === expectedRevision) return claimed;
-  await release(claimed.claim);
-  throw staleRevision(expectedRevision, claimed.revision);
+  return claimed;
 }
 
 /**
@@ -195,7 +209,7 @@ async function runEdit(input: EditInput, commit: boolean): Promise<DraftResult> 
   const persistence: OfflineEditPersistence = {
     ...DEFAULT_PERSISTENCE,
     claimProject: async (id, ownerId) => {
-      const claimed = await claimAtRevision(id, ownerId, expectedRevision);
+      const claimed = await claimAtRevision(id, ownerId, expectedRevision, input.takeover);
       before = claimed.doc;
       return claimed;
     },

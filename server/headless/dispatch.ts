@@ -10,11 +10,12 @@ import {
   type OperationContext,
   type Principal,
   type Scope,
+  webUserId,
 } from './contract.ts';
 import { argumentValidator } from './schema.ts';
 
 export interface Dispatcher {
-  /** What this caller may use, for discovery and MCP tool lists. */
+  /** What this caller may use, for discovery and MCP tool lists. Without the operations that only the web editor uses. */
   visibleTo(principal: Principal): readonly Operation[];
   dispatch(name: string, args: unknown, context: OperationContext): Promise<JsonObject>;
   /** The same checks for the two routes that carry file bytes instead of JSON. */
@@ -82,10 +83,10 @@ export function createDispatcher(operations: readonly Operation[]): Dispatcher {
   }
 
   return {
-    visibleTo: (principal) => operations.filter((operation) => mayUse(operation, principal)),
+    visibleTo: (principal) => operations.filter((operation) => !operation.audience && mayUse(operation, principal)),
     async dispatch(name, args, context) {
       const entry = entries.get(name);
-      if (!entry) throw new ApiError('not_found', `Unknown operation "${name}".`);
+      if (!entry || (entry.operation.audience && !webUserId(context.principal))) throw new ApiError('not_found', `Unknown operation "${name}".`);
       const { operation, validate } = entry;
       const { principal } = context;
       requireScope(principal, scopesOf(operation), name);

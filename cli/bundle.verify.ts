@@ -1,6 +1,6 @@
 // The built CLI. `occ remote` must work on a machine that has nothing but Node and
 // occ.mjs; the other commands live in a second file with its own copy of errors.ts, and
-// the service runs jobs in a third.
+// the service runs jobs in a third and large projects in a fourth.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, fork } from 'node:child_process';
 import { once } from 'node:events';
@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { json } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import { build } from 'esbuild';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -125,6 +126,17 @@ for (const [build, expected] of [['older', /another build/], [buildId, /Timeline
   worker.send({ kind: 'export', inputPath, folder, tempDir: folder, buildId: build });
   assert.deepEqual(await once(worker, 'exit'), [0, null]);
   assert.match(JSON.parse(readFileSync(join(folder, 'result.json'), 'utf8')).error.message, expected);
+}
+
+// So does the thread for large projects.
+for (const [build, expected] of [['older', 'unavailable'], [buildId, 'not_found']]) {
+  const thread = new Worker(join(DIR, 'cli-dist/document-worker.mjs'), {
+    workerData: build, env: { PATH: process.env.PATH, HOME, USERPROFILE: HOME, OPENCHATCUT_DATA_DIR: library },
+  });
+  thread.postMessage({ id: 1, task: 'open', args: { projectId: 'none' } });
+  const [reply] = await once(thread, 'message');
+  assert.equal(reply.error.api.code, expected);
+  await thread.terminate();
 }
 
 console.log('bundle.verify: ok');
