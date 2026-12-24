@@ -1,5 +1,6 @@
 // KO dictionary assembly, split by the same fields as dict/en. Untranslated
 // entries fall back to English, then to the Chinese original.
+import agentRuns from './agentRuns';
 import audio from './audio';
 import captions from './captions';
 import chat from './chat';
@@ -17,6 +18,6 @@ import transcript from './transcript';
 
 export const KO: Record<string, string> = Object.assign(
   {},
-  audio, captions, chat, components, editor, exportPanel, fx,
+  agentRuns, audio, captions, chat, components, editor, exportPanel, fx,
   library, media, review, settings, timeline, topbar, transcript,
 );

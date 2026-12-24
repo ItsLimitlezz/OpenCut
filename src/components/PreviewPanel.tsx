@@ -24,6 +24,7 @@ import {
 import { appendDroppedManualCaption } from '../captions/manualCaptions';
 import { Icon } from './icons';
 import { useT } from '../i18n/locale';
+import { tName } from '../i18n/message';
 import { ReviewCommentsButton, type ReviewOpenRequest } from '../review/ReviewCommentsButton';
 import { usePreviewProjectDoc } from '../media/previewMedia';
 import {
@@ -219,7 +220,7 @@ export const PreviewPanel = memo(function PreviewPanel({
     .filter((timeline) => preview.plan.timelineIds.includes(timeline.id))
     .flatMap((timeline) => timeline.items)
     .filter((item) => !!item.src && offlineSrcs?.has(item.src))
-    .map((item) => item.name))];
+    .map((item) => tName(item.name)))];
   useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
@@ -404,7 +405,7 @@ export const PreviewPanel = memo(function PreviewPanel({
                 padding: '6px 10px', borderRadius: 6, background: themeAlpha.shadow(0.88),
                 border: `1px solid ${theme.accent}`, color: theme.text, fontSize: 11,
               }}>
-                {t('离线素材：{list}', { list: offlineNames.join('、') })}
+                {t('离线素材：{list}', { list: offlineNames.join(t('、')) })}
               </div>
             )}
             {(pendingProxies > 0 || failedProxies.length > 0) && (

@@ -27,6 +27,7 @@ import type {
   TrackId,
   TrackKind,
 } from './types';
+import { t } from '../i18n/locale';
 
 // Ids must stay unique across sessions: items are persisted to IndexedDB, so a
 // process-local counter (which resets to 0 on every reload) would regenerate ids
@@ -256,7 +257,7 @@ export function buildCommands(dispatch: ProjectDispatch, getDoc: () => ProjectDo
             width: canvas?.width ?? 1920,
             height: canvas?.height ?? 1080,
             props: {
-              text: at?.text?.trim() || '双击编辑文字',
+              text: at?.text?.trim() || t('双击编辑文字'),
               fontSize: typeof at?.fontSize === 'number' && Number.isFinite(at.fontSize) ? at.fontSize : 96,
               color: at?.color?.trim() || '#ffffff',
               fontWeight: typeof at?.fontWeight === 'number' && Number.isFinite(at.fontWeight) ? at.fontWeight : 700,

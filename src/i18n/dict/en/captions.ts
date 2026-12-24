@@ -132,7 +132,7 @@ export default {
   '取消': 'Cancel',
   '把当前模板/覆盖样式保存为用户预设': 'Save the current template/style override as a user preset',
   '请先启用字幕': 'Enable captions first',
-  '＋ 保存当前样式...': '＋ Save current style...',
+  '＋ 保存当前样式...': '+ Save current style...',
   '翻译中...': 'Translating...',
   '翻译字幕': 'Translate captions',
   '该轨道还没有可用文字稿': 'This track has no usable transcript yet',

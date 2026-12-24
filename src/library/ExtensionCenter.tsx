@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/icons';
 import { getLocale, useT, type Locale } from '../i18n/locale';
+import { errorText, tMessage } from '../i18n/message';
 import type { InstallResult } from '../plugins/install';
 import { removePack, setPackEnabled } from '../plugins/store';
 import { theme } from '../theme';
@@ -85,10 +86,10 @@ function useExtensionActions(onInstalled: () => void) {
         onInstalled();
         return;
       }
-      setStatus({ ok: false, text: result.errors.slice(0, 3).join('；') });
+      setStatus({ ok: false, text: result.errors.slice(0, 3).map(tMessage).join(t('；')) });
     }).catch((error) => {
       setBusyId(null);
-      setStatus({ ok: false, text: error instanceof Error ? error.message : String(error) });
+      setStatus({ ok: false, text: errorText(error) });
     });
   };
   const runAction = (id: string, task: Promise<void>, success: string, onSuccess?: () => void) => {
@@ -97,7 +98,7 @@ function useExtensionActions(onInstalled: () => void) {
       setBusyId(null); setStatus({ ok: true, text: success }); onSuccess?.();
     }).catch((error) => {
       setBusyId(null);
-      setStatus({ ok: false, text: error instanceof Error ? error.message : String(error) });
+      setStatus({ ok: false, text: errorText(error) });
     });
   };
   return { busyId, status, runInstall, runAction };

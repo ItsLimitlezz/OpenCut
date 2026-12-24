@@ -4,6 +4,7 @@
 // search box, per-card edit (name/summary/body via modal) and delete.
 import { useEffect, useMemo, useState } from 'react';
 import { localizedCatalogText, useT } from '../i18n/locale';
+import { tMessage } from '../i18n/message';
 import { allCreativeSkills, setCustomSkills, findSkill } from '../agent/skills/skills-catalog';
 import { loadCustomSkills, saveCustomSkill, deleteCustomSkill } from '../persist/skillStore';
 import type { CustomSkill } from '../persist/skillStore';
@@ -214,7 +215,7 @@ function SkillEditDialog({
             }}
           />
         </label>
-        {error && <div style={{ fontSize: 12, color: theme.danger }}>{error}</div>}
+        {error && <div style={{ fontSize: 12, color: theme.danger }}>{tMessage(error)}</div>}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button type="button" onClick={onClose} style={{ padding: '5px 14px' }}>{t('取消')}</button>
           <button type="button" onClick={() => void save()} disabled={saving} style={{ padding: '5px 14px' }}>

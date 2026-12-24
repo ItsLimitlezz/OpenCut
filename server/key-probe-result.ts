@@ -95,7 +95,7 @@ export function classifyStatus(status: number, bodyText: string): ProbeResult {
 /** Distinguish transport failures from rejected credentials. */
 export function networkMessage(error: unknown): string {
   const raw = error instanceof Error
-    ? `${error.name}: ${error.message}${error.cause instanceof Error ? `（${error.cause.message}）` : ''}`
+    ? `${error.name}: ${error.message}${error.cause instanceof Error ? ` (${error.cause.message})` : ''}`
     : String(error);
   if (/timeout|abort/i.test(raw)) {
     return '连接超时 · 服务不可达或网络受限（可能需代理），不代表 Key 错误';

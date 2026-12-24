@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useT } from '../../i18n/locale';
+import { errorText } from '../../i18n/message';
 import { theme } from '../../theme';
 import {
   fetchModelPackCatalog,
@@ -59,7 +60,7 @@ export function SemanticModelPackPane() {
       };
       await poll();
     } catch (installError) {
-      setError(installError instanceof Error ? installError.message : String(installError));
+      setError(errorText(installError));
       setBusy(false);
     }
   }, [probe]);

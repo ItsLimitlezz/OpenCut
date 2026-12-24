@@ -16,6 +16,7 @@ import {
   type ChatAttachmentLifecycleState,
 } from './chatAttachmentLifecycle';
 import type { RefItem } from './ChatComposer';
+import { errorText } from '../../i18n/message';
 
 type Translate = (key: string) => string;
 type UpdateInput = (update: (value: string) => string) => void;
@@ -87,7 +88,7 @@ function acceptFailure(binding: AttachmentImportBinding, token: ChatAttachmentIm
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     binding.updateInput((value) => value.replace(new RegExp(`${escaped}\\s?`, 'g'), '').trimStart());
   }
-  binding.setError(reason instanceof Error ? reason.message : binding.t('导入失败'));
+  binding.setError(reason instanceof Error ? errorText(reason) : binding.t('导入失败'));
 }
 
 async function importOne(binding: AttachmentImportBinding, file: File): Promise<void> {

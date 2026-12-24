@@ -108,12 +108,12 @@ export function useTranscript() {
     setActiveItemId(null);
     setProgressNote(null);
     if (failures.length && !ok) {
-      setError(failures.join('；'));
+      setError(failures.join(t('；')));
       setStatus('error');
       throw new Error(failures[0]);
     }
     if (failures.length) {
-      setError(t('已完成 {ok}/{total} 段；失败：{fails}', { ok, total: jobs.length, fails: failures.join('；') }));
+      setError(t('已完成 {ok}/{total} 段；失败：{fails}', { ok, total: jobs.length, fails: failures.join(t('；')) }));
       setStatus('done');
     } else {
       setStatus('done');

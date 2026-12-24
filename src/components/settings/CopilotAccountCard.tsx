@@ -1,4 +1,5 @@
 import { useT } from '../../i18n/locale';
+import { tMessage } from '../../i18n/message';
 import { theme } from '../../theme';
 import type { CopilotSettingsController } from './useCopilotSettings';
 
@@ -77,7 +78,7 @@ export function CopilotAccountCard({ controller }: {
         )}
       </div>
       {(controller.error ?? status?.error) && (
-        <div role="alert" style={errorText}>{controller.error ?? status?.error}</div>
+        <div role="alert" style={errorText}>{tMessage(controller.error ?? status?.error ?? '')}</div>
       )}
       {controller.modelError && <div role="alert" style={errorText}>{controller.modelError}</div>}
     </section>

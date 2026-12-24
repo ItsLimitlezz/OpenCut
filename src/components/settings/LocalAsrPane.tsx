@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { theme } from '../../theme';
 import { useT } from '../../i18n/locale';
+import { errorText } from '../../i18n/message';
 import { warmUpLocalAsr } from '../../transcript/local-asr';
 import { asrBackendPreference } from '../../transcript/deviceProfile';
 import {
@@ -105,7 +106,7 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
     void setDesktopNativeInferenceEnabled(enabled)
       .then(() => setNativeInference(enabled))
       .catch((error: unknown) => {
-        setLoadError(error instanceof Error ? error.message : String(error));
+        setLoadError(errorText(error));
       });
   }, []);
   const toggleWebgpuAccel = useCallback((enabled: boolean) => {
@@ -150,7 +151,7 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
       }
       downloadingRef.current = current;
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : String(error));
+      setLoadError(errorText(error));
     }
   }, []);
 
@@ -201,7 +202,7 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
       window.dispatchEvent(new Event(LOCAL_ASR_MODELS_CHANGE_EVENT));
       void warmUpLocalAsr();
     } catch (error) {
-      setCustomError(error instanceof Error ? error.message : String(error));
+      setCustomError(errorText(error));
     } finally {
       setCustomBusy(false);
     }
@@ -379,7 +380,7 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 600 }}>{m.label}</div>
                 <div style={{ fontSize: 11, color: theme.textDim }}>
-                  {m.language}{m.sizeLabel ? ` · ${m.sizeLabel}` : ''}{modelSizeText(m.bytes)}
+                  {t(m.language)}{m.sizeLabel ? ` · ${t(m.sizeLabel)}` : ''}{modelSizeText(m.bytes)}
                 </div>
               </div>
               <span style={{ fontSize: 11, color: status.color, whiteSpace: 'nowrap' }}>{status.text}</span>

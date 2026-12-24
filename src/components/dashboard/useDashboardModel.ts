@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { getAgentModelSnapshot, subscribeAgentModels, type AgentModelSnapshot } from '../../agent/model-selection';
 import { useT } from '../../i18n/locale';
+import { errorText } from '../../i18n/message';
 import { loadProject, loadProjectThumb, saveProjectThumb } from '../../persist/projectStore';
 import type { ProjectMeta } from '../../persist/projectStoreCoordinators';
 
@@ -152,7 +153,7 @@ function useProjectTransfer(onImport: DashboardProps['onImport']): TransferModel
     setBusy(true);
     setNote(translate('处理中…'));
     try { setNote(await work); }
-    catch (error) { setNote(translate('失败:{error}', { error: error instanceof Error ? error.message : String(error) })); }
+    catch (error) { setNote(translate('失败:{error}', { error: errorText(error) })); }
     finally { setBusy(false); }
   };
   const pickImport = (event: ChangeEvent<HTMLInputElement>) => {

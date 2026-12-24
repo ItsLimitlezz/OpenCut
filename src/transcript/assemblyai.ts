@@ -235,7 +235,7 @@ export async function extractAudioForAsr(src: string, required = false): Promise
       const detail = await res.text().catch(() => '');
       throw new TranscriptionError(
         'service-unavailable',
-        `音轨提取失败（HTTP ${res.status}${detail ? `：${detail.slice(0, 300)}` : ''}）`,
+        detail ? `音轨提取失败（HTTP ${res.status}：${detail.slice(0, 300)}）` : `音轨提取失败（HTTP ${res.status}）`,
       );
     }
     const data = (await res.json()) as { path?: string; ok?: boolean };

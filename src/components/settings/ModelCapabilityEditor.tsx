@@ -11,6 +11,7 @@ import {
   type ModelCapabilityOverride,
 } from '../../../shared/model-capabilities';
 import { useT } from '../../i18n/locale';
+import { errorText } from '../../i18n/message';
 import { theme } from '../../theme';
 
 interface ModelCapabilityEditorProps {
@@ -99,7 +100,7 @@ export function ModelCapabilityEditor({
       onChange(next.length ? serializeModelCapabilityOverrides(next) : '');
       setError('');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorText(reason));
     }
   };
   const booleanUpdate = (field: CapabilityBoolean) => (value: boolean) => update({

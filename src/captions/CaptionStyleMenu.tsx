@@ -11,6 +11,7 @@ import { deleteCaptionPreset, listCaptionPresets, saveCaptionPreset, type Captio
 import { captionsOnTrack, type TimelineState, type TrackId } from '../editor/types';
 import type { EditorCommands } from '../editor/store';
 import { useT } from '../i18n/locale';
+import { tMessage } from '../i18n/message';
 import { captionsForTrack } from './captionTrack';
 import { newManualCaptions } from './manualCaptions';
 import { captionTemplatePatch } from './captionTemplatePatch';
@@ -120,7 +121,7 @@ export function CaptionStyleMenu({ state, commands, trackId, pos, error, onError
         {CAPTION_LANGS.map((lang) => <button type="button" key={lang} disabled={busy} onClick={() => void translate(lang)}>{lang}</button>)}
       </div>
       {busy && <div className="cc-caption-style-status">{t('翻译中...')}</div>}
-      {error && <div className="cc-caption-style-error">{error}</div>}
+      {error && <div className="cc-caption-style-error">{tMessage(error)}</div>}
     </div>
   );
 
@@ -175,7 +176,7 @@ export function CaptionStyleMenu({ state, commands, trackId, pos, error, onError
           className="cc-caption-style-save"
           disabled={!current}
           title={current ? t('把当前模板/覆盖样式保存为用户预设') : t('请先启用字幕')}
-          onClick={() => setNameDraft(`我的样式 ${new Date().toLocaleDateString()}`)}
+          onClick={() => setNameDraft(`${t('我的样式')} ${new Date().toLocaleDateString()}`)}
         >
           {t('＋ 保存当前样式...')}
         </button>
@@ -185,7 +186,7 @@ export function CaptionStyleMenu({ state, commands, trackId, pos, error, onError
           <span>{t('文A')}</span><span>{busy ? t('翻译中...') : t('翻译字幕')}</span><span>›</span>
         </button>
       </div>
-      {error && <div className="cc-caption-style-error">{error}</div>}
+      {error && <div className="cc-caption-style-error">{tMessage(error)}</div>}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { theme } from '../../theme';
 import type { PropSpec } from '../../types';
 import { FONT_CATALOG } from '../../fonts/googleFonts';
-import { useT } from '../../i18n/locale';
+import { tData, useT } from '../../i18n/locale';
 import { importMedia } from '../../media/upload';
 import { resolveInspectorTextAreaRows } from './inspectorTextArea';
 
@@ -90,7 +90,7 @@ function SelectField({ spec, value, onChange }: PropSchemaFieldProps) {
   return (
     <select value={String(value ?? '')} onChange={(event) => onChange(event.target.value)} style={FIELD_STYLE}>
       {options.length === 0 && <option value={String(value ?? '')}>{String(value ?? '—')}</option>}
-      {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      {options.map((option) => <option key={option.value} value={option.value}>{tData(option.label)}</option>)}
     </select>
   );
 }

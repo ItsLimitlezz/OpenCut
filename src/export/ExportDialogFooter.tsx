@@ -1,5 +1,6 @@
 import { Icon } from '../components/icons';
 import { useT } from '../i18n/locale';
+import { tMessage } from '../i18n/message';
 import { EXPORT_ACTION_LABELS, type ExportWorkflowModel } from './useExportDialogModel';
 import type { ExportPhase, ExportProgress, ExportTab } from './useExportWorkflow';
 
@@ -51,7 +52,7 @@ function ExportProgressView({ progress, clock }: { progress: ExportProgress; clo
         {progress.processedFrames !== undefined && progress.totalFrames !== undefined && (
           <span>{t('已渲染 {done}/{total} 帧', { done: progress.processedFrames, total: progress.totalFrames })}</span>
         )}
-        {progress.detail && <span>{progress.detail}</span>}
+        {progress.detail && <span>{tMessage(progress.detail)}</span>}
         <span>{t('已用 {time}', { time: formatDuration(elapsedMs) })}</span>
         {etaMs !== null && etaMs < 24 * 60 * 60_000 && (
           <span>{t('预计剩余 {time}', { time: formatDuration(etaMs) })}</span>
