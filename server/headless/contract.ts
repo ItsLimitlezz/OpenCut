@@ -8,13 +8,13 @@ export const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
 
 /** What a machine key may do. Each operation needs one of these. */
 export const SCOPES = [
-  'read', // Read projects, timelines, versions, proposals, jobs; render still images; download artifacts.
+  'read', // Read projects, timelines, versions, proposals, approvals, questions, jobs; render still images; download artifacts.
   'create', // Create projects.
   'import', // Browse the approved media roots and import files from them.
   'upload', // Upload media and import it.
   'edit', // Apply edits; start and cancel jobs that edit; save, restore and delete versions.
   'propose', // Submit an edit for review without applying it.
-  'review', // Approve or reject proposed edits.
+  'review', // Approve or reject proposed edits and what an agent run asks for, paid actions included; answer its questions.
   'export', // Start and cancel exports, delete artifacts.
   'operate', // Read the state and the log of the service.
 ] as const;

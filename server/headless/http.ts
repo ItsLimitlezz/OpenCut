@@ -6,6 +6,7 @@ import appPackage from '../../package.json' with { type: 'json' };
 import { purgedProjectIds } from '../external-agent/projects.ts';
 import { isClientStreamAbort, serveDiskFile } from '../media-dir.ts';
 import { bindRequestAbort, contentDisposition } from '../plugins/export-http.ts';
+import { recoverActions, stopActions } from './agent-actions.ts';
 import { openArtifact, recoverArtifacts } from './artifacts.ts';
 import { authenticate } from './auth.ts';
 import { readJsonBody } from './body.ts';
@@ -16,7 +17,7 @@ import { recoverJobs, resumeJobs, stopJobs } from './jobs.ts';
 import { removeStaleRenders } from './kinds/export.ts';
 import { handleHeadlessMcp } from './mcp.ts';
 import { recoverImports, stopImports } from './media-import.ts';
-import { recoverProposals } from './operations/proposals.ts';
+import { recoverProposals } from './proposals.ts';
 import { removeRecordsOf, removeUnfinishedRecords } from './records.ts';
 import { OPERATIONS } from './registry.ts';
 import { PROJECT_ID_PATTERN, RECORD_ID_PATTERN } from './schema.ts';
@@ -187,6 +188,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
         startFrames();
         await tidy();
         tidying = setInterval(tidy, TIDY_MS).unref();
+        await recoverActions();
         resumeJobs(); // Last: recovering artifacts removes files that a job is just storing.
       } catch (error) {
         console.error('[headless] the service could not start:', error);
@@ -207,7 +209,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
     },
     async close() {
       clearInterval(tidying);
-      await Promise.all([stopJobs(), stopImports(), stopFrames()]).finally(release);
+      await Promise.all([stopJobs(), stopActions(), stopImports(), stopFrames()]).finally(release);
     },
   };
 }

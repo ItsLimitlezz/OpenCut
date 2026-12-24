@@ -263,6 +263,43 @@ occ remote approve_proposal --project "$project" --args "{\"proposalId\":\"$prop
 
 `read_proposal` shows the timeline as it would become. `reject_proposal` turns it down and takes a `reason`. If the project changes first, approval fails with `stale_revision`, and the edit has to be proposed again.
 
+### What an agent asks for
+
+An agent that runs on the server proposes its edits in the same way. It can also ask for actions outside the project, which cost money or send something away, and ask you questions. It waits for you, also across a restart of the service.
+
+`list_approvals` shows both kinds together: `"kind": "edit"` is a proposal with its `changes`, and `"kind": "action"` an external action with its `input` and an `estimate`. In the estimate, `costUsd` is `null` if the price is not known, and `note` says why.
+
+```sh
+occ remote list_approvals --project "$project" --args '{"status":"pending"}'
+occ remote approve_action --project "$project" --args '{"approvalId":"ID"}'
+occ remote reject_action --project "$project" --args '{"approvalId":"ID","reason":"Too expensive"}'
+```
+
+**`approve_action` on an external action sends it and can cost money.** The approval is for exactly the input and estimate that the list shows, and for the project as the agent saw it. If the project has changed, it fails with `stale_revision`, nothing is sent, and the agent has to ask again. On an edit it does the same as `approve_proposal`.
+
+The answer comes when the provider has replied, or after 30 seconds. Look at its `status`, because the exit code is 0 for all of these:
+
+| Status | Meaning |
+| --- | --- |
+| `submitted` | The provider accepted it. `jobId` names the work |
+| `submitting` | It is still being sent. Run `approve_action` again to wait on |
+| `failed` | It surely did not go through, and `message` says why |
+| `outcome_unknown` | It may have gone through, for example because the service was killed at that moment. It was not sent again. Look at the account of the provider before the agent asks again |
+
+You can repeat `approve_action` at any time, also after a restart or a lost answer. It never sends an action twice. After `outcome_unknown` it asks the provider again whether the request arrived, if that provider can tell. In the list, `stale` is an action whose project had changed, and `withdrawn` one whose run ended before anyone decided.
+
+`list_questions` shows the questions, and `answer_question` answers them by the id of each field:
+
+```sh
+occ remote list_questions --project "$project" --args '{"status":"pending"}'
+occ remote answer_question --project "$project" --args '{"questionId":"ID","answers":{"tone":"calm","places":["tiktok","youtube"]}}'
+occ remote answer_question --project "$project" --args '{"questionId":"ID","message":"None of these. Keep it as it is."}'
+```
+
+A field of the type `single` takes the `value` of one option, `multi` a list of them and `text` any text. Use `message` if no option fits. The first answer counts. Another one fails with `conflict`.
+
+`runId` limits both lists to one run.
+
 ## 8. Go back to a version
 
 Before each change the service keeps the current cut as an automatic version. The newest 30 of those stay. `save_version` keeps one under a name until someone deletes it with `delete_version`. A project can have 100 of these. A large project has room for fewer versions of both kinds.
@@ -383,13 +420,13 @@ With `--json`, errors are JSON too, one object per line on stderr, with the erro
 
 | Scope | Allows |
 | --- | --- |
-| `read` | Read projects, timelines, versions, proposals and jobs, look at frames, and download exports |
+| `read` | Read projects, timelines, versions, proposals, approvals, questions and jobs, look at frames, and download exports |
 | `create` | Create projects |
 | `import` | List the approved media roots and import files from them |
 | `upload` | Upload files and import them |
 | `edit` | Change projects, start and cancel transcriptions, save, rename and delete caption looks, save and restore versions, delete the versions that this key saved |
 | `propose` | Propose edits |
-| `review` | Approve and reject proposals |
+| `review` | Approve and reject proposals and the external actions that agents ask for, which can cost money, and answer their questions |
 | `export` | Start and cancel exports, delete exported files |
 | `operate` | Read the [state and the log of the service](#watch-the-service) |
 
