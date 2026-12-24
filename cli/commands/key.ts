@@ -43,7 +43,8 @@ function parseScopes(input: string | undefined, limitedToProject: boolean): Scop
   if (input === undefined) {
     throw new UsageError(`--scopes is required: "all", or a comma-separated choice of ${SCOPES.join(', ')}`);
   }
-  if (input === 'all') return SCOPES.filter((scope) => scope !== 'create' || !limitedToProject);
+  // Whoever works on projects does not need the log of the service, so that has to be named.
+  if (input === 'all') return SCOPES.filter((scope) => scope !== 'operate' && (scope !== 'create' || !limitedToProject));
   // issueMachineKey refuses unknown names.
   return input.split(',').map((scope) => scope.trim() as Scope);
 }

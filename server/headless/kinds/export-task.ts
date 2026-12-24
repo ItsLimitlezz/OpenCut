@@ -14,7 +14,7 @@ export const exportTask: JobTask<ExportInput, ExportResult> = async (input, { fo
   const project = input.project as ProjectDoc;
   const state = project.timelines.find(({ id }) => id === input.timelineId);
   // Again, because media and free space may have gone since the export was accepted. All media is local by now.
-  const { plan } = await acceptExportSubmission({ ...input, state } satisfies ExportRequest);
+  const { plan } = await acceptExportSubmission({ ...input, state } satisfies ExportRequest, { outputDirectory: folder });
   const codec = plan.media.codec;
   const file = outputFile(folder, codec);
   await renderExportPlan(plan, file, async ({ progress, ...rest }) => {

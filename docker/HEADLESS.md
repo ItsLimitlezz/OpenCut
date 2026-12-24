@@ -21,7 +21,7 @@ occ_server doctor --json
 occ_server tools ls --all --json > headless-tools.json
 ```
 
-The installer waits for readiness and exits nonzero on failure. Run it again after you update the checkout: it rebuilds the image and reuses the volumes. To start an installed image again without building or pulling, for example after a change to `.env`, use `./docker/install-headless.sh --reuse-image`. This option fails if the image is missing. Do not use it after an update, because the old image may not know the new settings. Keep the same Compose project name across runs. To inspect a failure, use `occ_compose logs --tail 100 server`. If the service cannot start, run `occ_compose run --rm --no-deps server doctor --json`.
+The installer waits for readiness and exits nonzero on failure. Run it again after you update the checkout: it rebuilds the image and reuses the volumes. To start an installed image again without building or pulling, for example after a change to `.env`, use `./docker/install-headless.sh --reuse-image`. This option fails if the image is missing. Do not use it after an update, because the old image may not know the new settings. Keep the same Compose project name across runs. To inspect a failure, use `occ_compose logs --tail 100 server`, or see [Health, status and log](#health-status-and-log) for a service that runs. If the service cannot start, run `occ_compose run --rm --no-deps server doctor --json`.
 
 The preflight checks writable storage, FFmpeg, FFprobe, Chromium, the Remotion bundle, a bundled font, whisper.cpp, Silero VAD and MediaPipe assets. A missing dependency blocks startup. It also checks the speech model. Without that one the service starts, and only transcription is off.
 
@@ -60,9 +60,9 @@ For a regular CLI session, replace `occ mcp --no-launch` with a command such as 
 
 ## Configuration and storage
 
-[The Compose file](../docker-compose.headless.yml) selects the headless build target and pins the Node base by digest. It publishes no ports. Inside the container, `occ serve` listens on `127.0.0.1:5199` and on the Unix socket `/run/occ/occ.sock`. Both offer `GET /healthz`, the operator's MCP endpoint at `/api/external-mcp/mcp` and the API for remote clients under `/api/headless/v1/`. Browser origins are rejected.
+[The Compose file](../docker-compose.headless.yml) selects the headless build target and pins the Node base by digest. It publishes no ports. Inside the container, `occ serve` listens on `127.0.0.1:5199` and on the Unix socket `/run/occ/occ.sock`. Both offer `GET /healthz` and `GET /readyz`, the operator's MCP endpoint at `/api/external-mcp/mcp` and the API for remote clients under `/api/headless/v1/`. Browser origins are rejected.
 
-- `server-data` holds the project store, media, uploads, exports, keys and the generated `mcp-token` under `/home/node/.openchatcut`. This token gives full access and is private to the operator.
+- `server-data` holds the project store, media, uploads, exports, keys, the log and the generated `mcp-token` under `/home/node/.openchatcut`. This token gives full access and is private to the operator.
 - `server-import` holds source files under `/import`. Keep originals available. To use existing server storage, replace that mount with a read-only bind such as `/srv/footage:/import:ro` and skip the copy step. Grant the container's `node` user read access. The image sets `AGENT_IMPORT_ROOTS=/import`. For a native `occ serve` process the default is the library's `import` directory.
 - `server-socket` holds the Unix socket. To let SSH clients reach it, set `OCC_SOCKET_DIR` to a host folder instead: see [Connect](REMOTE.md#3-connect).
 - For a managed secret, mount a file from **outside the checkout** read-only at `/run/secrets/occ-token` and set `OPENCHATCUT_MCP_TOKEN_FILE=/run/secrets/occ-token` in the service environment. Use a single random token readable by the container's `node` user. Leave `OPENCHATCUT_MCP_TOKEN` unset. An unreadable or invalid file stops startup. Recreate the service and reconnect clients after changing the credential.
@@ -75,10 +75,33 @@ Work that takes long, an export or a transcription, runs as a job in a process o
 
 - **After a stop, a crash or a restart** the next service goes on with every unfinished job, under the same job id. An interrupted export renders again from its first frame. It ends with one file, however often it was interrupted. An interrupted transcription keeps the parts that are done, of about five minutes each, and stores its words once.
 - **After three crashes** of the job or of the service during it, the job fails with `interrupted_repeatedly`. A normal stop does not count. After the first crash an export renders one frame at a time, which needs less memory and takes longer.
-- **Limits.** Exports run one at a time, unless `OPENCHATCUT_MAX_ACTIVE_EXPORTS` allows up to 4. Transcriptions run one at a time, next to the exports. A job is stopped and fails with `job_memory_limit` when it needs more than three quarters of the memory of the container, with `job_timeout` after 12 hours or when it no longer makes progress, and with `storage_full` when a disk has less than 1 GiB left. Each project can have 20 unfinished jobs.
+- **Limits.** Exports run one at a time, unless `OPENCHATCUT_MAX_ACTIVE_EXPORTS` allows up to 4. Transcriptions run one at a time, next to the exports. A job is stopped and fails with `job_memory_limit` when it needs more than three quarters of the memory of the container, with `job_timeout` after 12 hours or when it no longer makes progress, and with `storage_full` when a disk has less than 1 GiB left. Each project can have 20 unfinished jobs, and all projects together 50. An export is refused with `storage_full` if the disk for temporary files has no room for its frames, or the disk of the library none for its file.
 - **Edits.** A transcription stores its words with the asset, whatever else has changed in the project. While somebody else is editing the project, it waits. It fails with `source_changed` if the media file was changed or replaced meanwhile, and with `asset_removed` if the asset is gone.
 
 An unfinished job keeps its frozen copy and its finished parts in the library under `headless/job-inputs`.
+
+## Health, status and log
+
+```sh
+occ_server status
+occ_server logs --lines 50
+occ_server logs --level error
+```
+
+`occ status` asks the running service. It shows whether the service is ready, its version, free disk space and the unfinished jobs of all projects. The exit code is 1 if the service is not ready and 6 if it does not answer. With `--json` it also shows the limits for jobs. A service on another port needs `OPENCHATCUT_PORT`.
+
+Monitoring can use two addresses, which need no key:
+
+| Request | Meaning |
+| --- | --- |
+| `GET /healthz` | 200 as soon as the process runs, also while it still starts. |
+| `GET /readyz` | 200 if the service can work, otherwise 503. `checks` in the answer names what is wrong. |
+
+A service is ready if it has started, can read the project database, can write to the library, the media folder and the temporary folder, and has at least 1 GiB free on each of their disks. The container counts as healthy while the service is ready. A service that is not ready still answers, so you can free space by deleting exports.
+
+`occ logs` prints the newest entries of the log. It reads the files, so it also works after a crash: use `occ_compose run --rm --no-deps server logs` if the container is down. The log is in the library under `headless/logs`, in at most five files of 5 MB. It has the messages of the service and of the jobs. A client that gets an `errorId` finds the details there. What goes wrong before the service has its library is only in `occ_compose logs`.
+
+Credentials are replaced by `[redacted]` before anything is written or printed: machine keys, the operator token, the API keys and proxy passwords in the settings and the environment, `Authorization` headers and the queries of URLs. The files do contain names of folders and media, so treat them as private.
 
 ## Transcription
 

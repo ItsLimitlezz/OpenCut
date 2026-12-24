@@ -13,6 +13,8 @@ const USAGE = `occ — OpenChatCut command line
 Usage
   occ doctor [--json]
   occ serve [--port 5199] [--socket <path>] [--json]
+  occ status [--json]
+  occ logs [--lines 100] [--level info|warn|error] [--json]
   occ key create <name> --scopes read,edit|all [--project <project>] [--expires-in 30d] [--json]
   occ key list [--json]
   occ key revoke <id> [--json]
@@ -71,11 +73,16 @@ Exit codes
   0  done
   1  any other failure
   2  wrong command or arguments
-  Only \`occ remote\` uses the following:
+  Only \`occ remote\` and \`occ status\` use the following:
   3  the project has changed, is busy, or is not in a state that allows this
   4  the key is missing, not valid or not allowed to do this
   5  the job failed or was cancelled
   6  no valid answer from the service, or --timeout was reached
+
+Service
+  \`occ status\` asks the service on this machine how it is doing. The exit code is 1 if
+  it is not ready and 6 if it does not answer. \`occ logs\` prints the newest entries of
+  its log, also when the service does not run. Credentials are not in the log.
 
 Projects
   <project> accepts a full id, a unique id prefix, or a unique name.`;

@@ -107,6 +107,8 @@ const NOT_LIMITED_TO_A_PROJECT: Record<string, Operation['access']> = {
   create_project: 'library',
   list_media: 'open',
   describe_tools: 'open',
+  get_service_status: 'library',
+  read_service_log: 'library',
 };
 const registered = createDispatcher(OPERATIONS);
 assert.equal(registered.visibleTo(OPERATOR).length, OPERATIONS.length, 'the operator may use everything');

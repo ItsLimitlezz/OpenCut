@@ -66,6 +66,7 @@ try {
   const origin = await start();
   const url = new URL('/api/external-mcp/mcp', origin);
   assert.equal((await fetch(origin + '/healthz')).status, 200);
+  assert.equal((await fetch(origin + '/readyz')).status, 200);
   assert.equal((await fetch(origin + '/')).status, 404);
   assert.equal((await fetch(url)).status, 401);
   assert.equal((await fetch(url, { headers: { authorization: 'Bearer wrong' } })).status, 401);

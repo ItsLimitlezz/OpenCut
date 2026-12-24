@@ -16,6 +16,7 @@ export const SCOPES = [
   'propose', // Submit an edit for review without applying it.
   'review', // Approve or reject proposed edits.
   'export', // Start and cancel exports, delete artifacts.
+  'operate', // Read the state and the log of the service.
 ] as const;
 export type Scope = (typeof SCOPES)[number];
 

@@ -76,6 +76,9 @@ function problemWith({ name, scopes, projectId }: MachineKeyRequest): string | n
   if (projectId !== undefined && scopes.includes('create')) {
     return 'A key limited to one project cannot create projects. Leave out the "create" scope or the project.';
   }
+  if (projectId !== undefined && scopes.includes('operate')) {
+    return 'The state and the log of the service are about all projects. Leave out the "operate" scope or the project.';
+  }
   return null;
 }
 

@@ -1,7 +1,7 @@
 import type { ProjectDoc, TimelineState } from '../../src/editor/types.ts';
 import { isSequenceGraphError } from '../../src/editor/sequenceGraph.ts';
 import { createExportFailure, createSequenceGraphExportFailure, ExportFailureError } from '../../src/export/exportFailure.ts';
-import { estimateExportDiskBytes, insufficientDiskMessage } from '../../src/export/diskEstimate.ts';
+import { estimateExportDiskBytes, gigabytes, insufficientDiskMessage } from '../../src/export/diskEstimate.ts';
 import { resolveVideoBitrateBps } from '../../src/export/bitrate.ts';
 import { statfs } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,10 +17,10 @@ export interface AcceptedExportSubmission {
   cleanup(): Promise<void>;
 }
 
-/** Free bytes on the disk that holds the render's temp frames and output. */
-export async function freeTempDiskBytes(): Promise<number | null> {
+/** Free bytes on the disk of this folder. */
+export async function freeDiskBytes(directory: string): Promise<number | null> {
   try {
-    const stats = await statfs(tmpdir());
+    const stats = await statfs(directory);
     return stats.bavail * stats.bsize;
   } catch {
     return null; // unknown: don't block an export on a failed probe
@@ -31,9 +31,9 @@ export async function freeTempDiskBytes(): Promise<number | null> {
  * Refuse an export the disk cannot hold, before any rendering. A long 4K export
  * writes every frame to a temp folder when the renderer cannot stream them to the
  * encoder; one filled the disk at 81% after 80 minutes and took the server down.
+ * `outputFreeBytes` is for a file that goes to another disk than the temp folder.
  */
-export function assertExportDiskSpace(plan: ExportPlan, freeBytes: number | null): void {
-  if (freeBytes === null) return;
+export function assertExportDiskSpace(plan: ExportPlan, freeBytes: number | null, outputFreeBytes: number | null = null): void {
   const width = Math.round(plan.state.width * plan.scale);
   const height = Math.round(plan.state.height * plan.scale);
   const fps = plan.retimeFps ?? plan.state.fps;
@@ -45,19 +45,29 @@ export function assertExportDiskSpace(plan: ExportPlan, freeBytes: number | null
     durationSeconds: plan.durationSeconds,
     videoBitrateBps: plan.videoBitrate ?? resolveVideoBitrateBps({ mode: 'auto', width, height, fps, customMbps: 0 }),
   });
-  if (estimate.totalBytes <= freeBytes) return;
-  throw new ExportFailureError(createExportFailure({
-    stage: 'preflight',
-    code: 'insufficient_disk_space',
-    retryable: false,
-    message: insufficientDiskMessage(estimate, freeBytes),
-  }));
+  const refuse = (message: string): never => {
+    throw new ExportFailureError(createExportFailure({
+      stage: 'preflight',
+      code: 'insufficient_disk_space',
+      retryable: false,
+      message,
+    }));
+  };
+  if (freeBytes !== null && estimate.totalBytes > freeBytes) refuse(insufficientDiskMessage(estimate, freeBytes));
+  const outputBytes = estimate.totalBytes - estimate.framesBytes;
+  if (outputFreeBytes !== null && outputBytes > outputFreeBytes) {
+    refuse(`Not enough free disk space for the exported file: it needs about ${gigabytes(outputBytes)}, but its disk has only `
+      + `${gigabytes(outputFreeBytes)} free. Free up space, or export at a lower resolution.`);
+  }
 }
 
 /** The sole server-render acceptance boundary: all render-visible media is local before return. */
 export async function acceptExportSubmission(
   body: ExportRequest | null,
-  mediaOptions: ServerExportMediaOptions = {},
+  { outputDirectory, ...mediaOptions }: ServerExportMediaOptions & {
+    /** Where the caller puts the file, if that can be on another disk than the temp folder. */
+    readonly outputDirectory?: string;
+  } = {},
 ): Promise<AcceptedExportSubmission> {
   mediaOptions.signal?.throwIfAborted();
   let plan: ExportPlan;
@@ -68,7 +78,11 @@ export async function acceptExportSubmission(
     throw new ExportFailureError(createSequenceGraphExportFailure(error), { cause: error });
   }
   mediaOptions.signal?.throwIfAborted();
-  assertExportDiskSpace(plan, await freeTempDiskBytes());
+  assertExportDiskSpace(
+    plan,
+    await freeDiskBytes(tmpdir()),
+    outputDirectory === undefined ? null : await freeDiskBytes(outputDirectory),
+  );
   const mediaSnapshot = plan.project && plan.timelineId
     ? { ...plan.project, activeTimelineId: plan.timelineId }
     : plan.state;

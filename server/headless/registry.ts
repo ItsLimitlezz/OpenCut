@@ -8,6 +8,7 @@ import { jobOperations } from './operations/jobs.ts';
 import { mediaOperations } from './operations/media.ts';
 import { projectOperations } from './operations/projects.ts';
 import { proposalOperations } from './operations/proposals.ts';
+import { serviceOperations } from './operations/service.ts';
 import { transcriptionOperations } from './operations/transcriptions.ts';
 import { uploadOperations } from './operations/uploads.ts';
 import { versionOperations } from './operations/versions.ts';
@@ -24,4 +25,5 @@ export const OPERATIONS: readonly Operation[] = [
   ...frameOperations,
   ...jobOperations,
   ...artifactOperations,
+  ...serviceOperations,
 ];

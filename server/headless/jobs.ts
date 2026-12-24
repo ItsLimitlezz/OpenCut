@@ -28,7 +28,8 @@ import { runAttempt } from './job-runner.ts';
 import { withLock } from './lock.ts';
 import { removeLeftover, removeUnrecordedFiles } from './records.ts';
 
-const MAX_UNFINISHED = 20;
+/** Unfinished jobs. The service keeps the frozen input of each on disk and goes on with all of them after a restart. */
+export const MAX_UNFINISHED = { project: 20, library: 50 };
 const KEEP_FINISHED = 200;
 const MAX_INTERRUPTIONS = 3;
 const SAVE_PROGRESS_MS = 5_000;
@@ -272,11 +273,12 @@ async function follow(entry: ActiveJob): Promise<void> {
 
 function launch(kind: JobKind, id: string, request: JobRequest, principal: Principal): ActiveJob {
   if (stopping) throw serviceStopping();
-  const unfinished = [...active.values()].filter((entry) => (
-    entry.request.projectId === request.projectId && !(entry.job && isFinished(entry.job))
-  ));
-  if (unfinished.length >= MAX_UNFINISHED) {
-    throw new ApiError('conflict', `This project already has ${MAX_UNFINISHED} unfinished jobs. Try again when one has finished, or cancel one.`);
+  const unfinished = [...active.values()].filter(({ job }) => !(job && isFinished(job)));
+  if (unfinished.filter((entry) => entry.request.projectId === request.projectId).length >= MAX_UNFINISHED.project) {
+    throw new ApiError('conflict', `This project already has ${MAX_UNFINISHED.project} unfinished jobs. Try again when one has finished, or cancel one.`);
+  }
+  if (unfinished.length >= MAX_UNFINISHED.library) {
+    throw new ApiError('conflict', `The service already has ${MAX_UNFINISHED.library} unfinished jobs, of all projects together. Try again when some have finished.`);
   }
   const entry = activate(kind, request);
   entry.accepted = accept(entry, id, principal);
@@ -341,6 +343,12 @@ export async function listJobs(projectId: string): Promise<readonly Job[]> {
   // Collected before reading the disk, so that a job which ends meanwhile is not shown as running.
   const live = new Map([...active].filter(([, { request }]) => request.projectId === projectId));
   return (await jobStore.list(projectId)).map((job) => live.get(job.id)?.job ?? job);
+}
+
+/** Of all projects, in the order in which they came. */
+export function unfinishedJobs(): Job[] {
+  return [...active.values()].flatMap(({ job }) => (job && !isFinished(job) ? [job] : []))
+    .sort((left, right) => left.createdAt - right.createdAt);
 }
 
 /** Needs the scope with which this kind of job is started. */

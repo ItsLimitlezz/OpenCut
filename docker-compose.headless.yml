@@ -19,7 +19,7 @@ services:
       # that SSH clients of the host can connect to occ.sock in it.
       - ${OCC_SOCKET_DIR:-server-socket}:/run/occ
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5199/healthz').then(r => process.exit(r.ok ? 0 : 1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5199/readyz').then(r => process.exit(r.ok ? 0 : 1))"]
       interval: 15s
       timeout: 5s
       retries: 3

@@ -7,6 +7,7 @@ import { getKey, KEY_NAMES, NON_SECRET_NAMES } from '../keystore.ts';
 import { type JobLimits, watchLimits } from './job-limits.ts';
 import { ATTEMPT_ENV, killProcesses } from './job-processes.ts';
 import { inputPath, type Job, type JobError, type JobProgress, type PaidRequest } from './job-record.ts';
+import { logOutput } from './service-log.ts';
 
 /** scripts/build-cli.mjs gives every build an id. Sources have none. */
 export const BUILD_ID = process.env.OCC_BUILD_ID;
@@ -62,8 +63,9 @@ export async function runAttempt({ job, folder, env, limits, signal, onProgress,
     env: workerEnvironment(job, env),
     // Ctrl+C in the terminal of the service must reach the service alone, which then decides.
     detached: process.platform !== 'win32',
-    stdio: ['ignore', 2, 2, 'ipc'],
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
+  for (const output of [child.stdout!, child.stderr!]) logOutput(output, `[job ${job.id}]`);
   let killing: NodeJS.Timeout | undefined;
   const kill = () => {
     if (child.connected) child.disconnect(); // The worker takes that as an order to end at once.

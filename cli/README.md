@@ -18,13 +18,17 @@
 
 ```sh
 occ serve --port 5199 --socket /run/occ/occ.sock
+occ status
+occ logs --lines 50 --level error
 occ key create laptop --scopes read,edit --expires-in 30d > laptop.token
 occ key list
 occ key revoke <id>
 ```
 
 - `occ serve` 只监听本机回环地址；加上 `--socket <path>` 后同时监听 Unix socket，供 SSH 端口转发使用。
-- `occ key create` 的 stdout 只有 token，且只显示这一次；其余信息写到 stderr。`--scopes all` 表示全部权限，
+- `occ status` 查询本机服务是否就绪、磁盘剩余空间和未完成的任务；未就绪时退出码为 1，没有响应时为 6。
+- `occ logs` 读取资料库中的服务日志，服务停止后也可用；日志中不含密钥。
+- `occ key create` 的 stdout 只有 token，且只显示这一次；其余信息写到 stderr。`--scopes all` 表示除 `operate` 外的全部权限，
   `--project <project>` 把密钥限制在一个工程内。
 - `occ key revoke` 立即生效，无需重启服务。
 
