@@ -11,7 +11,12 @@ case "$#:${1-}" in
   1:--reuse-image) set -- --no-build --pull never ;;
   *) echo "Usage: $0 [--reuse-image]" >&2; exit 2 ;;
 esac
-compose up "$@" --detach --wait --wait-timeout 120 server
+# A container that is still failing would make this run fail too, even when its cause is fixed.
+[ "$(compose ps --format '{{.Health}}' server)" = healthy ] || set -- "$@" --force-recreate
+if ! compose up "$@" --detach --wait --wait-timeout 120 server; then
+  compose logs --tail 20 server >&2
+  exit 1
+fi
 compose exec -T server occ doctor
 printf '%s\n' 'Headless service ready. List projects with' \
   'docker compose -f docker-compose.headless.yml exec -T server occ project list'

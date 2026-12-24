@@ -7,12 +7,16 @@ services:
       target: headless
       args:
         NODE_IMAGE: node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+    command: ["serve", "--socket", "/run/occ/occ.sock"]
     network_mode: none
     restart: unless-stopped
     shm_size: 1gb
     volumes:
       - server-data:/home/node/.openchatcut
       - server-import:/import
+      # Set OCC_SOCKET_DIR to an existing host folder that uid 1000 can write, so
+      # that SSH clients of the host can connect to occ.sock in it.
+      - ${OCC_SOCKET_DIR:-server-socket}:/run/occ
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5199/healthz').then(r => process.exit(r.ok ? 0 : 1))"]
       interval: 15s
@@ -22,3 +26,4 @@ services:
 volumes:
   server-data:
   server-import:
+  server-socket:
