@@ -33,6 +33,7 @@ function previewCanvasHasKeyboardFocus(): boolean {
   return active instanceof HTMLElement && !!active.closest('.cc-preview-transform-overlay');
 }
 
+/** The arrow keys move the picture while the preview has focus. A frame step from a controller or a button never means that. */
 function nudgeSelectedPreview(deps: EditorActionDeps, direction: PreviewNudgeDirection): boolean {
   if (!previewCanvasHasKeyboardFocus()) return false;
   const state = activeEditorState(deps.docRef.current);
@@ -53,13 +54,13 @@ function playbackActions(deps: EditorActionDeps): ActionBindings {
   const tl = () => timeline(deps.timelineRef);
   return {
     'play-pause': () => tl()?.playPause(),
-    'seek-back': () => {
-      if (nudgeSelectedPreview(deps, 'left')) return;
+    'seek-back': (_, trigger) => {
+      if (trigger === 'shortcut' && nudgeSelectedPreview(deps, 'left')) return;
       const api = tl();
       if (api) api.seekTo(api.getPlayhead() - 1);
     },
-    'seek-fwd': () => {
-      if (nudgeSelectedPreview(deps, 'right')) return;
+    'seek-fwd': (_, trigger) => {
+      if (trigger === 'shortcut' && nudgeSelectedPreview(deps, 'right')) return;
       const api = tl();
       if (api) api.seekTo(api.getPlayhead() + 1);
     },

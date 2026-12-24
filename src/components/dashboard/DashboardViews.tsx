@@ -135,6 +135,8 @@ function ProjectActions({ project, props, model }: { project: ProjectMeta; props
     const handheld = getUiMode() === 'handheld';
     const takeBack = handheld ? () => model.rename.setConfirmId(null) : undefined;
     return <button
+      // A button of its own: React would reuse the first of the row, and give that no focus.
+      key="confirm"
       autoFocus={handheld}
       onBlur={takeBack}
       onKeyDown={takeBack && ((event) => { if (event.key === 'Escape') takeBack(); })}

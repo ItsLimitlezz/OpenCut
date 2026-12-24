@@ -244,6 +244,11 @@ try {
     await takeBack();
     assert.equal(await run(asked), false, `${how} takes the deletion back`);
   }
+  // A finger gives focus to nothing, and only what has focus can lose it.
+  await click('[title="Delete"]');
+  await run(`(document.activeElement.blur(), true)`);
+  await wait(100);
+  assert.equal(await run(asked), false, 'and so does a tap beside it');
   await run(`document.querySelector('[title="Rename"]').focus()`);
   await press('a');
   await press('b');
@@ -252,6 +257,22 @@ try {
   await run(`(location.hash = '${editor}', true)`);
   await until(`document.querySelector('.hh-timeline-row')`, 'the project again');
   assert.equal(await run(`document.activeElement.getAttribute('aria-label')`), 'Play');
+
+  // ── The handles around the picture are for a finger: the controller steps past them, never moving the picture ──
+  await click('[data-timeline-clip]');
+  await until(`document.querySelector('.cc-preview-transform-handle')`, 'the handles');
+  const time = `document.querySelector('.hh-timeline > span').textContent.split(' / ')[0]`;
+  const start = await run(time);
+  const frame = `document.querySelector('.cc-preview-transform-outline polygon').getAttribute('points')`;
+  const picture = await run(frame);
+  await run(`(document.querySelector('.cc-preview-transform-handle').focus(), true)`);
+  await press('rb');
+  assert.notEqual(await run(time), start, 'RB steps a frame with a handle still focused');
+  assert.equal(await run(frame), picture, 'and leaves the picture where it is');
+  assert.deepEqual(await run(`import('/src/handheld/focus/focusables.ts').then((m) => m.focusablesIn(document.body)
+    .filter((el) => el.closest('.cc-preview-transform-overlay')).map((el) => el.className))`), [], 'no handle is a stop');
+  // Choosing the clip is saved as well, and a page with an unfinished save asks before it reloads.
+  await until(`window.dispatchEvent(new Event('beforeunload', { cancelable: true }))`, 'the save');
 
   // ── Sizes ──
   for (const [width, height] of [[1920, 1080], [1536, 864], [1280, 720], [1280, 800]] as const) {
