@@ -3,13 +3,14 @@ import { readFileSync } from 'node:fs';
 import type { BrowserWindow } from 'electron';
 import { seedKeystore } from '../server/keystore.ts';
 import { handheldPageUrl, resolveHandheldLaunch } from './handheld-launch.ts';
-
+import { requestProfileScopedSingleInstanceLock } from './runtime-profile.ts';
 import {
   applyResponsiveWindowScale,
   installResponsiveWindowScale,
   isHandheldWindow,
   resolveHandheldZoomFactor,
   setHandheldWindow,
+  userUiScaleFor,
 } from './window-scale.ts';
 
 // ── Launch flag and Steam detection ──
@@ -18,15 +19,10 @@ import {
     resolveHandheldLaunch(argv, env).handheld;
   assert.equal(handheld(['/app/openchatcut']), false, 'an ordinary launch stays the desktop editor');
   assert.equal(handheld(['OpenChatCut.exe', '--handheld']), true);
-  assert.equal(
-    handheld(['OpenChatCut.exe', '--allow-file-access-from-files', '--handheld', '--original-process-start-time=1']),
-    true,
-    'Chromium adds and reorders switches in the argv of a second launch',
-  );
   assert.equal(handheld(['openchatcut', '--handheld-notes']), false, 'only the exact flag counts');
   assert.equal(handheld(['openchatcut'], { SteamDeck: '1' }), true, 'started by Steam on a Steam Deck');
   assert.equal(handheld(['openchatcut'], { SteamGamepadUI: '1' }), true, 'started in Gaming Mode on another device');
-  assert.equal(handheld(['openchatcut'], { SteamDeck: '0' }), false, 'SteamDeck=0 is the documented way to opt out');
+  assert.equal(handheld(['openchatcut'], { SteamDeck: '0' }), false, 'SteamDeck=0 in the Steam launch options opts out');
 }
 
 // ── Page address ──
@@ -83,6 +79,7 @@ class FakeWindow {
   setHandheldWindow(win, true);
   assert.equal(fake.fullScreen, true);
   assert.equal(fake.zoom, 1.5, 'no saved UI scale means exactly 1280 CSS px');
+  assert.equal(userUiScaleFor(win), 1, 'the first Ctrl+Plus steps up from the size on screen, not from 0.8');
   fake.resize([1536, 864]);
   assert.equal(fake.zoom, 1.2, 'a resize must not bring the 1.1 desktop base back');
   applyResponsiveWindowScale(win);
@@ -106,10 +103,21 @@ class FakeWindow {
 {
   const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
   assert.match(main, /resolveHandheldLaunch\(process\.argv, process\.env\)/);
-  assert.match(main, /app\.on\('second-instance', \(_event, argv\) => \{\s*const \{ handheld \} = resolveHandheldLaunch\(argv, \{\}\)/,
-    'a second launch must forward its flag to the running window');
+  assert.match(main, /const current = userUiScaleFor\(win\)/);
+  // The running app cannot see that Steam started the second process, so that process says so.
+  let sent: unknown;
+  requestProfileScopedSingleInstanceLock({
+    isPackaged: true,
+    setPath: () => undefined,
+    requestSingleInstanceLock: (launch) => { sent = launch; return false; },
+  }, { mode: 'default' } as never, { handheld: true });
+  assert.deepEqual(sent, { handheld: true });
+  assert.match(main, /requestProfileScopedSingleInstanceLock\(app, runtimeProfile\(\), \{ handheld: handheldLaunch \}\)/);
+  assert.match(main, /'second-instance', \(_event, _argv, _cwd, launch\) => \{\s*const handheld = \(launch as [^)]*\)\?\.handheld === true/);
   assert.match(main, /await firstLoad;\s*await win\.loadURL\(handheldPageUrl/,
     'a second launch during startup must not abort the first load, which would end the app');
+  assert.match(main, /if \(handheld\) handheldSwitch \?\?= switchToHandheld\(mainWindow\)\.finally\(/,
+    'a double tap must not abort its own switch and leave the handheld page in a desktop window');
 }
 
 console.log('handheld-launch.verify: launch detection, 1280px canvas and window mode OK');

@@ -12,8 +12,8 @@ it on a ROG Ally (Windows) and a Steam Deck (SteamOS).
   action below do this for you.
 - It was started by Steam on a Steam Deck, or from Steam's controller interface.
 
-If the desktop editor is already open, starting the handheld shortcut switches
-that window over and reloads the open project. The switch is skipped while the
+If the desktop editor is already open, starting it again in one of these ways
+switches that window over and reloads the open project. The switch is skipped while the
 project is still saving, so try again after a moment.
 
 The layout is always 1280 pixels wide, at any Windows scaling (100%, 125% or 150%)
@@ -79,12 +79,13 @@ If your desktop has a menu entry for the AppImage, right-click it to find
 
 ## Not yet tested on hardware
 
-The launch flag, the switch from a running editor and the 1280 pixel layout width
-were checked in a headless run of the app. These still need a real device:
+The launch flag, full screen, the switch from a running editor and the 1280 pixel
+layout width were checked with the app on a Linux desktop. These still need a real
+device:
 
 - the Windows installer and its shortcut, and adding it to Armoury Crate
 - the AppImage in Gaming Mode, and the values Steam sets there
-- real full screen, sleep and resume
+- full screen on both devices, sleep and resume
 
 ## 中文说明
 
@@ -94,4 +95,4 @@ were checked in a headless run of the app. These still need a real device:
   请改用 Steam 添加 `OpenChatCut.exe`，并把启动选项设为 `--handheld`。
 - **Steam Deck**：在桌面模式下载 AppImage，改名为不带版本号的 `OpenChatCut.AppImage`（否则更新后 Steam 条目会失效），
   允许作为程序运行，再添加为非 Steam 游戏，启动选项填 `--handheld`，控制器布局选择「手柄」。
-- **尚未在真机上验证**：Windows 安装包与快捷方式、Armoury Crate、Gaming Mode、真正的全屏以及睡眠唤醒。
+- **尚未在真机上验证**：Windows 安装包与快捷方式、Armoury Crate、Gaming Mode、两台设备上的全屏以及睡眠唤醒。

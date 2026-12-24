@@ -148,6 +148,12 @@ export function resolveHandheldZoomFactor(contentWidth: number, userScale = 1): 
 const windowScaleState = new WeakMap<BrowserWindow, DesktopWindowScaleInput>();
 const handheldWindows = new WeakSet<BrowserWindow>();
 
+/** The saved UI scale as this window applies it. An unset scale ('') parses as the 0.8
+ *  minimum, which desktop windows have always used; the handheld canvas needs 1. */
+export function userUiScaleFor(win: BrowserWindow): number {
+  return handheldWindows.has(win) && !getKey(DESKTOP_UI_SCALE_KEY as never) ? 1 : currentUserUiScale();
+}
+
 /** Re-apply the composed scale (user scale × shrink-to-fit). Called on
  *  resize and after the saved UI scale changes (settings / shortcuts). */
 export function applyResponsiveWindowScale(win: BrowserWindow): void {
@@ -155,9 +161,8 @@ export function applyResponsiveWindowScale(win: BrowserWindow): void {
   const state = windowScaleState.get(win);
   if (!state) return;
   const [contentWidth, contentHeight] = win.getContentSize();
+  const userScale = userUiScaleFor(win);
   if (handheldWindows.has(win)) {
-    // parseUserUiScale reads an unset scale ('') as its 0.8 minimum; this canvas needs 1.
-    const userScale = getKey(DESKTOP_UI_SCALE_KEY as never) ? currentUserUiScale() : 1;
     win.webContents.setZoomFactor(resolveHandheldZoomFactor(contentWidth, userScale));
     return;
   }
@@ -165,7 +170,7 @@ export function applyResponsiveWindowScale(win: BrowserWindow): void {
     ...state,
     contentWidth,
     contentHeight,
-    userScale: currentUserUiScale(),
+    userScale,
   });
   win.webContents.setZoomFactor(resolution.zoomFactor);
 }

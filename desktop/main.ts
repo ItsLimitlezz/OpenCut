@@ -50,7 +50,7 @@ import { focusExistingWindow } from './single-instance.ts';
 import { handheldPageUrl, resolveHandheldLaunch } from './handheld-launch.ts';
 import { requestProfileScopedSingleInstanceLock } from './runtime-profile.ts';
 import { applyDesktopWindowFrame, desktopWindowFrameOptions } from './window-frame.ts';
-import { applyResponsiveWindowScale, DESKTOP_UI_SCALE_MAX, DESKTOP_UI_SCALE_MIN, installResponsiveWindowScale, isHandheldWindow, parseUserUiScale, setHandheldWindow } from './window-scale.ts';
+import { applyResponsiveWindowScale, DESKTOP_UI_SCALE_MAX, DESKTOP_UI_SCALE_MIN, installResponsiveWindowScale, isHandheldWindow, setHandheldWindow, userUiScaleFor } from './window-scale.ts';
 import { migrateUiScaleBase } from './ui-scale-migration.ts';
 import { resolveInitialDesktopWindowBounds } from './window-scale.ts';
 import {
@@ -92,6 +92,7 @@ const SMOKE_RENDER = process.env.CC_SMOKE_RENDER === '1';
 const SMOKE_TIMEOUT_MS = SMOKE_RENDER ? 240_000 : 90_000;
 let mainWindow: BrowserWindow | null = null;
 let firstLoad: Promise<void> | undefined;
+let handheldSwitch: Promise<void> | undefined;
 let handheldLaunch = resolveHandheldLaunch(process.argv, process.env).handheld;
 let directoryWatchForRestart: ReturnType<typeof installDirectoryWatchIpc> | undefined;
 
@@ -281,7 +282,7 @@ function registerDesktopHandlers(trustedOrigin: string): void {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win) return;
     if (step !== 'reset' && (typeof step !== 'number' || step === 0)) throw new Error('invalid zoom step');
-    const current = parseUserUiScale(getKey('UI_SCALE' as never));
+    const current = userUiScaleFor(win);
     const next = step === 'reset'
       ? 1
       : Math.min(DESKTOP_UI_SCALE_MAX, Math.max(DESKTOP_UI_SCALE_MIN, Math.round((current + step) * 100) / 100));
@@ -443,19 +444,21 @@ async function switchToHandheld(win: BrowserWindow): Promise<void> {
 app.on('window-all-closed', () => app.quit());
 
 onAcceptedShutdown(app, closeSqliteProjectStore, (error) => console.error('[desktop] project store shutdown failed:', error));
-const hasSingleInstanceLock = app.hasSingleInstanceLock() || requestProfileScopedSingleInstanceLock(app, runtimeProfile());
+const hasSingleInstanceLock = app.hasSingleInstanceLock() || requestProfileScopedSingleInstanceLock(app, runtimeProfile(), { handheld: handheldLaunch });
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   applyWindowsGpuCrashFallback(app);
   installWindowsGpuCrashRecovery(app, () => BrowserWindow.getAllWindows());
-  app.on('second-instance', (_event, argv) => {
-    const { handheld } = resolveHandheldLaunch(argv, {});
-    // Still booting: the window about to open takes the mode of the newest launch.
+  // The second process decides its own mode: only it sees the variables Steam set for it.
+  app.on('second-instance', (_event, _argv, _cwd, launch) => {
+    const handheld = (launch as { handheld?: boolean } | null)?.handheld === true;
+    // Still booting: the window about to open picks the mode up.
     if (!mainWindow) handheldLaunch ||= handheld;
     else {
       focusExistingWindow(mainWindow);
-      if (handheld) void switchToHandheld(mainWindow);
+      // A double tap on the launcher must not start a second load that aborts the first.
+      if (handheld) handheldSwitch ??= switchToHandheld(mainWindow).finally(() => { handheldSwitch = undefined; });
     }
   });
 }
