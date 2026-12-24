@@ -157,7 +157,7 @@ async function makeVideo(input: 'pad' | 'touch'): Promise<void> {
     assert.ok(Math.max(...pixels) - Math.min(...pixels) > 100, 'and shows the picture, not black');
     step(`exported ${end} s`);
   } catch (error) {
-    await app.shoot(process.env.HANDHELD_SHOTS, `failed-${input}`);
+    await app.shoot(process.env.HH_SHOTS, `failed-${input}`);
     throw error;
   } finally {
     await app.close();

@@ -75,7 +75,9 @@ html[data-cc-ui='handheld'] .cc-media-search { height:2.75rem; padding-left:.75r
 html[data-cc-ui='handheld'] .cc-media-search input { height:100%; min-height:0 !important; font-size:.9375rem !important; }
 html[data-cc-ui='handheld'] .cc-media-grid { padding:.25rem; }
 html[data-cc-ui='handheld'] .cc-media-grid.grid :is(.cc-asset-card, .cc-folder-card, .cc-add-solid-canvas-card) { max-width:none; height:auto; }
-html[data-cc-ui='handheld'] :is(.cc-asset-name, .cc-media-entry-name) { min-height:0 !important; padding:.375rem .25rem 0 !important; align-content:start; }
+html[data-cc-ui='handheld'] :is(.cc-asset-name, .cc-media-entry-name) { padding:.375rem .25rem 0 !important; }
+/* A button centers its text; the room below keeps it in line with the names that are none. */
+html[data-cc-ui='handheld'] .cc-asset-name { padding-bottom:1.125rem !important; }
 html[data-cc-ui='handheld'] :is(.cc-asset-favorite, .cc-asset-more, .cc-folder-more, .cc-asset-transcribe, .cc-template-favorite, .cc-template-more) {
   top:0; opacity:1; background:none; color:#fff; filter:drop-shadow(0 0 .125rem #000);
 }
@@ -93,6 +95,9 @@ html[data-cc-ui='handheld'] :is(.cc-asset-duration, .cc-asset-ratio) { padding:0
 html[data-cc-ui='handheld'] .cc-captions-sourcebar { grid-template-columns:auto minmax(0, 1fr) auto; }
 html[data-cc-ui='handheld'] .cc-cap-styles { grid-template-columns:repeat(auto-fill, minmax(10rem, 1fr)); max-height:none; }
 
+html[data-cc-ui='handheld'] .cc-cap-swatch { flex:none; display:grid; place-items:center; width:1.5rem; height:1.5rem; }
+/* Transcript: the grips are as wide as their larger dots. */
+html[data-cc-ui='handheld'] :is(.cc-tx-grip, .cc-tx-section-grip) { width:auto; margin-right:.25rem; }
 /* Inspector */
 html[data-cc-ui='handheld'] .cc-insp-body { padding:.75rem 1rem 1.25rem; }
 html[data-cc-ui='handheld'] .cc-insp-row { grid-template-columns:7rem minmax(3rem, 1fr) auto; gap:.75rem; min-height:2.75rem; }

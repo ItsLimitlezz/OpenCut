@@ -43,10 +43,9 @@ export function getUiMode(): UiMode {
 }
 
 /** Save the choice and reload into it. */
-export function setUiMode(next: 'auto' | UiMode): void {
+export function setUiMode(next: UiMode): void {
   try {
-    if (next === 'auto') localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, next);
+    localStorage.setItem(STORAGE_KEY, next);
   } catch { /* private mode: the reload falls back to auto */ }
   // The launchers' ?ui= outranks the saved choice, so it has to go with it.
   const url = new URL(window.location.href);

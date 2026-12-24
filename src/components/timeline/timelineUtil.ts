@@ -29,7 +29,7 @@ export const CLIP_COLOR: Record<TimelineItem['kind'], string> = {
 export const PX_PER_FRAME = 1.2;
 export const MIN_TIME_ZOOM = 0.02; // long timelines (3–8 min) must still fit in one viewport
 /** Target minimum pixels between major ruler labels. */
-export const RULER_LABEL_MIN_PX = 52;
+export const RULER_LABEL_MIN_PX = uiSize(52, 64);
 
 export const TIMELINE_OVERSCAN_PX = 480;
 export const MAX_RULER_TICKS = 190;
