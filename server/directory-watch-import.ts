@@ -9,7 +9,7 @@ import { resolveUploadFile, uploadDir } from './media-dir.ts';
 import { mediaReferenceManifestPath } from './media-references.ts';
 import type { NormalizeMediaFileResult } from './media-normalization-runner.ts';
 import { downscaleDirectoryImage, imagePreviewName } from './directory-watch-image-preview.ts';
-import { importDirectoryLocalMedia, normalizeDirectoryVideo } from './directory-watch-media.ts';
+import { assertDirectoryMediaFormat, importDirectoryLocalMedia, normalizeDirectoryVideo } from './directory-watch-media.ts';
 export { IMPORT_IMAGE_MAX_LONG_SIDE, downscaleDirectoryImage, imagePreviewName } from './directory-watch-image-preview.ts';
 import { normalizationAbortError, throwIfNormalizationAborted } from './media-normalization.ts';
 import {
@@ -46,7 +46,7 @@ export interface PreparedDirectoryImport {
 export type DirectoryCandidateResult =
   | { readonly status: 'unchanged'; readonly fingerprint: DirectoryFileFingerprint }
   | { readonly status: 'unsupported'; readonly fingerprint: DirectoryFileFingerprint }
-  | { readonly status: 'duplicate'; readonly fingerprint: DirectoryFileFingerprint }
+  | { readonly status: 'duplicate'; readonly fingerprint: DirectoryFileFingerprint; readonly contentHash: string }
   | { readonly status: 'retry'; readonly retryImmediately: boolean }
   | { readonly status: 'imported'; readonly prepared: PreparedDirectoryImport };
 
@@ -69,20 +69,15 @@ export interface DirectoryImportDependencies {
     signal?: AbortSignal,
   ) => Promise<DirectoryMediaProbe>;
   readonly unlink: (path: string) => Promise<void>;
+  /** Rejects a file that is not what its name says. */
+  readonly assertMediaFormat?: (path: string, signal: AbortSignal) => Promise<void>;
   /**
-   * Writes a downscaled preview next to an oversized still image and returns
-   * its path, or null when the image is already small enough.
+   * Writes a downscaled preview of an oversized still image next to its place in the
+   * upload directory and returns its path, or null when the image is small enough.
    */
-  readonly downscaleImage?: (storedPath: string, signal: AbortSignal) => Promise<string | null>;
+  readonly downscaleImage?: typeof downscaleDirectoryImage;
 }
 
-/**
- * Long-side cap for imported still images. Phone photos (24–50 MP) are decoded
- * in full by the preview player and the still renderer; a few of them on one
- * timeline exhausted renderer memory, timed out frame renders and crashed the
- * editor. 4096 px still covers 4K output with headroom. The original file is
- * kept on disk under its stored name.
- */
 export interface DirectoryCandidateRequest {
   readonly sourcePath: string;
   readonly root: string;
@@ -117,7 +112,7 @@ export class DirectoryDestinationChangedError extends Error {
 }
 
 
-const DEFAULT_DEPENDENCIES: DirectoryImportDependencies = {
+export const DIRECTORY_IMPORT_DEPENDENCIES: DirectoryImportDependencies = {
   realpath,
   stat,
   uploadDirectory: uploadDir,
@@ -128,6 +123,7 @@ const DEFAULT_DEPENDENCIES: DirectoryImportDependencies = {
   normalizeVideo: normalizeDirectoryVideo,
   probeMedia: probeDirectoryMedia,
   unlink,
+  assertMediaFormat: assertDirectoryMediaFormat,
   downscaleImage: downscaleDirectoryImage,
 };
 
@@ -193,7 +189,8 @@ function cleanupCandidates(
 ): string[] {
   const directories = new Set([pinnedDirectory, resolve(dependencies.uploadDirectory())]);
   const names = new Set([storedName]);
-  if (kind === 'video') names.add(`${basename(storedName, extname(storedName))}.mp4`);
+  const stem = basename(storedName, extname(storedName));
+  if (kind === 'video') names.add(`${stem}.mp4`).add(`${stem}.normalized.mp4`).add(`.${stem}.normalized.mp4.normalization.json`);
   if (kind === 'image') {
     names.add(imagePreviewName(storedName, false));
     names.add(imagePreviewName(storedName, true));
@@ -209,7 +206,7 @@ function cleanupCandidates(
 
 export async function removeDirectoryImportFiles(
   paths: readonly string[],
-  dependencies: Pick<DirectoryImportDependencies, 'unlink'> = DEFAULT_DEPENDENCIES,
+  dependencies: Pick<DirectoryImportDependencies, 'unlink'> = DIRECTORY_IMPORT_DEPENDENCIES,
 ): Promise<void> {
   const failures: unknown[] = [];
   for (const path of new Set(paths)) {
@@ -333,7 +330,9 @@ async function resolveDirectoryPublication(
       // A preview failure (an unsupported codec such as some HEIC files) falls
       // back to the original, exactly as before this preview existed.
       const previewPath = await checked(
-        dependencies.downscaleImage(storedPath, request.signal).catch((error: unknown) => {
+        dependencies.downscaleImage(
+          storedPath, join(request.pinnedUploadDirectory, imported.storedName), request.signal,
+        ).catch((error: unknown) => {
           if (error instanceof DirectoryImportCancelledError) throw error;
           return null;
         }),
@@ -403,7 +402,7 @@ async function completeCopiedCandidate(
   const hash = normalizedHash ?? '';
   if (hash && request.knownHashes.has(hash)) {
     await removeDirectoryImportFiles(createdPaths, dependencies);
-    return { status: 'duplicate', fingerprint: stable.fingerprint };
+    return { status: 'duplicate', fingerprint: stable.fingerprint, contentHash: hash };
   }
   const publication = await resolveDirectoryPublication(request, dependencies, kind, imported);
   const finalPath = await checked(dependencies.realpath(request.sourcePath), request.cancelled);
@@ -439,6 +438,7 @@ async function finishImportedCandidate(
   stable: { path: string; fingerprint: DirectoryFileFingerprint },
   kind: DirectoryImportMediaKind,
 ): Promise<DirectoryCandidateResult> {
+  if (kind !== 'svg') await dependencies.assertMediaFormat?.(stable.path, request.signal);
   await assertPinnedDestination(request.pinnedUploadDirectory, dependencies, request.cancelled);
   const imported = await dependencies.importLocalMedia(stable.path, request.name);
   const createdPaths = cleanupCandidates(
@@ -464,7 +464,7 @@ async function finishImportedCandidate(
 
 export async function importDirectoryCandidate(
   request: DirectoryCandidateRequest,
-  dependencies: DirectoryImportDependencies = DEFAULT_DEPENDENCIES,
+  dependencies: DirectoryImportDependencies = DIRECTORY_IMPORT_DEPENDENCIES,
 ): Promise<DirectoryCandidateResult> {
   let stable: { path: string; fingerprint: DirectoryFileFingerprint } | null;
   try {

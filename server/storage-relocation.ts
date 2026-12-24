@@ -12,6 +12,8 @@ import { mergeEnvText } from './env-text.ts';
 const DATABASE = 'project-store-v1.sqlite3';
 const ENTRIES = [DATABASE, `${DATABASE}.receipt.json`, 'project-store-v1', 'project-store-v1.json',
   'project-store-auth-v1', 'deleted-projects-v1.json', 'generation-operations-v1.json', 'upload-post-publishes.json',
+  // Uploads, proposals, jobs and finished exports of the remote service.
+  'headless',
   // xAI subscription session: after the pointer switches, this file is read from the
   // new data dir, so leaving it behind signs the provider out.
   'xai-oauth-session.json'];
@@ -219,6 +221,12 @@ async function databaseCopy(source: string, destination: string): Promise<void> 
   } catch (error) { try { copy.close(); } catch { /* preserve the verification error */ } throw error; }
   copy.close();
 }
+/** With the mode of the original, so that the keys do not become open to others, but always writable for this copy. */
+async function makeFolderLike(original: string, folder: string): Promise<void> {
+  if (await entryStat(folder)) return;
+  await makeFolderLike(dirname(original), dirname(folder));
+  await mkdir(folder, { mode: ((await stat(original)).mode & 0o777) | 0o700 });
+}
 async function databaseFingerprint(source: string): Promise<string> {
   return JSON.stringify(await Promise.all([source, `${source}-wal`].map(async path => {
     try { const value = await stat(path); return [value.size, value.mtimeMs]; }
@@ -291,7 +299,7 @@ export async function runPendingStorageRelocation(configPath: string, home = hom
       const previous = await entryStat(temporary);
       if (previous && (!previous.isFile() || previous.isSymbolicLink())) throw new StorageError('STORAGE_RELOCATION_CONFLICT', `迁移暂存位置被占用：${temporary}`);
       if (previous) await unlink(temporary);
-      await mkdir(dirname(temporary), { recursive: true });
+      await makeFolderLike(dirname(entry.source), dirname(temporary));
       if (entry.database) await databaseCopy(entry.source, temporary);
       else {
         await copyFile(entry.source, temporary, constants.COPYFILE_EXCL);

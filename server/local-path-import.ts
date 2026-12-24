@@ -2,8 +2,8 @@
 // watches, which wait passively for files to appear, this runs a one-shot
 // scan/import of explicitly requested paths. Local access is enabled by default;
 // an explicit AGENT_IMPORT_ROOTS value optionally restricts it.
-import { basename, dirname, isAbsolute } from 'node:path';
-import { realpath, stat, readdir } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { lstat, realpath, stat, readdir } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import { getKey } from './keystore.ts';
 import type {
@@ -16,10 +16,12 @@ import { scanImportDirectory } from './directory-watch.ts';
 import { clientErrorMessage } from './error-scrub.ts';
 import {
   canonicalCurrentUploadDirectory,
+  DIRECTORY_IMPORT_DEPENDENCIES,
   importDirectoryCandidate,
   isPathInside,
   type DirectoryCandidateRequest,
 } from './directory-watch-import.ts';
+import { localMediaImporter, type LocalMediaStorage } from './local-media-import.ts';
 
 export const AGENT_IMPORT_ROOTS_KEY = 'AGENT_IMPORT_ROOTS';
 
@@ -43,7 +45,7 @@ export function pathAllowedByRoots(roots: readonly string[], path: string): bool
   return roots.some((root) => isPathInside(root, path));
 }
 
-function authorizedRoots(): readonly string[] {
+export function authorizedRoots(): readonly string[] {
   return parseAuthorizedRoots(getKey(AGENT_IMPORT_ROOTS_KEY as never));
 }
 
@@ -68,20 +70,44 @@ function outsideRootsError(path: string, roots: readonly string[]): AgentPathImp
   };
 }
 
-export async function resolveAgentMediaPath(path: string): Promise<string> {
+/** For a path that cannot be opened: is it missing inside the roots? If a link on
+ *  the way leads out of them, "missing" would tell the caller what exists there. */
+async function failsInsideRoots(
+  path: string,
+  named: readonly string[],
+  canonical: readonly string[],
+): Promise<boolean> {
+  let current = named.find((root) => isPathInside(root, path))!;
+  // From the root down, so that a very long path costs no more than what exists of it.
+  for (const name of relative(current, path).split(sep).filter(Boolean)) {
+    current = join(current, name);
+    const real = await realpath(current).catch(() => null);
+    if (real === null) return !await lstat(current).then((info) => info.isSymbolicLink(), () => false);
+    if (!pathAllowedByRoots(canonical, real)) return false;
+  }
+  return true;
+}
+
+/** The real path behind `path`, if it is inside `roots` (default: AGENT_IMPORT_ROOTS,
+ *  where an empty setting allows every path; an empty `roots` allows none). */
+export async function resolveAgentMediaPath(path: string, roots?: readonly string[]): Promise<string> {
   if (!isAbsolute(path) || path.includes('\0')) throw new Error('path must be an absolute local path');
-  const configuredRoots = authorizedRoots();
-  const roots = configuredRoots.length ? await canonicalRoots(configuredRoots) : [];
-  if (configuredRoots.length && !pathAllowedByRoots(configuredRoots, path) && !pathAllowedByRoots(roots, path)) {
-    const error = outsideRootsError(path, configuredRoots);
-    throw Object.assign(new Error(error.error), { code: error.code });
+  const approved = roots ?? authorizedRoots();
+  if (!roots && !approved.length) return realpath(path);
+  const canonical = await canonicalRoots(approved);
+  const named = [...approved, ...canonical].map((root) => resolve(root));
+  // The system would take the ".." of "link/../file" from where the link leads.
+  const target = resolve(path);
+  if (pathAllowedByRoots(named, target)) {
+    try {
+      const canonicalPath = await realpath(target);
+      if (pathAllowedByRoots(canonical, canonicalPath)) return canonicalPath;
+    } catch (error) {
+      if (await failsInsideRoots(target, named, canonical)) throw error;
+    }
   }
-  const canonicalPath = await realpath(path);
-  if (configuredRoots.length && !pathAllowedByRoots(roots, canonicalPath)) {
-    const error = outsideRootsError(path, configuredRoots);
-    throw Object.assign(new Error(error.error), { code: error.code });
-  }
-  return canonicalPath;
+  const { error, code } = outsideRootsError(path, approved);
+  throw Object.assign(new Error(error), { code });
 }
 
 interface CandidatePlan {
@@ -90,7 +116,7 @@ interface CandidatePlan {
   readonly root: string;
 }
 
-async function planCandidates(paths: readonly string[]): Promise<{
+async function planCandidates(paths: readonly string[], roots?: readonly string[]): Promise<{
   candidates: CandidatePlan[];
   errors: AgentPathImportError[];
 }> {
@@ -100,7 +126,7 @@ async function planCandidates(paths: readonly string[]): Promise<{
     let canonicalPath: string;
     let info;
     try {
-      canonicalPath = await resolveAgentMediaPath(path);
+      canonicalPath = await resolveAgentMediaPath(path, roots);
       info = await stat(canonicalPath);
     } catch (error) {
       errors.push({ path, error: error instanceof Error ? error.message : String(error),
@@ -129,18 +155,31 @@ async function planCandidates(paths: readonly string[]): Promise<{
   return { candidates, errors };
 }
 
+interface AgentPathImportOptions extends LocalMediaStorage {
+  /** Approved roots for this import, in place of AGENT_IMPORT_ROOTS. */
+  readonly roots?: readonly string[];
+  /** Stops the import. It then removes what it made of the current file, and rejects. */
+  readonly signal?: AbortSignal;
+  /** Receives the path of each unsupported file, and of each duplicate with its content hash. */
+  readonly onSkipped?: (path: string, duplicateHash?: string) => void;
+}
+
 /** One-shot import of agent-requested paths. Imported entries return without
  * importId; the browser side stamps the id when it converts to a pool asset. */
 export async function importAgentPaths(
   request: AgentPathImportRequest,
+  options: AgentPathImportOptions = {},
 ): Promise<AgentPathImportResult> {
-  const { candidates, errors } = await planCandidates(request.paths);
+  const { signal = new AbortController().signal } = options;
+  const { candidates, errors } = await planCandidates(request.paths, options.roots);
   const imported: Array<Omit<DirectoryImportedFile, 'importId'>> = [];
   const unsupportedFiles: string[] = [];
   let duplicateCount = 0;
   const knownHashes = new Set(request.knownHashes);
   const pinnedUploadDirectory = await canonicalCurrentUploadDirectory();
+  const dependencies = { ...DIRECTORY_IMPORT_DEPENDENCIES, importLocalMedia: localMediaImporter(options) };
   for (const candidate of candidates) {
+    signal.throwIfAborted();
     // The candidate pipeline turns every probe/normalize/publish failure into a
     // bare "retry". Capture the underlying error so an unattended agent can see
     // why (codec, timeout, admission limit) instead of retrying blindly.
@@ -151,15 +190,15 @@ export async function importAgentPaths(
       name: candidate.name,
       pinnedUploadDirectory,
       knownHashes,
-      cancelled: () => false,
-      signal: new AbortController().signal,
+      cancelled: () => signal.aborted,
+      signal,
       reportError: (error) => { lastError = error; },
     };
     try {
-      let result = await importDirectoryCandidate(candidateRequest);
+      let result = await importDirectoryCandidate(candidateRequest, dependencies);
       // Retryable failures are often transient (a busy normalizer queue, a file
       // still being flushed); one sequential retry resolves most of them.
-      if (result.status === 'retry') result = await importDirectoryCandidate(candidateRequest);
+      if (result.status === 'retry') result = await importDirectoryCandidate(candidateRequest, dependencies);
       if (result.status === 'imported') {
         imported.push(result.prepared.file);
         knownHashes.add(result.prepared.file.contentHash);
@@ -173,10 +212,13 @@ export async function importAgentPaths(
         });
       } else if (result.status === 'unsupported') {
         unsupportedFiles.push(candidate.name);
+        options.onSkipped?.(candidate.path);
       } else {
         duplicateCount += 1;
+        if (result.status === 'duplicate') options.onSkipped?.(candidate.path, result.contentHash);
       }
     } catch (error) {
+      signal.throwIfAborted();
       errors.push({ path: candidate.path, error: error instanceof Error ? error.message : String(error) });
     }
   }

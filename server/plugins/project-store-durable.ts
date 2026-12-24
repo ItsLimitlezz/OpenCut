@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { open, rename, rm } from 'node:fs/promises';
+import { copyFile, link, open, rename, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 interface DurableHandle {
@@ -91,3 +91,16 @@ export async function atomicWriteFile(
   }
 }
 
+/** Give a file a second name, or a copy where links are impossible: across file systems,
+ *  and on the few that have none. Once this resolves, the name and its bytes are on disk. */
+export async function linkOrCopyFile(source: string, target: string): Promise<void> {
+  try {
+    await link(source, target).catch(() => copyFile(source, target));
+    const file = await open(target, 'r+');
+    await file.sync().finally(() => file.close());
+    await syncDirectory(dirname(target));
+  } catch (error) {
+    await rm(target, { force: true });
+    throw error;
+  }
+}

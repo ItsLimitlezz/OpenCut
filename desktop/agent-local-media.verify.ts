@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm, realpath, symlink } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { seedKeystore } from '../server/keystore.ts';
-import { browseLocalMedia } from '../server/agent-local-media.ts';
+import { browseLocalMedia, listLocalMedia } from '../server/agent-local-media.ts';
 import { resolveAgentMediaPath } from '../server/local-path-import.ts';
 import { isAgentLocalMediaRequest } from '../shared/agent-local-media.ts';
 
@@ -56,6 +56,21 @@ try {
   }
   seedKeystore({ AGENT_IMPORT_ROOTS: join(root, 'missing-root') });
   await assert.rejects(resolveAgentMediaPath(join(root, 'A.MP4')), /已添加的目录/);
+  await assert.rejects(resolveAgentMediaPath(join(root, 'missing-root', 'x')), { code: 'ENOENT' });
+
+  // Explicit roots replace the setting; none at all allow nothing.
+  const approved = join(root, 'Interview');
+  const take = join(approved, 'take.mov');
+  assert.equal(await resolveAgentMediaPath(take, [approved]), take);
+  assert.equal((await listLocalMedia({ path: approved }, [approved])).entries.length, 1);
+  await assert.rejects(resolveAgentMediaPath(take, []), { code: 'PATH_OUTSIDE_IMPORT_ROOTS' });
+  if (process.platform !== 'win32') {
+    // Behind a link that leaves the roots, a missing file looks like an existing one.
+    const outside = { code: 'PATH_OUTSIDE_IMPORT_ROOTS' };
+    await assert.rejects(resolveAgentMediaPath(join(approved, 'escape', 'A.MP4'), [approved]), outside);
+    await assert.rejects(resolveAgentMediaPath(join(approved, 'escape', 'gone'), [approved]), outside);
+    await assert.rejects(resolveAgentMediaPath(join(approved, 'gone'), [approved]), { code: 'ENOENT' });
+  }
 } finally {
   seedKeystore({ AGENT_IMPORT_ROOTS: '' });
   await rm(fixture, { recursive: true, force: true });
