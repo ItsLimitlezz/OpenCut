@@ -123,6 +123,7 @@ export interface OpenChatCutDesktopApi {
   projectStore(request: ProjectStoreRequest): Promise<ProjectStoreResponse>;
   editorCredentials(): Promise<EditorBootstrapInfo>;
   connectToServer(address: string, acceptedFingerprint?: string): Promise<ServerAnswer>;
+  giveUpServer(): Promise<void>;
   subscribeLostServer(listener: (lost: LostServer) => void): () => void;
   updates: DesktopUpdateApi;
   inference: DesktopInferenceApi;
@@ -226,6 +227,7 @@ const api: OpenChatCutDesktopApi = {
     ipcRenderer.invoke(EDITOR_CREDENTIALS_CHANNEL) as Promise<EditorBootstrapInfo>,
   connectToServer: (address, acceptedFingerprint) =>
     ipcRenderer.invoke(SERVER_CHANNELS.connect, address, acceptedFingerprint) as Promise<ServerAnswer>,
+  giveUpServer: () => ipcRenderer.invoke(SERVER_CHANNELS.giveUp) as Promise<void>,
   subscribeLostServer: (listener) => {
     const handleLost = (_event: IpcRendererEvent, lost: LostServer): void => listener(lost);
     ipcRenderer.on(SERVER_CHANNELS.lost, handleLost);

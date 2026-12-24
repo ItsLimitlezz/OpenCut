@@ -67,14 +67,24 @@ async function freePort(): Promise<number> {
 
 export interface WebService {
   readonly origin: string;
+  /** Where it listens on this machine, for a proxy in front of it. */
+  readonly port: number;
   /** Starts a browser that reaches only this machine. */
   readonly launcher: string;
   /** Ends the service and makes sure that it wanted nothing from another machine. */
   stop(): Promise<void>;
 }
 
-/** `settings` are the lines of settings.env, for example with a provider on this machine. */
-export async function startWebService(settings = ''): Promise<WebService> {
+interface WebServiceOptions {
+  /** The lines of settings.env, for example with a provider on this machine. */
+  readonly settings?: string;
+  /** The address of a proxy in front of it. */
+  readonly origin?: string;
+  /** Without exports it starts sooner. */
+  readonly canExport?: boolean;
+}
+
+export async function startWebService({ settings = '', origin: address, canExport = true }: WebServiceOptions = {}): Promise<WebService> {
   const settingsFile = process.env.OPENCHATCUT_SETTINGS_FILE!;
   mkdirSync(dirname(settingsFile), { recursive: true });
   writeFileSync(settingsFile, settings);
@@ -82,8 +92,8 @@ export async function startWebService(settings = ''): Promise<WebService> {
   writeFileSync(preload, PRELOAD);
   const noProgram = join(TEST_ROOT, 'no-program.sh'); // Instead of the agents that a developer has installed.
   writeFileSync(noProgram, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  const [dist, launcher, port] = await Promise.all([pageBuild(TEST_ROOT), offlineBrowser(TEST_ROOT), freePort(), buildRenderer()]);
-  const origin = `http://127.0.0.1:${port}`;
+  const [dist, launcher, port] = await Promise.all([pageBuild(TEST_ROOT), offlineBrowser(TEST_ROOT), freePort(), canExport && buildRenderer()]);
+  const origin = address ?? `http://127.0.0.1:${port}`;
   const service = startNode([
     '--import', 'tsx', join(import.meta.dirname, '../../cli/main.ts'), 'serve', '--port', '0', '--json',
     '--web-dir', dist, '--web-origin', origin, '--web-port', String(port),
@@ -94,6 +104,7 @@ export async function startWebService(settings = ''): Promise<WebService> {
   await Promise.race([once(service.stdout, 'data'), once(service, 'exit').then(() => assert.fail('the service did not start'))]);
   return {
     origin,
+    port,
     launcher,
     async stop() {
       service.kill('SIGTERM');

@@ -2,6 +2,7 @@
 
 export const SERVER_CHANNELS = {
   connect: 'openchatcut:server-connect',
+  giveUp: 'openchatcut:server-give-up',
   lost: 'openchatcut:server-lost',
 } as const;
 

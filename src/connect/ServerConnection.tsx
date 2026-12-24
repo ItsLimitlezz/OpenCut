@@ -39,15 +39,16 @@ export function ServerConnection() {
     setStep({ kind: 'connecting' });
     const number = attempt.current += 1;
     const answer = await window.openChatCutDesktop!.connectToServer(address, acceptedFingerprint);
+    if (number !== attempt.current) return; // Given up in the meantime.
     if (answer.state === 'opened') {
       localStorage.setItem(ADDRESS_KEY, answer.origin);
       setStep(null);
-    } else if (number !== attempt.current) return; // Given up in the meantime.
-    else if (answer.state === 'unknown-certificate') setStep({ kind: 'certificate', certificate: answer });
+    } else if (answer.state === 'unknown-certificate') setStep({ kind: 'certificate', certificate: answer });
     else setStep({ kind: 'address', problem: answer.state });
   };
   const close = () => {
     attempt.current += 1;
+    void window.openChatCutDesktop!.giveUpServer();
     setStep(null);
   };
   return step && <ConnectDialog step={step} address={address} onAddress={setAddress} onConnect={(accepted) => void connect(accepted)} onClose={close} />;

@@ -1,61 +1,21 @@
 // The pages before the editor on a handheld: a real `occ serve`, the built page and real accounts. Each way
 // in is used alone: a controller, a finger, a keyboard, and a browser without JavaScript.
-import { TEST_ROOT } from '../headless/test-library.ts';
+import '../headless/test-library.ts';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { offlineBrowser, openTestBrowser, pageBuild, until } from '../../src/hosted/testBrowser.ts';
+import { openTestBrowser, until } from '../../src/hosted/testBrowser.ts';
 import { openAccounts } from './accounts.ts';
+import { typeWithPad, wayToKey } from './login-pad.verify-support.ts';
+import { startWebService } from './test-service.ts';
 
 // A capital letter, a space, a sign and an accent, each of which needs another part of the keyboard.
 const PASSWORD = 'Blue tram & él';
 /** For a folder with pictures of every step. */
 const SHOTS = process.env.LOGIN_PAD_SHOTS;
 
-// ── the service ─────────────────────────────────────────────────────────────
-
-const BLOCKED = join(TEST_ROOT, 'blocked');
-const PRELOAD = join(TEST_ROOT, 'preload.mjs');
-// The check of the machine wants models that a checkout lacks.
-writeFileSync(PRELOAD, `
-  import { appendFileSync } from 'node:fs';
-  import { registerHooks } from 'node:module';
-  import { Socket } from 'node:net';
-  registerHooks({ load: (url, context, next) => (url.includes('/cli/commands/doctor.ts')
-    ? { format: 'module', shortCircuit: true, source: 'export const checkRuntime = async () => []; export const runDoctorCommand = 0;' }
-    : next(url, context)) });
-  const { connect } = Socket.prototype;
-  Socket.prototype.connect = function (...args) {
-    const [target, second] = Array.isArray(args[0]) ? args[0] : args;
-    const host = typeof target === 'object' ? target.host : typeof second === 'string' ? second : undefined;
-    if (host === undefined || /^(?:127\\.|localhost$|::1$)/.test(host)) return connect.apply(this, args);
-    appendFileSync(${JSON.stringify(BLOCKED)}, host + '\\n');
-    return this.destroy(Object.assign(new Error('This verify has no internet.'), { code: 'ENETUNREACH' }));
-  };
-`);
-
-const probe = createServer().listen(0, '127.0.0.1');
-await once(probe, 'listening');
-const { port } = probe.address() as AddressInfo;
-probe.close();
-const ORIGIN = `http://127.0.0.1:${port}`;
-const [dist, launcher] = await Promise.all([pageBuild(TEST_ROOT), offlineBrowser(TEST_ROOT)]);
-const service = spawn(process.execPath, [
-  '--import', 'tsx', join(import.meta.dirname, '../../cli/main.ts'), 'serve', '--port', '0', '--json',
-  '--web-dir', dist, '--web-origin', ORIGIN, '--web-port', String(port),
-], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_OPTIONS: `--import ${PRELOAD}`, CC_BROWSER_EXECUTABLE: launcher, TMPDIR: TEST_ROOT } });
-let log = '';
-service.stderr.on('data', (chunk) => { log += chunk; });
-process.prependListener('exit', (code) => {
-  if (code) console.error(`The service said:\n${log.slice(-4_000)}`);
-  service.kill('SIGKILL');
-});
-await Promise.race([once(service.stdout, 'data'), once(service, 'exit').then(() => assert.fail('the service did not start'))]);
+const { origin: ORIGIN, launcher, stop } = await startWebService({ canExport: false });
 
 // ── the browser ─────────────────────────────────────────────────────────────
 
@@ -129,26 +89,7 @@ async function fits(name: string): Promise<void> {
   await shoot(name);
   assert.equal(problem, '', name);
 }
-/** Walks to each key as somebody who sees the screen would. */
-async function type(text: string): Promise<void> {
-  for (const letter of text) {
-    if (letter === ' ') { await press('y'); continue; }
-    if (letter !== letter.toLowerCase()) await press('ls');
-    for (let pages = 0; ; pages += 1) {
-      const way = await page.run((wanted) => {
-        const board = document.querySelector('#osk > div:not([hidden])')!;
-        const key = [...board.querySelectorAll('button:not([data-do])')].find((button) => button.textContent === wanted);
-        if (!key) return 'view';
-        const [from, to] = [board.querySelector('[data-cursor]')!, key].map((element) => element.getBoundingClientRect()) as [DOMRect, DOMRect];
-        if (Math.abs(from.top - to.top) > 2) return from.top < to.top ? 'down' : 'up';
-        return Math.abs(from.left - to.left) < 2 ? 'a' : from.left < to.left ? 'right' : 'left';
-      }, letter);
-      await press(way);
-      if (way === 'a') break;
-      assert(pages < 40, 'the keyboard does not lead to a key');
-    }
-  }
-}
+const type = (text: string) => typeWithPad(text, (button) => press(button), (letter) => page.run(wayToKey, letter));
 const forget = () => page.send('Network.clearBrowserCookies');
 const respectsPolicy = async () => assert.deepEqual(await page.run(() => window.violations), []);
 
@@ -321,7 +262,5 @@ assert(await page.run(() => document.querySelector('meta[name=openchatcut-hosted
 
 await browser.close();
 accounts.close();
-assert.equal(existsSync(BLOCKED) ? readFileSync(BLOCKED, 'utf8') : '', '', 'the service wanted to reach another machine');
-service.kill('SIGTERM');
-assert.deepEqual(await once(service, 'exit'), [0, null]);
+await stop();
 console.log('login-pad.browser.verify: ok');

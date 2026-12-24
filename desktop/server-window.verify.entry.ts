@@ -24,16 +24,18 @@ const OTHER = identity('leaf-other', 'middle-other', 'root-other');
 
 let shown = FIRST;
 let status = 200;
-const visits: { path: string; cookie: string; agent: string }[] = [];
-const PAGE = '<!doctype html><title>OpenChatCut</title><p>editor</p>';
+let isSlow = false;
+let isEmpty = false;
+const visits: string[] = [];
+const PAGE = '<!doctype html><title>OpenChatCut</title><p>editor</p><form hidden action="/login"></form>';
 const server: Server = createServer(FIRST, (request, response) => {
   const path = request.url!;
-  visits.push({ path, cookie: request.headers.cookie ?? '', agent: request.headers['user-agent'] ?? '' });
+  visits.push(path);
   if (path === '/openchatcut.crt') return response.end(shown.root);
-  if (path === '/login' && request.method === 'POST') return response.writeHead(303, { Location: '/', 'Set-Cookie': 'session=1; Path=/; Max-Age=999' }).end();
   if (path === '/elsewhere') return response.writeHead(302, { Location: 'https://elsewhere.test/' }).end();
   if (path === '/export') return response.writeHead(200, { 'Content-Disposition': 'attachment; filename="my film.mp4"' }).end('film');
-  response.writeHead(status, { 'Content-Type': 'text/html' }).end(status === 200 ? PAGE : '');
+  if (path === '/login' && isSlow) return;
+  response.writeHead(status, { 'Content-Type': 'text/html' }).end(status !== 200 ? '' : isEmpty && path !== '/login' ? '<!doctype html><div id="root"></div><script type="module" src="/gone.js"></script>' : PAGE);
 });
 const listen = async (target: Server | ReturnType<typeof createPlainServer>) => {
   await new Promise<void>((resolve) => { target.listen(0, '127.0.0.1', resolve); });
@@ -45,8 +47,8 @@ const show = (next: typeof FIRST) => {
   server.closeAllConnections();
 };
 
-async function until(condition: () => unknown, what: string): Promise<void> {
-  for (const end = Date.now() + 15_000; Date.now() < end; await sleep(20)) if (await condition()) return;
+async function until(condition: () => unknown, what: string, seconds = 15): Promise<void> {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(20)) if (await condition()) return;
   assert.fail(`timed out waiting for ${what}`);
 }
 
@@ -161,21 +163,31 @@ async function main(): Promise<void> {
   await until(() => !serverWindow(), 'the page to close its window');
   step('closes when the page asks for it, and after a page has kept what it had');
 
+  // ── More than one wish ──
+  isSlow = true;
+  const givenUp = connect(origin);
+  await until(() => visits.at(-1) === '/login', 'the server to be asked');
+  assert.deepEqual(await connect(''), { state: 'bad-address' });
+  assert.deepEqual(await givenUp, { state: 'unreachable' });
+  isSlow = false;
+  const answers = await Promise.all([connect(origin), connect(origin)]);
+  assert.deepEqual(answers.map(({ state }) => state), ['unreachable', 'opened']);
+  assert.equal(BrowserWindow.getAllWindows().length, 2, 'one window, however often somebody asks');
+  await close();
+  step('opens nothing for somebody who no longer waits');
+
   // ── Handheld ──
   setHandheldWindow(parent, true);
   assert.equal((await connect(origin)).state, 'opened');
   assert.equal(here(), `${origin}/?ui=handheld`);
   assert.equal(isHandheldWindow(serverWindow()!), true, 'which puts it on the full screen; the platform without a screen has none');
   await until(() => run(`Math.abs(innerWidth - 1280) < 4`), 'the size of the handheld layout');
-  await run(`document.body.innerHTML = '<form method="post" action="/login"><button>'; document.querySelector('button').click(); 0`);
-  await until(() => visits.some(({ path: visited, cookie }) => visited === '/?ui=handheld' && cookie === 'session=1'), 'the handheld layout after a login');
-  await until(() => run(`document.body.innerText === 'editor'`), 'the editor');
   for (const name of ['my film.mp4', 'my film (1).mp4']) {
     await run(`location.href = '/export'; 0`);
     await until(() => existsSync(join(downloads, name)) && readFileSync(join(downloads, name), 'utf8') === 'film', name);
   }
   assert.deepEqual(readdirSync(downloads).sort(), ['my film (1).mp4', 'my film.mp4']);
-  step('is full screen on a handheld, keeps the layout after a login, and saves into Downloads');
+  step('is full screen on a handheld, and saves into Downloads');
 
   // ── A server that is gone ──
   status = 502;
@@ -183,6 +195,10 @@ async function main(): Promise<void> {
   await until(() => !serverWindow(), 'the window of a server that is down to go');
   assert.deepEqual(await connect(origin), { state: 'unreachable' });
   status = 200;
+  isEmpty = true;
+  assert.equal((await connect(origin)).state, 'opened');
+  await until(() => !serverWindow(), 'an empty page to go', 30);
+  isEmpty = false;
   assert.equal((await connect(origin)).state, 'opened');
   serverWindow()!.webContents.forcefullyCrashRenderer();
   await until(() => !serverWindow(), 'a crashed window to go');
@@ -199,13 +215,26 @@ async function main(): Promise<void> {
   server.closeAllConnections();
   await run(`location.reload(); 0`).catch(() => undefined);
   await until(() => !serverWindow(), 'the window without a server to go');
-  assert.deepEqual(lost, ['unreachable', 'stopped', 'unreachable', 'unreachable'].map((state) => ({ origin, state })));
+  assert.deepEqual(lost, ['unreachable', 'unreachable', 'stopped', 'unreachable', 'unreachable'].map((state) => ({ origin, state })));
   assert.deepEqual(await connect(origin), { state: 'unreachable' });
   const plain = createPlainServer((_request, response) => response.end('a router'));
   assert.deepEqual(await connect(`http://127.0.0.1:${await listen(plain)}`), { state: 'not-openchatcut' });
   plain.close();
+  // The editor of the app itself, or one at the end of a tunnel.
+  const local = createPlainServer((_request, response) => response.end('<!doctype html><title>OpenChatCut</title><div id="root"></div>'));
+  assert.deepEqual(await connect(`http://127.0.0.1:${await listen(local)}`), { state: 'not-openchatcut' }, 'without a login it has no way back');
+  local.close();
   assert.deepEqual(await connect('http://192.168.1.20'), { state: 'bad-address' });
   step('goes back to the app instead of an empty page');
+
+  // ── The end of the app ──
+  const last = await listen(createPlainServer((_request, response) => response.end(PAGE)));
+  assert.equal((await connect(`http://127.0.0.1:${last}`)).state, 'opened');
+  await run(`addEventListener('beforeunload', (event) => event.preventDefault()); 0`);
+  const everythingClosed = new Promise<void>((resolve) => { app.once('window-all-closed', () => resolve()); });
+  parent.close();
+  await everythingClosed;
+  step('closes with the project list, after a page has kept what it had');
 }
 
 main().then(() => app.exit(0), (error: unknown) => {
