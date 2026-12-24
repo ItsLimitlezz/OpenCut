@@ -210,7 +210,7 @@ The export shows the project as it was when it started. You can keep editing, an
 occ remote delete_artifact --project "$project" --args "{\"artifactId\":\"$artifact\"}"
 ```
 
-If the service restarts during an export, the job fails with `service_restarted`. Start it again. A service that runs directly on the server builds the renderer during its first export, so that one takes longer.
+If the service restarts during an export, the next service starts it again from its first frame, as the same job. `wait` keeps trying for half a minute and then follows it to its end. If it gave up before that, run it again. In the job, `attempt` counts how often the work was started and `interruptions` how often a crash made that necessary. A failed job has an `error` with a `code`, and `retryable` says whether starting it again can help. A service that runs directly on the server builds the renderer during its first export, so that one takes longer.
 
 ## MCP clients
 
@@ -288,7 +288,7 @@ With `--json`, errors are JSON too, one object per line on stderr, with the erro
 | `create` | Create projects |
 | `import` | List the approved media roots and import files from them |
 | `upload` | Upload files and import them |
-| `edit` | Change projects, save and restore versions, delete the versions that this key saved |
+| `edit` | Change projects, cancel jobs that change them, save and restore versions, delete the versions that this key saved |
 | `propose` | Propose edits |
 | `review` | Approve and reject proposals |
 | `export` | Start and cancel exports, delete exported files |

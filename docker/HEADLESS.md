@@ -1,6 +1,6 @@
 # Headless OpenChatCut
 
-The service runs the offline editing tools and the renderer on a CPU-only Linux server, without a desktop, web editor or user accounts. One trusted operator runs it. Other machines work on its projects over SSH with [keys that can be limited and revoked](REMOTE.md). The renderer uses a bundled headless Chromium process. The container has no network, so cloud providers and other outbound services are unavailable. Transcription does not run unattended yet, and an export that a restart interrupts has to be started again.
+The service runs the offline editing tools and the renderer on a CPU-only Linux server, without a desktop, web editor or user accounts. One trusted operator runs it. Other machines work on its projects over SSH with [keys that can be limited and revoked](REMOTE.md). The renderer uses a bundled headless Chromium process. The container has no network, so cloud providers and other outbound services are unavailable. Transcription does not run unattended yet. An export that a restart interrupts goes on by itself: see [Jobs and restarts](#jobs-and-restarts).
 
 ## Install and check
 
@@ -68,6 +68,17 @@ For a regular CLI session, replace `occ mcp --no-launch` with a command such as 
 - For a managed secret, mount a file from **outside the checkout** read-only at `/run/secrets/occ-token` and set `OPENCHATCUT_MCP_TOKEN_FILE=/run/secrets/occ-token` in the service environment. Use a single random token readable by the container's `node` user. Leave `OPENCHATCUT_MCP_TOKEN` unset. An unreadable or invalid file stops startup. Recreate the service and reconnect clients after changing the credential.
 
 Use `occ_compose down` to remove the service while preserving the volumes. Avoid `down -v`, which deletes the library and imported files. Back up `server-data` and `server-import` before upgrading.
+
+## Jobs and restarts
+
+Work that takes long, such as an export, runs as a job in a process of its own. The client that started it may disconnect. A job works on a frozen copy of the project, so later edits do not change it.
+
+- **After a stop, a crash or a restart** the next service goes on with every unfinished job, under the same job id. An interrupted export renders again from its first frame. It ends with one file, however often it was interrupted.
+- **After three crashes** of the job or of the service during it, the job fails with `interrupted_repeatedly`. A normal stop does not count. After the first crash an export renders one frame at a time, which needs less memory and takes longer.
+- **Limits.** Exports run one at a time, unless `OPENCHATCUT_MAX_ACTIVE_EXPORTS` allows up to 4. A job is stopped and fails with `job_memory_limit` when it needs more than three quarters of the memory of the container, with `job_timeout` after 12 hours or when it no longer makes progress, and with `storage_full` when a disk has less than 1 GiB left. Each project can have 20 unfinished jobs.
+- **Edits.** A job that changes the project does so once, and only if the project is still at the revision that the job worked on. Otherwise it fails with `stale_revision`.
+
+An unfinished job keeps its frozen copy in the library under `headless/job-inputs`.
 
 ## Verify a build
 

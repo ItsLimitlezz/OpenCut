@@ -110,6 +110,7 @@ const NOT_LIMITED_TO_A_PROJECT: Record<string, Operation['access']> = {
 };
 const registered = createDispatcher(OPERATIONS);
 assert.equal(registered.visibleTo(OPERATOR).length, OPERATIONS.length, 'the operator may use everything');
+assert(registered.visibleTo(principal(['edit'])).some(({ name }) => name === 'cancel_job'), 'it also cancels jobs that edit');
 for (const entry of OPERATIONS) {
   const schema = entry.inputSchema as { type?: string; additionalProperties?: boolean; properties?: Record<string, { description?: string }>; required?: string[] };
   assert.match(entry.name, /^[a-z]+(?:_[a-z]+)*$/);

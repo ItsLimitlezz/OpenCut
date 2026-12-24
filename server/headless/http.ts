@@ -11,7 +11,8 @@ import { authenticate } from './auth.ts';
 import { readJsonBody } from './body.ts';
 import { API_PREFIX, ApiError, ERROR_STATUS, type Operation, type Principal } from './contract.ts';
 import { createDispatcher, toApiError } from './dispatch.ts';
-import { recoverJobs, stopJobs } from './jobs.ts';
+import { recoverJobs, resumeJobs, stopJobs } from './jobs.ts';
+import { removeStaleRenders } from './kinds/export.ts';
 import { handleHeadlessMcp } from './mcp.ts';
 import { recoverImports, stopImports } from './media-import.ts';
 import { recoverProposals } from './operations/proposals.ts';
@@ -23,7 +24,7 @@ import { releaseInterruptedEdits } from './transaction.ts';
 import { appendUpload, recoverUploads, removeExpiredUploads } from './uploads.ts';
 
 interface HeadlessApi {
-  /** Claim the library, then finish or fail what an earlier run left behind. Call before answering requests. */
+  /** Claim the library, then tidy up after an earlier run and go on with its jobs. Call before answering requests. */
   start(): Promise<void>;
   /** Answer one request under API_PREFIX. Never rejects. */
   handle(req: IncomingMessage, res: ServerResponse): Promise<void>;
@@ -45,6 +46,7 @@ async function tidy(): Promise<void> {
   const failed = (error: unknown) => console.error('[headless] could not look for old files:', error);
   await purgedProjectIds().then(removeRecordsOf).catch(failed);
   await removeExpiredUploads().catch(failed);
+  await removeStaleRenders();
 }
 
 /** Several upload chunks: enough for a client that reads its reply only after sending everything. */
@@ -179,6 +181,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
         ]);
         await tidy();
         tidying = setInterval(tidy, TIDY_MS).unref();
+        resumeJobs(); // Last: recovering artifacts removes files that a job is just storing.
       } catch (error) {
         release();
         throw error;

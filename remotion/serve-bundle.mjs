@@ -6,7 +6,7 @@ import { bundle } from '@remotion/bundler';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { cp, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readlink, rm, symlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
@@ -136,9 +136,12 @@ async function relinkUploads(serveUrl) {
   await mkdir(dir, { recursive: true });
   const linkPath = path.join(serveUrl, 'media', 'uploads');
   try {
-    await rm(linkPath, { recursive: true, force: true });
-    // Win32 uses junction: the directory soft link requires administrator/developer mode, junction is privilege-free (requires absolute path, dir is always absolute)
-    await symlink(dir, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+    // Leave a link that is right: another process may be rendering through it.
+    if (await readlink(linkPath).catch(() => null) !== dir) {
+      await rm(linkPath, { recursive: true, force: true });
+      // Win32 uses junction: the directory soft link requires administrator/developer mode, junction is privilege-free (requires absolute path, dir is always absolute)
+      await symlink(dir, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+    }
     uploadsLive = true;
     linkedDir = dir;
   } catch {

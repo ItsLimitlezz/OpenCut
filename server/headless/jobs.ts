@@ -1,112 +1,80 @@
-// Exports as jobs. The generation job behind each one lives in memory and lasts an
-// hour; the record kept here is what clients see, and it survives a restart.
+// Work that outlives its request. This file is the supervisor: it queues jobs, runs each attempt in a
+// worker, keeps the record that clients see and decides how a job goes on after a crash.
+// What a job does is up to its kind, see job-kinds.ts.
 import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { exportFailureFrom } from '../../src/export/exportFailure.ts';
-import { clientErrorMessage } from '../error-scrub.ts';
-import { uploadDir, uploadNameOfSource } from '../media-dir.ts';
-import type { startExportJob } from '../plugins/export-job-submission.ts';
-import { EXPORT_MEDIA, type ExportRequest, ExportRequestError } from '../plugins/export-plan.ts';
+import { acquireExportPermit } from '../plugins/export-runtime.ts';
+import { TaskLimiter } from '../task-limiter.ts';
+import { actorOf, ApiError, serviceStopping, type Principal } from './contract.ts';
+import { toApiError } from './dispatch.ts';
+import { JOB_KINDS, type JobKind } from './job-kinds.ts';
+import { killProcesses } from './job-processes.ts';
 import {
-  cleanupStaleExportFiles,
-  EXPORT_JOB_RETENTION_MS,
-  retainUnresolvedExportRecovery,
-} from '../plugins/export-runtime.ts';
-import {
-  deleteGenerationJob,
-  getGenerationJobSnapshot,
-  type GenerationJobSnapshot,
-  initializeGenerationJobs,
-} from '../plugins/generation-jobs.ts';
-import { runtimeProfile } from '../runtime-profile.ts';
-import { artifactStore, storeArtifact } from './artifacts.ts';
-import { actorOf, ApiError, serviceStopping, type Actor, type JsonObject, type Principal } from './contract.ts';
+  attemptFolder,
+  inputStore,
+  type Job,
+  jobFolder,
+  jobStore,
+  type Outcome,
+  readResult,
+  removeWork,
+} from './job-record.ts';
+import { runAttempt } from './job-runner.ts';
 import { withLock } from './lock.ts';
-import { recordStore, type StoredRecord } from './records.ts';
-import { requireProject, requireRevision } from './transaction.ts';
+import { removeLeftover, removeUnrecordedFiles } from './records.ts';
 
 const MAX_UNFINISHED = 20;
 const KEEP_FINISHED = 200;
-const POLL_MS = 100;
+const MAX_INTERRUPTIONS = 3;
+const SAVE_PROGRESS_MS = 5_000;
 const CANCEL_WAIT_MS = 15_000;
 const STOP_WAIT_MS = 5_000;
 
-export const JOB_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled'] as const;
-type JobStatus = (typeof JOB_STATUSES)[number];
+const analysisLimiter = new TaskLimiter(1);
+/** Renders wait in one queue with the exports of the operator's MCP tools. */
+const LANES: Record<JobKind['lane'], typeof acquireExportPermit> = {
+  render: acquireExportPermit,
+  analysis: (signal) => analysisLimiter.acquire(signal),
+};
 
-export interface ExportArguments extends Pick<
-  ExportRequest,
-  'format' | 'codec' | 'name' | 'resolution' | 'fps' | 'startFrame' | 'endFrameExclusive' | 'videoBitrate'
-> {
-  readonly projectId: string;
-  readonly expectedRevision?: string;
-  readonly timelineId?: string;
-}
+type JobRequest = Job['request'];
 
-export interface Job extends StoredRecord {
-  readonly status: JobStatus;
-  /** What the export shows, whatever happens to the project afterwards. */
-  readonly revision: string;
-  readonly timelineId: string;
-  readonly format: 'video' | 'audio';
-  readonly name: string;
-  readonly createdBy: Actor;
-  readonly startedAt?: number;
-  readonly finishedAt?: number;
-  /** 0 to 1. Stored only when the status changes. */
-  readonly progress: number;
-  readonly phase?: string;
-  readonly processedFrames?: number;
-  readonly totalFrames?: number;
-  readonly artifactId?: string;
-  readonly error?: { readonly code: string; readonly message: string; readonly retryable: boolean };
-  /** Recognises a repeated request. Not for clients. */
-  readonly request: ExportArguments;
-}
-
-type Outcome = Pick<Job, 'status' | 'artifactId' | 'error'>;
-
-interface ActiveExport {
-  readonly request: ExportArguments;
+interface ActiveJob {
+  readonly kind: JobKind;
+  readonly request: JobRequest;
   readonly controller: AbortController;
-  /** Rejects when the export is refused; there is no job then. */
-  readonly accepted: Promise<Job>;
-  /** Resolves once the final state is stored, or when the export was refused. */
+  /** Resolves once the final state is stored, once the service has let go of the job, or when it was refused. */
   readonly finished: PromiseWithResolvers<void>;
-  /** The current state, newer than the stored record. Missing until the export is accepted. */
+  /** Rejects when the job is refused; there is none then. */
+  accepted?: Promise<Job>;
+  /** The current state, newer than the stored record. Missing until the job is accepted. */
   job?: Job;
+  /** The last write of the record. They take turns, or an old state could replace a newer one. */
+  saving: Promise<boolean>;
 }
 
-const store = recordStore<Job>('jobs', (value: JsonObject) => (
-  JOB_STATUSES.includes(value.status as JobStatus) && typeof value.createdAt === 'number'
-    ? value as unknown as Job
-    : null
-));
-/** Every export that is not safely on disk as finished. Look here before the store. */
-const active = new Map<string, ActiveExport>();
+/** Every job that is not safely on disk as finished. Look here before the store. */
+const active = new Map<string, ActiveJob>();
 let stopping = false;
 
 const STOPPED = new DOMException('The service is stopping', 'AbortError');
-const INTERRUPTED: Outcome = {
-  status: 'failed',
-  error: {
-    code: 'service_restarted',
-    message: 'The service stopped before this export finished. Start the export again.',
-    retryable: true,
-  },
-};
 
-let startRender: typeof startExportJob = async (body, options) => {
-  const { startExportJob } = await import('../plugins/export-job-submission.ts');
-  return startExportJob(body, options);
-};
+const failed = (code: string, retryable: boolean, message: string): Outcome => ({ status: 'failed', error: { code, message, retryable } });
+const INPUT_LOST = failed('service_restarted', true, 'The service stopped before this job finished, and it cannot go on from there. Start it again.');
+const KEEPS_DYING = failed('interrupted_repeatedly', false, `This job was interrupted ${MAX_INTERRUPTIONS} times, perhaps because it needs more memory than the server has. Use a shorter range or a lower resolution.`);
+const SUBMISSION_UNKNOWN = failed('submission_unknown', false, 'This job sent a paid request and stopped before it knew the result. The request was not sent again. Look at the account of the provider before you repeat the job.');
+const OUTDATED = failed('service_outdated', true, 'OpenChatCut was updated while the service was running. Restart the service, then start the job again.');
 
-/** For the verify, which keeps everything real except the rendering. Returns the previous one. */
-export function replaceRenderer(renderer: typeof startExportJob): typeof startExportJob {
-  const previous = startRender;
-  startRender = renderer;
+let attemptJob = runAttempt;
+
+/** For verifies, which keep everything real except the worker. Returns the previous one. */
+export function replaceAttemptRunner(run: typeof runAttempt): typeof runAttempt {
+  const previous = attemptJob;
+  attemptJob = run;
   return previous;
 }
 
@@ -114,7 +82,7 @@ function isFinished({ status }: Job): boolean {
   return status !== 'queued' && status !== 'running';
 }
 
-function ended({ phase: _phase, ...job }: Job, outcome: Outcome): Job {
+function ended({ phase: _phase, tempDir: _temp, cancelRequested: _cancel, ...job }: Job, outcome: Outcome): Job {
   return {
     ...job,
     ...outcome,
@@ -123,56 +91,13 @@ function ended({ phase: _phase, ...job }: Job, outcome: Outcome): Job {
   };
 }
 
+/** Back in the queue. The next attempt starts from the beginning. */
+function requeued({ phase: _phase, tempDir: _temp, startedAt: _started, processedFrames: _frames, ...job }: Job, interruptions = job.interruptions): Job {
+  return { ...job, status: 'queued', progress: 0, interruptions };
+}
+
 function log(what: string): (error: unknown) => void {
   return (error) => console.error(`[headless] ${what}:`, error);
-}
-
-/** One line without host paths. The scrubber alone misses folders with unusual names. */
-function publicMessage(error: unknown): string {
-  let message = error instanceof Error ? error.message : String(error);
-  for (const directory of [uploadDir(), runtimeProfile().rootDir]) {
-    message = message.replaceAll(directory, '…');
-  }
-  return clientErrorMessage(message.split('\n', 1)[0]).slice(0, 500);
-}
-
-function refusal(error: unknown): ApiError {
-  // The exporter says RangeError when the frames do not fit the timeline.
-  if (error instanceof ExportRequestError || error instanceof RangeError) {
-    return new ApiError('invalid_request', publicMessage(error));
-  }
-  const failure = exportFailureFrom(error);
-  if (failure?.code === 'insufficient_disk_space') return new ApiError('storage_full', failure.message);
-  if (failure?.code === 'export_media_preflight_failed') {
-    return new ApiError(
-      'export_rejected',
-      'Media on this timeline is missing or cannot be read. Import or replace it, then export again.',
-      { issues: (failure.mediaIssues ?? []).slice(0, 50).map(({ message: _message, source: _source, ...where }) => where) },
-    );
-  }
-  // The exporter words this one in Chinese and suggests the browser.
-  if (failure?.code === 'export_resolution_unsupported') {
-    return new ApiError(
-      'export_rejected',
-      'This canvas cannot be scaled exactly to that resolution. Choose another one, or leave it out to keep the canvas size.',
-    );
-  }
-  return new ApiError('export_rejected', publicMessage(error));
-}
-
-function renderError(snapshot: GenerationJobSnapshot | undefined): Job['error'] {
-  const failure = exportFailureFrom(snapshot?.params.exportFailure);
-  if (!failure) {
-    return { code: 'export_failed', message: 'The export stopped unexpectedly. Start it again.', retryable: true };
-  }
-  const { code, retryable } = failure;
-  return {
-    code,
-    message: code === 'export_out_of_memory'
-      ? 'The service ran out of memory while exporting. Export a shorter range or a lower resolution.'
-      : publicMessage(failure.message),
-    retryable,
-  };
 }
 
 /** Resolves when `event` does, when the time is up or when the caller disconnects. */
@@ -185,159 +110,175 @@ async function waitAtMost(event: Promise<unknown>, ms: number, signals: readonly
   timer.abort();
 }
 
-/** Resolves with false instead of throwing: a render must not end because of a bookkeeping error. */
-async function trySave(job: Job): Promise<boolean> {
-  try {
-    await store.write(job);
-    return true;
-  } catch (error) {
-    log(`could not store export ${job.id}`)(error);
-    return false;
-  }
+/** Resolves with false instead of throwing: the work must not end because of a bookkeeping error. */
+function save(entry: ActiveJob): Promise<boolean> {
+  return entry.saving = entry.saving.then(async () => {
+    const job = entry.job!;
+    try {
+      await jobStore.write(job);
+      return true;
+    } catch (error) {
+      log(`could not store job ${job.id}${job.cancelRequested ? ', which would run again after a restart although it was cancelled' : ''}`)(error);
+      return false;
+    }
+  });
 }
 
-/**
- * An earlier run, or a start that was refused late, can leave a generation job with this
- * id. startExportJob would return that one instead of rendering.
- */
-async function clearGenerationJob(id: string): Promise<void> {
-  // Loads Remotion, so only once somebody exports.
-  const { prepareServerExports } = await import('../plugins/export.ts');
-  prepareServerExports();
-  await initializeGenerationJobs();
-  await deleteGenerationJob(id);
-  if (getGenerationJobSnapshot(id)) {
-    throw new ApiError('unavailable', 'An earlier export with this requestId is still stopping. Try again shortly.');
-  }
+function activate(kind: JobKind, request: JobRequest, job?: Job): ActiveJob {
+  return { kind, request, job, controller: new AbortController(), finished: Promise.withResolvers(), saving: Promise.resolve(true) };
 }
 
-/** Freeze the project and queue the render. Rejects with the reason when that is refused. */
-async function accept(
-  id: string,
-  request: ExportArguments,
-  principal: Principal,
-  controller: AbortController,
-): Promise<Job> {
-  const { projectId, expectedRevision, timelineId, ...settings } = request;
-  const { doc, revision } = expectedRevision === undefined
-    ? await requireProject(projectId)
-    : await requireRevision(projectId, expectedRevision);
-  const timeline = doc.timelines.find((candidate) => candidate.id === (timelineId ?? doc.activeTimelineId));
-  if (!timeline) throw new ApiError('not_found', `No timeline ${timelineId ?? ''} in this project.`);
-  if (!timeline.items.length) throw new ApiError('export_rejected', 'This timeline is empty. Add a clip before exporting it.');
-  await clearGenerationJob(id);
-  try {
-    await startRender(
-      { ...settings, state: timeline, project: doc, timelineId: timeline.id, operationId: id },
-      {
-        controller,
-        onRenderFailure: (failure) => log(`export ${id} failed (${failure.stage}/${failure.code})`)(failure.message),
-        onMediaCleanupError: log(`could not remove temporary media of export ${id}`),
-      },
-    );
-  } catch (error) {
-    if (controller.signal.reason === STOPPED) throw serviceStopping();
-    if (controller.signal.aborted) throw new ApiError('conflict', 'This export was cancelled before it started.');
-    throw refusal(error);
-  }
-  const { params, createdAt } = getGenerationJobSnapshot(id)!;
+/** Freeze the input and store the job. Rejects with the reason when the kind refuses it. */
+async function accept({ kind, request, controller: { signal } }: ActiveJob, id: string, principal: Principal): Promise<Job> {
+  const { projectId } = request;
+  const { input, revision, details, leftovers } = await kind.accept(request, signal).catch((error: unknown) => {
+    if (signal.reason === STOPPED) throw serviceStopping();
+    if (signal.aborted) throw new ApiError('conflict', 'This job was cancelled before it started.');
+    throw error;
+  });
+  const createdAt = Date.now();
   const job: Job = {
-    id,
-    projectId,
-    status: 'queued',
-    revision,
-    timelineId: timeline.id,
-    format: params.format as Job['format'],
-    name: params.name as string,
-    createdAt,
-    createdBy: actorOf(principal),
-    progress: 0,
-    totalFrames: params.totalFrames as number,
-    request,
+    id, projectId, kind: kind.name, status: 'queued', revision, ...details, createdAt, createdBy: actorOf(principal),
+    progress: 0, attempt: 0, interruptions: 0, request,
   };
   try {
-    await store.write(job);
+    await inputStore.write({ id, projectId, createdAt, input, leftovers });
+    await jobStore.write(job);
   } catch (error) {
-    controller.abort();
+    await Promise.all(leftovers.map(removeLeftover));
+    await removeWork(job).catch(log(`could not tidy up after job ${id}`));
     throw error;
   }
   return job;
 }
 
-/** The first outcome counts: stopJobs may have given up on a render that ends later. */
-async function finish(entry: ActiveExport, outcome: Outcome): Promise<void> {
-  const job = entry.job = isFinished(entry.job!) ? entry.job! : ended(entry.job!, outcome);
-  // Unsaved, it stays in memory: the record on disk would claim that it still runs.
-  if (await trySave(job)) active.delete(job.id);
-  entry.finished.resolve();
-}
-
-async function outcomeOf(
-  job: Job,
-  snapshot: GenerationJobSnapshot | undefined,
-  signal: AbortSignal,
-): Promise<Outcome> {
-  const { result } = snapshot ?? {};
-  if (result) {
-    try {
-      const { id } = await storeArtifact({
-        projectId: job.projectId,
-        jobId: job.id,
-        revision: job.revision,
-        sourcePath: join(uploadDir(), uploadNameOfSource(result.path)!),
-        name: job.name,
-        media: EXPORT_MEDIA[result.codec as keyof typeof EXPORT_MEDIA],
-      });
-      return { status: 'completed', artifactId: id };
-    } catch (error) {
-      log(`could not keep the result of export ${job.id}`)(error);
-      return {
-        status: 'failed',
-        error: { code: 'artifact_not_stored', message: 'The export finished, but its file could not be stored.', retryable: true },
-      };
-    }
-  }
-  if (signal.aborted) return signal.reason === STOPPED ? INTERRUPTED : { status: 'cancelled' };
-  return { status: 'failed', error: renderError(snapshot) };
-}
-
-/** Mirror the generation job until it ends, then keep its result, drop it and the oldest records. */
-async function follow(entry: ActiveExport, accepted: Job): Promise<void> {
-  const { id, projectId } = accepted;
-  let job = entry.job = accepted;
-  let snapshot = getGenerationJobSnapshot(id);
-  while (snapshot?.status === 'queued' || snapshot?.status === 'running') {
-    const { status, progress, phase, processedFrames, totalFrames = job.totalFrames, timestamps } = snapshot;
-    const started = status !== job.status;
-    job = entry.job = {
-      ...job, status, progress: progress / 100, phase, processedFrames, totalFrames, startedAt: timestamps.startedAt,
+/** One go at the work in a worker of its own. Returns the outcome only if the job cannot go on. */
+async function attempt(entry: ActiveJob): Promise<Outcome | undefined> {
+  const { kind, controller: { signal } } = entry;
+  const release = await LANES[kind.lane](signal).catch(() => undefined);
+  if (!release) return undefined; // Cancelled or stopped while it waited.
+  let tempDir: string | undefined;
+  try {
+    tempDir = await mkdtemp(join(tmpdir(), 'occ-job-'));
+    const job = entry.job = {
+      ...entry.job!, status: 'running', attempt: entry.job!.attempt + 1, startedAt: Date.now(), tempDir,
     };
-    if (started) await trySave(job);
-    await delay(POLL_MS);
-    if (isFinished(entry.job)) return;
-    snapshot = getGenerationJobSnapshot(id);
+    await save(entry);
+    const folder = attemptFolder(job);
+    await removeLeftover(jobFolder(job));
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    // Preparing cannot be stopped, but nobody has to wait for it.
+    signal.throwIfAborted();
+    const aborted = new Promise<never>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+    const env = await Promise.race([kind.prepare?.(job), aborted]) ?? {};
+    let savedAt = 0;
+    const { limit, exit } = await attemptJob({
+      job, folder, env, limits: kind.limits, signal,
+      onProgress(progress) {
+        const isNewPhase = progress.phase !== undefined && progress.phase !== entry.job!.phase;
+        entry.job = { ...entry.job!, ...progress };
+        if (!isNewPhase && Date.now() - savedAt < SAVE_PROGRESS_MS) return;
+        savedAt = Date.now();
+        void save(entry);
+      },
+      async onPaid(paid) {
+        const { paid: before } = entry.job!;
+        entry.job = { ...entry.job!, paid };
+        if (await save(entry)) return;
+        // Not sent then. But one that was accepted stays so, on disk or not.
+        if (paid.state === 'submitting') entry.job = { ...entry.job!, paid: before };
+        throw new Error('not stored');
+      },
+    });
+    if (signal.aborted || await readResult(job)) return undefined;
+    if (limit) return { status: 'failed', error: limit };
+    log(`the worker of job ${job.id} died`)(exit);
+    entry.job = requeued(entry.job!, job.interruptions + 1);
+    await save(entry);
+    return undefined;
+  } catch (error) {
+    return signal.aborted ? undefined : unexpected(error, entry.job!);
+  } finally {
+    if (tempDir) await removeLeftover(tempDir);
+    release();
   }
-  entry.job = { ...job, startedAt: snapshot?.timestamps.startedAt };
-  await finish(entry, await outcomeOf(job, snapshot, entry.controller.signal));
-  await deleteGenerationJob(id);
-  const old = (await store.list(projectId)).filter(isFinished).slice(KEEP_FINISHED);
-  await Promise.all(old.map((record) => store.remove(projectId, record.id)));
 }
 
-function launch(id: string, request: ExportArguments, principal: Principal): ActiveExport {
+function unexpected(error: unknown, { id }: Job): Outcome {
+  const { code, message } = toApiError(error, `job ${id}`);
+  return failed(code, true, message);
+}
+
+/** How a job that has no worker ends, or undefined if it has to run (again). The order matters. */
+async function conclude(job: Job, kind: JobKind): Promise<Outcome | undefined> {
+  // Whatever happened after it, what is in the library is done.
+  const committed = await kind.committed(job);
+  if (committed) return committed;
+  if (job.cancelRequested) return { status: 'cancelled' };
+  const end = await readResult(job);
+  if (end && 'result' in end) return kind.commit(job, end.result, attemptFolder(job));
+  if (job.paid?.state === 'submitting') return SUBMISSION_UNKNOWN;
+  if (end) {
+    log(`job ${job.id} failed`)(end.error.stack ?? end.error.message);
+    return end.error.code === 'service_outdated' ? OUTDATED : { status: 'failed', error: kind.failure(end.error) };
+  }
+  if (!await inputStore.read(job.projectId, job.id)) return INPUT_LOST;
+  return job.interruptions >= MAX_INTERRUPTIONS ? KEEPS_DYING : undefined;
+}
+
+async function finish(entry: ActiveJob, outcome: Outcome): Promise<void> {
+  const job = entry.job = ended(entry.job!, outcome);
+  const { id, projectId } = job;
+  const isSaved = await save(entry);
+  // Unsaved, it stays in memory: the record on disk would claim that it still runs.
+  if (isSaved) active.delete(id);
+  entry.finished.resolve();
+  await removeLeftover(jobFolder(job)); // Large, and never needed again.
+  if (!isSaved) return;
+  await removeWork(job);
+  const old = (await jobStore.list(projectId)).filter(isFinished).slice(KEEP_FINISHED);
+  await Promise.all(old.map((record) => jobStore.remove(projectId, record.id)));
+}
+
+/** End the job, or let go of it if the service stops. False if it has to run (again). */
+async function settle(entry: ActiveJob, known?: Outcome): Promise<boolean> {
+  const job = entry.job!;
+  const outcome = known && job.paid ? SUBMISSION_UNKNOWN : known ?? await conclude(job, entry.kind).catch((error: unknown) => unexpected(error, job));
+  if (outcome) {
+    await finish(entry, outcome).catch(log(`could not tidy up after job ${job.id}`));
+    return true;
+  }
+  if (entry.controller.signal.reason !== STOPPED) return false;
+  // Not an interruption: the next service runs it as if it had waited all the time.
+  entry.job = requeued(entry.job!);
+  await save(entry);
+  active.delete(job.id);
+  entry.finished.resolve();
+  return true;
+}
+
+async function follow(entry: ActiveJob): Promise<void> {
+  while (!await settle(entry, await attempt(entry)));
+}
+
+function launch(kind: JobKind, id: string, request: JobRequest, principal: Principal): ActiveJob {
   if (stopping) throw serviceStopping();
   const unfinished = [...active.values()].filter((entry) => (
     entry.request.projectId === request.projectId && !(entry.job && isFinished(entry.job))
   ));
   if (unfinished.length >= MAX_UNFINISHED) {
-    throw new ApiError('conflict', `This project already has ${MAX_UNFINISHED} unfinished exports. Try again when one has finished, or cancel one.`);
+    throw new ApiError('conflict', `This project already has ${MAX_UNFINISHED} unfinished jobs. Try again when one has finished, or cancel one.`);
   }
-  const controller = new AbortController();
-  const accepted = accept(id, request, principal, controller);
-  const entry: ActiveExport = { request, controller, accepted, finished: Promise.withResolvers() };
+  const entry = activate(kind, request);
+  entry.accepted = accept(entry, id, principal);
   active.set(id, entry);
-  accepted.then(
-    (job) => follow(entry, job).catch(log(`could not tidy up after export ${id}`)),
+  entry.accepted.then(
+    (job) => {
+      entry.job = job;
+      return follow(entry);
+    },
     () => {
       active.delete(id);
       entry.finished.resolve();
@@ -346,29 +287,32 @@ function launch(id: string, request: ExportArguments, principal: Principal): Act
   return entry;
 }
 
-/** Repeating a request with the same id returns its job instead of exporting twice. */
-export async function startExport(
-  request: ExportArguments,
+/** Repeating a request with the same id returns its job instead of doing the work twice. */
+export async function startJob(
+  kindName: string,
+  request: JobRequest,
   principal: Principal,
   id: string = randomUUID(),
 ): Promise<Job> {
-  // Only claiming the id needs a turn. Accepting an export can take minutes.
-  const known = await withLock(`export:${id}`, async () => (
-    active.get(id) ?? await store.read(request.projectId, id) ?? launch(id, request, principal)
+  const kind = JOB_KINDS.get(kindName)!;
+  // Only claiming the id needs a turn. Accepting a job can take minutes.
+  const known = await withLock(`job:${id}`, async () => (
+    active.get(id) ?? await jobStore.read(request.projectId, id) ?? launch(kind, id, request, principal)
   ));
-  if (!isDeepStrictEqual(known.request, request)) {
-    throw new ApiError('conflict', 'This requestId already belongs to a different export. Use a new one.');
+  const isActive = 'controller' in known;
+  if ((isActive ? known.kind.name : known.kind) !== kindName || !isDeepStrictEqual(known.request, request)) {
+    throw new ApiError('conflict', 'This requestId already belongs to a different job. Use a new one.');
   }
-  return 'accepted' in known ? known.job ?? known.accepted : known;
+  return isActive ? known.job ?? known.accepted! : known;
 }
 
-function activeIn(projectId: string, jobId: string): ActiveExport | undefined {
+function activeIn(projectId: string, jobId: string): ActiveJob | undefined {
   const entry = active.get(jobId);
   return entry?.request.projectId === projectId ? entry : undefined;
 }
 
-async function currentJob(projectId: string, jobId: string, entry?: ActiveExport): Promise<Job> {
-  const job = entry?.job ?? await store.read(projectId, jobId);
+async function currentJob(projectId: string, jobId: string, entry?: ActiveJob): Promise<Job> {
+  const job = entry?.job ?? await jobStore.read(projectId, jobId);
   if (!job) throw new ApiError('not_found', `No job ${jobId} in this project.`);
   return job;
 }
@@ -387,58 +331,71 @@ export async function getJob(
 export async function listJobs(projectId: string): Promise<readonly Job[]> {
   // Collected before reading the disk, so that a job which ends meanwhile is not shown as running.
   const live = new Map([...active].filter(([, { request }]) => request.projectId === projectId));
-  return (await store.list(projectId)).map((job) => live.get(job.id)?.job ?? job);
+  return (await jobStore.list(projectId)).map((job) => live.get(job.id)?.job ?? job);
 }
 
-export async function cancelJob(projectId: string, jobId: string): Promise<Job> {
+/** Needs the scope with which this kind of job is started. */
+export async function cancelJob(projectId: string, jobId: string, { scopes }: Principal): Promise<Job> {
   const entry = activeIn(projectId, jobId);
-  if (entry) {
-    entry.controller.abort();
-    await waitAtMost(entry.finished.promise, CANCEL_WAIT_MS);
-    if (entry.job && !isFinished(entry.job)) {
-      throw new ApiError('unavailable', 'The export is still stopping. Read it again with get_job.');
-    }
+  if (!entry) return currentJob(projectId, jobId);
+  const { kind: { name, scope }, controller, finished } = entry;
+  if (!scopes.includes(scope)) {
+    throw new ApiError('forbidden', `Cancelling a job of the kind "${name}" needs a key with the "${scope}" scope.`);
+  }
+  if (entry.job && !isFinished(entry.job)) {
+    // First, so that a crash from here on cannot start it again.
+    entry.job = { ...entry.job, cancelRequested: true };
+    await save(entry);
+  }
+  controller.abort();
+  await waitAtMost(finished.promise, CANCEL_WAIT_MS);
+  if (entry.job && !isFinished(entry.job)) {
+    throw new ApiError('unavailable', 'The job is still stopping. Read it again with get_job.');
   }
   return currentJob(projectId, jobId, entry);
 }
 
-async function removeStaleRenders(): Promise<void> {
-  const failed = log('could not remove an unfinished render');
-  await cleanupStaleExportFiles(uploadDir(), {
-    shouldRetain: retainUnresolvedExportRecovery,
-    onError: (_path, error) => failed(error),
-  }).catch(failed);
-}
-
-/** Settle what a previous run left unfinished: completed if its file was stored, else failed and retryable. */
+/** Take over the unfinished jobs of a previous run, and remove what the others left. Nothing runs yet. */
 export async function recoverJobs(): Promise<void> {
   stopping = false;
-  for (const projectId of await store.projectIds()) {
-    const interrupted = (await store.list(projectId)).filter((job) => !isFinished(job));
-    if (!interrupted.length) continue;
-    const stored = new Map((await artifactStore.list(projectId)).map(({ id, jobId }) => [jobId, id]));
-    await Promise.all(interrupted.map((job) => {
-      const artifactId = stored.get(job.id);
-      const entry: ActiveExport = {
-        request: job.request, controller: new AbortController(), accepted: Promise.resolve(job), finished: Promise.withResolvers(), job,
-      };
-      active.set(job.id, entry);
-      return finish(entry, artifactId ? { status: 'completed', artifactId } : INTERRUPTED);
-    }));
+  active.clear();
+  for (const projectId of await jobStore.projectIds()) {
+    for (const job of await jobStore.list(projectId)) {
+      const kind = JOB_KINDS.get(job.kind); // Missing if a newer version was here before.
+      if (isFinished(job) || !kind) continue;
+      if (job.tempDir) {
+        await killProcesses(job.tempDir);
+        await removeLeftover(job.tempDir);
+      }
+      const isInterrupted = job.status === 'running';
+      active.set(job.id, activate(kind, job.request, isInterrupted ? requeued(job, job.interruptions + 1) : job));
+    }
   }
-  await removeStaleRenders();
-  // A file from minutes ago may belong to an editor that is rendering right now. Look again later.
-  setTimeout(() => void removeStaleRenders(), EXPORT_JOB_RETENTION_MS).unref();
+  for (const projectId of await inputStore.projectIds()) {
+    for (const id of await inputStore.ids(projectId)) {
+      const job = await jobStore.read(projectId, id);
+      if (!job || isFinished(job)) await removeWork({ projectId, id });
+    }
+  }
+  await removeUnrecordedFiles(inputStore);
 }
 
-/** Stop running work on shutdown and record why. */
+/**
+ * Finish or go on with what recoverJobs() found, the oldest first. Only when everything else has been
+ * recovered: finishing a job stores artifacts and edits.
+ */
+export function resumeJobs(): void {
+  const waiting = [...active.values()].sort((left, right) => left.job!.createdAt - right.job!.createdAt);
+  void (async () => {
+    for (const entry of waiting) if (!await settle(entry)) void follow(entry);
+  })();
+}
+
+/** Stop the workers on shutdown. The next service goes on with their jobs. */
 export async function stopJobs(): Promise<void> {
   stopping = true;
   for (const { controller } of active.values()) controller.abort(STOPPED);
+  // A result that is being stored may take longer. The next service then finds what became of it.
   await waitAtMost(Promise.all([...active.values()].map(({ finished }) => finished.promise)), STOP_WAIT_MS);
-  await Promise.all([...active].map(([id, entry]) => {
-    // A finished render that is still being stored may yet succeed. recoverJobs will know.
-    const storing = getGenerationJobSnapshot(id)?.status === 'succeeded';
-    return entry.job && !storing && finish(entry, INTERRUPTED);
-  }));
+  await Promise.all([...active.values()].map((entry) => entry.job && isFinished(entry.job) && save(entry)));
 }

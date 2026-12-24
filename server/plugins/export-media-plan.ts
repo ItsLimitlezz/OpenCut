@@ -23,7 +23,7 @@ import {
 } from '../media-dir.ts';
 import { resolveProductAsset } from '../product-assets.ts';
 import { safePublicFetch } from '../safe-public-fetch.ts';
-import { materializeExportReferences } from './export-reference-materialization.ts';
+import { materializedReference, materializeExportReferences } from './export-reference-materialization.ts';
 
 const MAX_MATERIALIZED_MEDIA_BYTES = 10 * 1024 * 1024 * 1024;
 const MIME_EXTENSIONS: Readonly<Record<string, string>> = {
@@ -261,10 +261,11 @@ async function checkLocalReference(
   const uploadPrefix = '/media/uploads/';
   if (pathname.startsWith(uploadPrefix)) {
     const name = pathname.slice(uploadPrefix.length);
-    if (!isSafeUploadName(name)) {
+    const materialized = materializedReference(options.uploadDirectory, name);
+    if (!materialized && !isSafeUploadName(name)) {
       return issueFor(reference, 'unsupported_source', `Media upload name is unsafe: ${reference.source}`);
     }
-    const local = options.resolveUpload(name);
+    const local = materialized ?? options.resolveUpload(name);
     if (local) {
       const readable = await readableFile(local);
       options.signal?.throwIfAborted();

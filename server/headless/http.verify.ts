@@ -437,8 +437,8 @@ await mcp.close();
 
 // Starting settles what an earlier run left behind; closing stops the exports.
 const [jobId, orphanId] = [randomUUID(), randomUUID()];
-await recordStore<StoredRecord & { status: string }>('jobs', () => null)
-  .write({ id: jobId, projectId: project.id, createdAt: 1, status: 'running' });
+await recordStore<StoredRecord & { status: string; request: object }>('jobs', () => null)
+  .write({ id: jobId, projectId: project.id, createdAt: 1, status: 'running', request: { projectId: project.id } });
 const orphanedRender = join(artifactStore.directory(project.id), `${orphanId}.mp4`);
 await writeFile(orphanedRender, 'half');
 const orphanedUpload = join(uploads.directory(project.id), orphanId);
@@ -484,7 +484,7 @@ mock.timers.enable({ apis: ['setInterval'] });
 await api.start();
 assert.equal(await claim('next'), 'claimed');
 assert.throws(claimLibrary, { code: 'conflict' });
-const { job } = await result('get_job', { projectId: project.id, jobId });
+const { job } = await result('get_job', { projectId: project.id, jobId, waitSeconds: 20 });
 assert.equal(job.status, 'failed');
 assert.equal(job.error.code, 'service_restarted');
 for (const path of [orphanedRender, orphanedUpload, orphanedMedia, unfinishedRecord]) assert(!existsSync(path), path);

@@ -6,29 +6,34 @@
 //   occ.mjs        cli/main.ts: `occ remote`, on Node built-ins alone, so this one
 //                  file can be copied to another machine
 //   occ-local.mjs  cli/router.ts: every other command, loaded by occ.mjs on demand
+//   job-worker.mjs server/headless/job-worker.ts: the process in which occ-local.mjs runs a job
 //
-// Neither is split further. A chunk loaded later could come from a newer build than
-// the service that is running.
+// None is split further. A chunk loaded later could come from a newer build than
+// the service that is running. The worker is loaded later, so both carry the id of their build.
 //
 // packages: 'external' keeps node_modules out of the bundle: @remotion/renderer,
 // @modelcontextprotocol/sdk, ffmpeg-static and friends carry native binaries and
 // resolved paths that must stay real files on disk — the same reasoning as the
 // desktop main build (scripts/…/build-desktop-main inside package.json).
 import { build } from 'esbuild';
+import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outdir = resolve(process.argv[2] ?? resolve(root, 'cli-dist'));
 
+const buildId = randomUUID();
+
 const bundle = (entry, name, options) => build({
-  entryPoints: [resolve(root, 'cli', entry)],
+  entryPoints: [resolve(root, entry)],
   outfile: resolve(outdir, name),
   bundle: true,
   platform: 'node',
   format: 'esm',
   packages: 'external',
   sourcemap: true,
+  define: { 'process.env.OCC_BUILD_ID': JSON.stringify(buildId) },
   ...options,
 });
 
@@ -40,7 +45,8 @@ const routerInSecondFile = {
 };
 
 await Promise.all([
-  bundle('main.ts', 'occ.mjs', { banner: { js: '#!/usr/bin/env node' }, plugins: [routerInSecondFile] }),
-  bundle('router.ts', 'occ-local.mjs'),
+  bundle('cli/main.ts', 'occ.mjs', { banner: { js: '#!/usr/bin/env node' }, plugins: [routerInSecondFile] }),
+  bundle('cli/router.ts', 'occ-local.mjs'),
+  bundle('server/headless/job-worker.ts', 'job-worker.mjs'),
 ]);
-process.stdout.write(`[build:cli] ${outdir}/occ.mjs and occ-local.mjs\n`);
+process.stdout.write(`[build:cli] ${outdir}/occ.mjs, occ-local.mjs and job-worker.mjs\n`);

@@ -6,13 +6,13 @@ export const API_PREFIX = '/api/headless/v1';
 /** Largest piece of an upload that one request may carry. */
 export const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
 
-/** What a machine key may do. Each operation needs exactly one of these. */
+/** What a machine key may do. Each operation needs one of these. */
 export const SCOPES = [
   'read', // Read projects, timelines, versions, proposals, jobs; download artifacts.
   'create', // Create projects.
   'import', // Browse the approved media roots and import files from them.
   'upload', // Upload media and import it.
-  'edit', // Apply edits; save, restore and delete versions.
+  'edit', // Apply edits; start and cancel jobs that edit; save, restore and delete versions.
   'propose', // Submit an edit for review without applying it.
   'review', // Approve or reject proposed edits.
   'export', // Start and cancel exports, delete artifacts.
@@ -47,6 +47,8 @@ export interface Operation<Args = JsonObject> {
   readonly name: string;
   readonly description: string;
   readonly scope: Scope;
+  /** A key with this scope may call it too. run() must then check what exactly the key may do. */
+  readonly otherScope?: Scope;
   /**
    * project: takes a projectId, which the dispatcher checks before run().
    * library: refused to keys that are limited to one project.

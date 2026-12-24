@@ -20,6 +20,11 @@ function configuredConcurrency(value, cores) {
   return null;
 }
 
+/** The memory this process may use: a container is often allowed less than its host has. */
+export function usableMemory() {
+  return Math.min(totalmem(), process.constrainedMemory() || Infinity);
+}
+
 /**
  * Use most of the CPU during export while leaving one or two logical cores for
  * Electron and the OS. Remotion's default is 50% (capped at 8), which leaves a
@@ -27,7 +32,7 @@ function configuredConcurrency(value, cores) {
  */
 export function resolveRenderConcurrency({
   cores = availableParallelism(),
-  memoryBytes = totalmem(),
+  memoryBytes = usableMemory(),
   composition, frameRange,
   override = process.env.OPENCHATCUT_RENDER_CONCURRENCY,
 } = {}) {
