@@ -187,7 +187,8 @@ try {
   await press('menu');
   assert.deepEqual((await log()).filter((line) => /send|window/.test(line)), ['send:qW '], 'Enter reaches the field and not the editor');
   assert.equal(await value('#note'), '');
-  await press('ls', 'menu');
+  assert.equal(await exists('.hh-osk'), false, 'a sent message uncovers its answer');
+  await press('a', 'ls', 'menu');
   assert.equal(await value('#note'), '\n', 'with shift it is a new line');
   await press('b');
   assert.deepEqual([await exists('.hh-osk'), await focus()], [false, 'note']);
