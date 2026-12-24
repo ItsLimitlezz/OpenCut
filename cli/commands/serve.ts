@@ -18,7 +18,7 @@ import { loopbackHost, trustedLoopback } from '../../server/project-store-http-a
 import { runtimeProfile } from '../../server/runtime-profile.ts';
 import { seedKeystore } from '../../server/keystore.ts';
 import { authorizedRoots } from '../../server/local-path-import.ts';
-import { uploadDir, uploadReadDirs } from '../../server/media-dir.ts';
+import { isCustomUploadDir, uploadDir, uploadReadDirs } from '../../server/media-dir.ts';
 import { setUploadsDirProvider } from '../../server/plugins/export-rendering.ts';
 import { initializeSqliteProjectStore } from '../../server/storage/sqlite-store.ts';
 // @ts-expect-error — plain .mjs render pipeline has no .d.ts
@@ -97,6 +97,8 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
   if (failures.length) throw new CliError(failures.map(check => `${check.name}: ${check.hint}`).join('\n'));
   await initializeSqliteProjectStore(); // Open and migrate the store before advertising readiness.
   setUploadsDirProvider(uploadDir);
+  // A new library has none, and is not ready without. A folder of the operator's own may be a disk that is missing.
+  if (!isCustomUploadDir()) await mkdir(uploadDir(), { recursive: true });
   // The desktop can display an ephemeral token. An unattended bridge needs a
   // stable token that it can read independently after a service restart.
   if (!process.env.OPENCHATCUT_MCP_TOKEN?.trim()) {
