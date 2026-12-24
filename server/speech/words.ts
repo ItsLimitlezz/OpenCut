@@ -49,8 +49,8 @@ const OUTSIDE_SPEECH_MS = 300;
 const SHORTEST_WORD_MS = 20;
 
 const SPLIT_CHARACTER = /(?:[\xC2-\xF4]|[\xE0-\xF4][\x80-\xBF]|[\xF0-\xF4][\x80-\xBF]{2})$/;
-/** "[Music]" and "(bell)" describe a sound. */
-const SOUND_NOTE = /^[[(（【].*[\])）】]$/su;
+/** "[Music]" and "(bell) (bell)" describe sounds. "(laughs) Thanks (applause)" also holds speech. */
+const SOUND_NOTE = /^(?:\s*[[(（【][^\])）】]*[\])）】])+$/u;
 
 export function parseVadSpans(output: string): Span[] {
   const count = /Detected (\d+) speech segments/.exec(output)?.[1];

@@ -70,10 +70,12 @@ assert.deepEqual(
 // Whisper fills silence and noise with text.
 assert.deepEqual(texts(alignWords(heard('en',
   [[' [', 0, 100], ['Music', 0, 100], [']', 0, 100]],
-  [[' (', 0, 100], ['bell', 0, 100], [')', 0, 100]],
+  [[' (', 0, 100], ['bell', 0, 100], [')', 0, 100], [' (', 0, 100], ['bell', 0, 100], [')', 0, 100]],
   [[` ${'!'.repeat(40)}`, 0, 100]],
   [[' Real', 0, 900], [' Invented', 2_000, 3_500]],
 ), [{ start: 0, end: 2_000 }], 0)), ['Real']);
+assert.deepEqual(texts(alignWords(heard('en', [[' (laughs)', 0, 300], [' Thanks', 0, 600], [' (applause)', 0, 900]]),
+  [{ start: 0, end: 2_000 }], 0)), ['(laughs)', 'Thanks', '(applause)'], 'speech between two notes stays');
 // Words pushed together at one moment stay in order, each with a length.
 const crowded = alignWords(heard('en', [[' a', 0, 1_990], [' b', 0, 1_990], [' c', 0, 1_800]]), [{ start: 0, end: 2_000 }], 0);
 assert.deepEqual(texts(crowded), ['a', 'b', 'c']);

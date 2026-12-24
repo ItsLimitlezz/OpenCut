@@ -35,6 +35,11 @@ if (mode === 'language') { console.error("error: unknown language 'xx'\\n" + 'us
 if (mode === 'crash') { console.error('out of luck'); process.exit(3); }
 if (mode === 'killed') process.kill(process.pid, 'SIGKILL');
 console.error('whisper_print_progress_callback: progress =  50%');
+if (mode === 'assert' || (mode === 'assert-short' && ms === 1400)) {
+  console.error('whisper_print_progress_callback: progress =  99%');
+  console.error('WHISPER_ASSERT: whisper.cpp:8957: filter_width < a->ne[2]');
+  process.kill(process.pid, 'SIGABRT');
+}
 if (mode === 'hang' || (mode === 'hang-short' && ms < 1500)) return void setInterval(() => {}, 1000);
 writeFileSync(value('-of') + '.json', JSON.stringify({ result: { language: value('-l') === 'auto' ? 'en' : value('-l') },
   transcription: [{ text: ' part ' + ms, tokens: [
@@ -121,6 +126,17 @@ process.env.FAKE_SPANS = '[[300,1300]]';
 await transcribe({ workDir });
 process.env.FAKE_SPANS = '[[300,1300],[11500,12900]]';
 assert.equal(takeCalls().length, 1, 'the part that has sound in the other file is recognised anew');
+
+// whisper.cpp aborts on audio of an unlucky length. Silence behind it helps, and moves no word.
+process.env.FAKE_WHISPER = 'assert-short';
+const steps: number[] = [];
+const padded = await transcribe({ file: source, onProgress: ({ phase, progress: step }) => { if (phase === 'recognition') steps.push(step); } });
+assert.deepEqual(padded.words.map(({ start }) => start), result.words.map(({ start }) => start));
+assert.deepEqual(takeCalls().map(({ ms }) => ms), [1_700, 1_400, 1_900]);
+assert.deepEqual(steps, steps.toSorted((a, b) => a - b), 'nor does the second try set the progress back');
+process.env.FAKE_WHISPER = 'assert';
+await fails(transcribe(), 'recognition_failed', /whisper-cli failed \(SIGABRT\): .*filter_width/s);
+assert.equal(takeCalls().length, 2, 'one more try, not more');
 
 // 5. Cancelled: the program and its unfinished files are gone, a finished part stays.
 const running = (pid: number) => {

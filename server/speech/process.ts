@@ -69,11 +69,11 @@ export async function runSpeechTool(command: string, args: string[], options: {
       throw new SpeechError('timeout', `${tool} made no progress for ${Math.round(stallMs / 60_000)} minutes and was stopped. `
         + 'Try again when the server is less busy.');
     }
-    if (killedBy) {
-      throw new SpeechError('recognition_failed', `${tool} was stopped by ${killedBy}. `
+    if (killedBy === 'SIGKILL') {
+      throw new SpeechError('recognition_failed', `${tool} was stopped by SIGKILL. `
         + 'The server probably ran out of memory: free some, or choose a smaller speech model.');
     }
-    if (code !== 0) throw new SpeechError(failure, `${tool} failed (${code}): ${stderr.trim().slice(-600)}`);
+    if (code !== 0) throw new SpeechError(failure, `${tool} failed (${code ?? killedBy}): ${stderr.trim().slice(-600)}`);
     return stdout;
   } finally {
     clearTimeout(stall);

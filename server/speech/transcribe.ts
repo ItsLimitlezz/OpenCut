@@ -82,7 +82,8 @@ async function recognise(
 ): Promise<Recognition> {
   const part = join(tools.scratch, 'part.wav');
   const seconds = (ms: number) => (ms / 1000).toFixed(3);
-  await writeAudio(audio, ['-ss', seconds(batch.start), '-t', seconds(batch.end - batch.start)], [], part, tools.signal);
+  const range = ['-ss', seconds(batch.start), '-t', seconds(batch.end - batch.start)];
+  await writeAudio(audio, range, [], part, tools.signal);
   // Named after all that decides the result, so a changed source or model never meets old words.
   const name = createHash('sha256')
     .update(JSON.stringify([tools.model.sha256, language, RECOGNITION_FLAGS]))
@@ -94,7 +95,8 @@ async function recognise(
 
   const output = join(tools.scratch, 'part');
   let log = '';
-  await runSpeechTool(whisperCliBin(), [
+  let reached = 0;
+  const run = () => runSpeechTool(whisperCliBin(), [
     '-m', tools.model.path, '-f', part, '-of', output, '-l', language,
     '-t', String(Math.min(MOST_THREADS, ffmpegThreadCount())),
     '-dtw', tools.model.tier.replaceAll('-', '.'), ...RECOGNITION_FLAGS,
@@ -103,9 +105,19 @@ async function recognise(
     onStderr: (tail) => {
       log = tail;
       const percent = Array.from(tail.matchAll(/progress =\s*(\d+)%/g)).at(-1)?.[1];
-      if (percent) onProgress(Number(percent) / 100);
+      reached = Math.max(reached, Number(percent ?? 0) / 100);
+      onProgress(reached);
     },
   });
+  try {
+    await run();
+  } catch (error) {
+    // whisper.cpp aborts when about a tenth of a second remains after its last full window. The same
+    // audio always fails, and some silence behind it makes that window longer.
+    if (!log.includes('WHISPER_ASSERT')) throw error;
+    await writeAudio(audio, range, ['-af', 'apad=pad_dur=0.5'], part, tools.signal);
+    await run();
+  }
   const recognition = await readRecognition(`${output}.json`);
   if (!recognition) {
     // whisper-cli reports success after refusing a language.
