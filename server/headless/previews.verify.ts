@@ -1,4 +1,4 @@
-import { contextFor, createTestProject, principal, refused, TEST_ROOT } from './test-library.ts';
+import { contextFor, createTestProject, refused, TEST_ROOT, webPrincipal } from './test-library.ts';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { existsSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ console.error = () => undefined;
 const { id: projectId } = await createTestProject();
 const dispatcher = createDispatcher(editorMediaOperations);
 const prepare = (names: string[], profile: LightProfile) => (
-  dispatcher.dispatch('prepare_previews', { projectId, names, profile }, contextFor(principal(['read'], projectId))) as unknown as Promise<{ ready: string[]; preparing: string[] }>);
+  dispatcher.dispatch('prepare_previews', { projectId, names, profile }, contextFor(webPrincipal(['read'], projectId))) as unknown as Promise<{ ready: string[]; preparing: string[] }>);
 const previews = () => (existsSync(join(uploadDir(), '.preview')) ? readdirSync(join(uploadDir(), '.preview')).sort() : []);
 const unfinished = () => previews().filter((name) => name.includes('.tmp.'));
 

@@ -2,6 +2,7 @@
 export default {
   '登录已失效。请重新登录，再次选择同一文件即可从中断处继续。': 'La sessione è terminata. Accedi di nuovo e scegli lo stesso file per riprendere da dove si era interrotto.',
   '你没有向此项目上传素材的权限。': 'Non hai il permesso di caricare media in questo progetto.',
+  '你现在只能查看此工程，因此无法添加素材。': 'Ora puoi solo visualizzare questo progetto, quindi non puoi aggiungere media.',
   '服务器磁盘空间不足，无法存放此文件。': 'Sul server non c’è spazio sufficiente per questo file.',
   '服务器不支持此文件类型。请选择常见的视频、音频或图片文件。': 'Il server non accetta questo tipo di file. Scegli un formato video, audio o immagine comune.',
   '已离开项目，上传已暂停。返回项目后再次选择同一文件即可继续。': 'Hai lasciato il progetto e il caricamento è in pausa. Torna al progetto e scegli di nuovo lo stesso file per riprendere.',

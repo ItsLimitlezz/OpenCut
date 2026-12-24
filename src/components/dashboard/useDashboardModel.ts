@@ -15,6 +15,7 @@ export interface DashboardProps {
   onDelete: (id: string) => Promise<void>;
   onExport: (id: string, name: string) => Promise<string>;
   onImport: (file: File) => Promise<string>;
+  onRestore: (id: string) => Promise<void>;
 }
 
 export type DashboardDialog = 'settings' | 'shortcuts' | 'mcp' | 'cleanup';

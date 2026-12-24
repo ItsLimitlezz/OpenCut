@@ -16,3 +16,5 @@ export function activeSession(projectId?: string): ProjectSession | null {
 export function mayChangeProject(): boolean {
   return active?.getState().canEdit ?? true;
 }
+
+export const mayExport = (): boolean => !active?.getState().isViewer;

@@ -251,8 +251,9 @@ export const projectIndexCoordinator = new ProjectIndexCoordinator(
   (index) => idbSet(INDEX_KEY, index),
 );
 
-function readIndex(): Promise<ProjectMeta[]> {
-  return hostedPage() ? listHostedProjects() : projectIndexCoordinator.read();
+/** The operations of a server leave out deleted projects. Those are only in its store. */
+function readIndex(includeDeleted: boolean): Promise<ProjectMeta[]> {
+  return hostedPage() && !includeDeleted ? listHostedProjects() : projectIndexCoordinator.read();
 }
 
 function mutateProjectIndex<T>(
@@ -265,7 +266,7 @@ function mutateProjectIndex<T>(
  * Soft-deleted projects are hidden unless `includeDeleted: true`. */
 export async function listProjects(opts?: { includeDeleted?: boolean }): Promise<ProjectMeta[]> {
   try {
-    const all = await readIndex();
+    const all = await readIndex(!!opts?.includeDeleted);
     const filtered = opts?.includeDeleted ? all : all.filter((m) => !m.deletedAt);
     return filtered.sort((a, b) => b.updatedAt - a.updatedAt);
   } catch (error) {
@@ -408,7 +409,7 @@ export async function duplicateProject(id: string, name?: string): Promise<Proje
   const doc = await loadProject(id);
   if (!doc) return null;
   // Allow duplicating soft-deleted sources too (copy is active).
-  const src = (await readIndex()).find((m) => m.id === id);
+  const src = (await readIndex(false)).find((m) => m.id === id);
   const copyName = (name?.trim() || `[Copy] ${src?.name ?? '工程'}`);
   return createProject(copyName, doc, src?.description ? { description: src.description } : undefined);
 }

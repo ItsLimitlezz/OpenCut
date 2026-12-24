@@ -20,6 +20,8 @@ export interface ChatComposerProps {
   codexReasoningOverride?: CodexReasoningOverride;
   onCodexReasoningOverrideChange: (value: CodexReasoningOverride | undefined) => void;
   enhancing: boolean;
+  /** The stored conversation has been read. A message sent before that would be lost. */
+  ready: boolean;
   running: boolean;
   mode: ChatMode;
   onModeChange: (mode: ChatMode) => void;

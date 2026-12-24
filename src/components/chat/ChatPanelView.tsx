@@ -240,8 +240,8 @@ function ComposerInput({ controller }: { controller: ChatPanelController }) {
   return <ChatComposer
     value={composer.input} onChange={actions.onComposerChange}
     onSubmit={actions.submit} onStop={agent.stop}
-    onEnhance={actions.runEnhance} enhancing={composer.enhancing} running={agent.running}
-    mode={composer.mode} onModeChange={composer.setMode}
+    onEnhance={actions.runEnhance} enhancing={composer.enhancing}
+    ready={agent.hydrated} running={agent.running} mode={composer.mode} onModeChange={composer.setMode}
     autoApply={composer.autoApply} onAutoApplyChange={composer.setAutoApply}
     agentSettings={composer.agentSettings} patchAgent={composer.patchAgent}
     codexReasoningOverride={composer.codexReasoningOverride}

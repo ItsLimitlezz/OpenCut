@@ -71,7 +71,7 @@ const windowOf = (user: string, id: string, storage?: ReturnType<typeof memoryDr
   ada.line.isDown = true;
   ada.edit('offline');
   await pass(10_000);
-  assert.deepEqual(ada.session.getState(), { canEdit: true, notice: { kind: 'offline', unsaved: true }, conflict: null });
+  assert.deepEqual(ada.session.getState(), { canEdit: true, isViewer: false, notice: { kind: 'offline', unsaved: true }, conflict: null });
   assert.equal([...ada.storage.drafts.values()].length, 1);
   assert.equal(await after(2_000, ada.session.flush(1_000)), false);
   assert.equal(ada.session.isKept, true);
@@ -90,7 +90,7 @@ for (const choice of ['copy', 'server'] as const) {
   const ada = await windowOf('Ada', id);
   ada.line.isDown = true;
   ada.edit('from Ada');
-  await pass(2_000);
+  await pass(10_000);
   const bob = await windowOf('Bob', id);
   bob.edit('from Bob');
   await pass(1_000);
@@ -118,6 +118,7 @@ for (const choice of ['copy', 'server'] as const) {
     assert.equal(ada.session.getState().canEdit, true);
   }
   await pass(2_000);
+  assert.equal(ada.notice, undefined, 'the lost connection is history');
   assert.equal(stored(id), 'from Bob');
   assert.equal(ada.storage.drafts.size, 0);
   ada.session.close();
@@ -263,7 +264,7 @@ for (const visitor of [false, true]) {
   roles.delete('Bob');
   server.notify();
   await pass(1_000);
-  assert.deepEqual(bob.session.getState(), { canEdit: false, notice: { kind: 'no-access' }, conflict: null });
+  assert.deepEqual(bob.session.getState(), { canEdit: false, isViewer: false, notice: { kind: 'no-access' }, conflict: null });
   roles.set('Bob', 'viewer');
   await pass(31_000);
   assert.equal(bob.notice, 'viewer');
@@ -321,7 +322,7 @@ for (const visitor of [false, true]) {
   ada.line.isLoggedOut = true;
   ada.edit('late');
   await pass(2_000);
-  assert.deepEqual(ada.session.getState(), { canEdit: false, notice: { kind: 'logged-out', unsaved: true }, conflict: null });
+  assert.deepEqual(ada.session.getState(), { canEdit: false, isViewer: false, notice: { kind: 'logged-out', unsaved: true }, conflict: null });
   assert.equal(ada.session.isKept, true);
   ada.session.close();
   const again = await windowOf('Ada', id, ada.storage);

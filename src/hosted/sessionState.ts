@@ -40,6 +40,8 @@ export type Notice =
 
 export interface SessionState {
   readonly canEdit: boolean;
+  /** May never change or export this project, whoever else has it open. */
+  readonly isViewer: boolean;
   readonly notice: Notice | null;
   /** Set while the dialog is open. */
   readonly conflict: Conflict | null;
@@ -72,6 +74,7 @@ export function stateOf(facts: SessionFacts): SessionState {
   const { access, isViewer, writer, conflict, conflictHidden } = facts;
   return {
     canEdit: !isViewer && !writer && !conflict && access === 'ok',
+    isViewer,
     notice: noticeOf(facts),
     conflict: conflictHidden ? null : conflict,
   };

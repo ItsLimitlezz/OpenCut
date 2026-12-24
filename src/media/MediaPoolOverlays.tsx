@@ -44,7 +44,7 @@ interface BlankMediaMenuActionsProps {
   type: MediaTypeFilter;
   onPaste: () => void;
   onSelectAll: () => void;
-  onUpload: () => void;
+  onUpload?: () => void;
   onSemanticSearch?: () => void;
   onMobileUpload?: () => void;
   onCreateFolder: () => void;
@@ -61,7 +61,7 @@ export function BlankMediaMenuActions(props: BlankMediaMenuActionsProps) {
     <hr />
     {props.onSemanticSearch && <button type="button" onClick={props.onSemanticSearch}>{t('本地语义搜索')}</button>}
     {props.onMobileUpload && <button type="button" onClick={props.onMobileUpload}>{t('手机传素材')}</button>}
-    <button type="button" onClick={props.onUpload}>{t('上传素材')}</button>
+    {props.onUpload && <button type="button" onClick={props.onUpload}>{t('上传素材')}</button>}
     <button type="button" onClick={props.onCreateFolder}>{t('新建文件夹')}</button>
     <button type="button" onClick={props.onViewToggle}>{t(props.view === 'grid' ? '切换到列表视图' : '切换到网格视图')}</button>
     <label><span>{t('排序')}</span><select aria-label={t('素材排序')} value={props.sort} onChange={(event) => props.onSort(event.target.value as MediaSortKey)}>

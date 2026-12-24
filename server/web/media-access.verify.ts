@@ -4,7 +4,7 @@ import type { JsonObject } from '../headless/contract.ts';
 import { getStoredEntry, setStoredEntry } from '../plugins/project-store.ts';
 import { applyEdit } from '../headless/transaction.ts';
 import { loadOfflineStoredProject } from '../external-agent/offline-project-store.ts';
-import { assertReadableMedia, findMedia, mayReadMedia, mediaIn, projectWithMedia, recordMedia } from './media-access.ts';
+import { assertReadableMedia, findMedia, mediaIn, projectWithMedia, recordMedia } from './media-access.ts';
 import { accountsOf, grantsOf, person, useInProject } from './media-test.ts';
 
 const [alice, bob, viewer, root] = [person('alice'), person('bob'), person('viewer'), person('root', true)];
@@ -17,7 +17,7 @@ const grants = grantsOf([
 ]);
 const accounts = accountsOf(grants);
 const video = (src: string): JsonObject => ({ kind: 'video', src });
-const may = (user: typeof alice, name: string) => mayReadMedia(accounts, user, name);
+const may = (user: typeof alice, name: string) => projectWithMedia(accounts, user, name).then((id) => id !== null);
 
 const doc = await useInProject(mine.id, [video('/media/uploads/own.mp4')]);
 await useInProject(theirs.id, [video('/media/uploads/secret.mp4')]);
@@ -30,7 +30,6 @@ const withClips = (...clips: JsonObject[]) => ({ ...doc, timelines: [{ ...doc.ti
   assert.equal(await may(bob, 'secret.mp4'), true);
   assert.equal(await may(alice, 'secret.mp4'), false);
   assert.equal(await may(bob, 'own.mp4'), false);
-  assert.equal(await may(root, 'secret.mp4'), true);
   // To add something to the library takes more than reading.
   assert.equal(await projectWithMedia(accounts, viewer, 'own.mp4', 'upload'), null);
   assert.equal(await projectWithMedia(accounts, alice, 'own.mp4', 'upload'), mine.id);

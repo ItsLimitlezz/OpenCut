@@ -23,10 +23,12 @@ const { useSyncExternalStore } = react;
 react.useSyncExternalStore = (subscribe, read) => useSyncExternalStore(subscribe, read, read);
 const isAdmin = role === 'admin';
 const own = role === 'own';
+const emptyStorage = { length: 0, key: () => null, getItem: () => null, setItem() {}, removeItem() {} };
 const page = JSON.stringify({ user: { id: 'u1', login: 'vera', name: 'Vera', isAdmin } });
 Object.assign(globalThis, {
   window: globalThis,
   location: { hash: '#/editor/p1', origin: 'http://occ.invalid', search: '' },
+  localStorage: emptyStorage, sessionStorage: emptyStorage, indexedDB: {},
   addEventListener() {}, removeEventListener() {},
   document: {
     querySelector: (selector: string) => (!own && selector.includes(HOSTED_META) ? { getAttribute: () => page } : null),

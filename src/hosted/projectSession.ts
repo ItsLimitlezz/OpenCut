@@ -30,7 +30,7 @@ export class ProjectSession {
   private readonly closed = new AbortController();
   private readonly listeners = new Set<() => void>();
   private readonly feed = new DocumentFeed();
-  private state: SessionState = { canEdit: false, notice: null, conflict: null };
+  private state: SessionState = { canEdit: false, isViewer: false, notice: null, conflict: null };
 
   private doc!: ProjectDoc;
   private name = '';
@@ -107,8 +107,7 @@ export class ProjectSession {
       isViewer: this.role === 'viewer',
       writer: this.writer,
       unsaved: this.unsaved,
-      conflict: this.conflict,
-      conflictHidden: this.conflictHidden,
+      conflict: this.conflict, conflictHidden: this.conflictHidden,
       isOffline: this.saveFailures > 1 || this.follower.failures > 1,
       refusal: this.refusal,
     });
@@ -251,7 +250,6 @@ export class ProjectSession {
     while (this.unsaved && !this.conflict && this.access === 'ok' && !this.closed.signal.aborted) {
       try {
         await this.saveOnce();
-        this.saveFailures = 0;
         this.publish();
         if (this.unsaved) await this.naps.sleep(SAVE_AFTER_MS); // The person goes on changing things.
       } catch (error) {
@@ -281,6 +279,7 @@ export class ProjectSession {
   private saved(doc: ProjectDoc | undefined, revision: string): void {
     this.revision = revision;
     this.sent = [];
+    this.saveFailures = 0;
     this.refusal = undefined;
     if (doc) this.options.onSaved?.(doc);
     if (this.doc === doc) {
@@ -447,6 +446,7 @@ export class ProjectSession {
   private discard(): void {
     this.unsaved = false;
     this.sent = [];
+    this.saveFailures = 0;
     this.refusal = undefined;
     void this.draft.forget();
     this.setConflict(null);

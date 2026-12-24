@@ -49,6 +49,10 @@ export async function storeKeyOfPrincipal(scopes: readonly Scope[]): Promise<voi
   writeFileSync(join(folder, `${id}.json`), JSON.stringify({ id, name, scopes, createdAt: 1, secretSha256: '0'.repeat(64) }));
 }
 
+/** Somebody who is logged in to the web editor. */
+export const webPrincipal = (scopes: readonly Scope[], projectId?: string): Principal => (
+  { ...principal(scopes, projectId), id: 'user:verify' });
+
 export function contextFor(caller: Principal, signal = new AbortController().signal): OperationContext {
   return { principal: caller, signal };
 }

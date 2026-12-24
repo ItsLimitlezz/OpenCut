@@ -38,7 +38,7 @@ export function ChatComposer(props: ChatComposerProps) {
   const skillName = (s: { name: string; nameZh: string }): string =>
     localizedCatalogText(s.name, s.nameZh);
   const {
-    value, onChange, onSubmit, onStop, onEnhance, enhancing, running, mode, onModeChange,
+    value, onChange, onSubmit, onStop, onEnhance, enhancing, ready, running, mode, onModeChange,
     autoApply, onAutoApplyChange, contextUsage, selecting, onToggleSelecting,
     creativeMode, onCreativeModeChange, references, onInsertRef,
     selectedRefs = [], onRemoveRef, onPasteFiles, onDropFiles, pasting, pendingAttachmentCount = 0,
@@ -127,7 +127,7 @@ export function ChatComposer(props: ChatComposerProps) {
     });
   };
   const attachmentsPending = hasPendingComposerAttachment(pasting, pendingAttachmentCount);
-  const canSend = !!value.trim() && !running && !attachmentsPending && modelReady;
+  const canSend = !!value.trim() && ready && !running && !attachmentsPending && modelReady;
   const canEnhance = !!value.trim() && !enhancing && !running && !attachmentsPending && modelReady;
   const pendingReason = t('请等待附件导入完成。');
   const sendTitle = attachmentsPending

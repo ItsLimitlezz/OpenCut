@@ -1,4 +1,4 @@
-import { contextFor, createTestProject, MEDIA_ROOT, principal, refused, TEST_ROOT, writeWav } from './test-library.ts';
+import { contextFor, createTestProject, MEDIA_ROOT, refused, TEST_ROOT, webPrincipal, writeWav } from './test-library.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ const { id: projectId, revision } = await createTestProject();
 const { id: otherProject } = await createTestProject('Other');
 const dispatcher = createDispatcher([...uploadOperations, ...editorMediaOperations]);
 const call = (name: string, args: JsonObject, project = projectId) => (
-  dispatcher.dispatch(name, { projectId: project, ...args }, contextFor(principal(['read', 'upload'], project))));
+  dispatcher.dispatch(name, { projectId: project, ...args }, contextFor(webPrincipal(['read', 'upload'], project))));
 const publish = (uploadId: string) => call('publish_upload', { uploadId }) as unknown as Promise<PublishedFile>;
 const nameOf = ({ src }: PublishedFile) => src.slice('/media/uploads/'.length);
 const library = () => (existsSync(uploadDir()) ? readdirSync(uploadDir(), { recursive: true }).map(String).filter((name) => !name.startsWith('.preview')).sort() : []);
@@ -108,7 +108,7 @@ let first: PublishedFile;
   await refuse(list, 'import_failed');
   assert(logged.some((line) => line.includes('could not publish')));
   assert.equal(((await call('get_upload', { uploadId: list })).upload as Upload).status, 'ready');
-  await refused(dispatcher.dispatch('publish_upload', { projectId, uploadId: list }, contextFor(principal(['read'], projectId))), 'forbidden');
+  await refused(dispatcher.dispatch('publish_upload', { projectId, uploadId: list }, contextFor(webPrincipal(['read'], projectId))), 'forbidden');
   assert.deepEqual(library(), files);
 }
 

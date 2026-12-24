@@ -1,7 +1,7 @@
 import { startUiLocaleSync } from '../i18n/localeSync';
 import { t } from '../i18n/locale';
 import { useCallback, useEffect, useState } from 'react';
-import { mayUseProviders, onOwnMachine } from '../hosted/availability';
+import { mayUseProviders } from '../hosted/availability';
 import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels, applyLocalTranscriptionReady } from '../agent/capabilities';
 import { fetchCodexModels, fetchCodexStatus } from '../agent/codex/client';
 import { fetchCopilotModels, fetchCopilotStatus } from '../agent/copilot/client';
@@ -134,12 +134,15 @@ export async function syncAgentBackends(isActive: () => boolean): Promise<void> 
       savedCodexModel = models.CODEX_MODEL;
       savedCodexReasoningEffort = models.CODEX_REASONING_EFFORT;
       savedClaudeCodeModel = models.CLAUDE_CODE_MODEL;
+      // They may have been saved in another browser, or by another admin.
+      if (hostedPage()) (await import('../transcript/savedSettings')).applyTranscriptionSettings(models);
       if (models.COPILOT_MODEL || loadAgentModelPref()?.startsWith('copilot:')) {
         void syncCopilotBackend(isActive, models.COPILOT_MODEL, models.COPILOT_REASONING_EFFORT);
       }
     }
-    // The stored language belongs to one person. On a server everybody has their own, kept in the browser.
-    if (onOwnMachine()) startUiLocaleSync(models?.UI_LOCALE);
+    // On a server everybody has their own language in the browser. This one is for the messages of the server
+    // about what only admins do, so the last of them decides.
+    startUiLocaleSync(models?.UI_LOCALE);
   }
   // Detached like the Copilot probe: `claude --version` plus `claude auth
   // status` can take seconds, and configured API/Codex models must stay usable

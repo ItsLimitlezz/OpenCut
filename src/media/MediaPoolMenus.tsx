@@ -9,6 +9,7 @@ import { toggleMediaView } from './mediaView';
 import { assetCanTranscribe } from '../transcript/transcribe-jobs';
 import { isTimelineMediaAssetKind } from '../editor/mediaTypes';
 import { mayUseProviders, onOwnMachine } from '../hosted/availability';
+import { mayChangeProject } from '../hosted/activeSession';
 
 interface FolderMenuContext {
   folder?: MediaFolder;
@@ -138,7 +139,7 @@ function MediaBlankMenu({ blank: context }: Pick<MediaPoolMenusProps, 'blank'>) 
     onSelectAll={() => { context.setSelected((selected) => toggleVisibleAssetSelection(selected, context.visibleIds)); close(); }}
     onSemanticSearch={mayUseProviders() ? () => { context.openSemanticSearch(); close(); } : undefined}
     onMobileUpload={onOwnMachine() ? () => { context.openMobileUpload(); close(); } : undefined}
-    onUpload={() => { context.inputRef.current?.click(); close(); }}
+    onUpload={mayChangeProject() ? () => { context.inputRef.current?.click(); close(); } : undefined}
     onCreateFolder={() => { context.createFolder(); close(); }}
     onViewToggle={() => { context.setView(toggleMediaView); close(); }}
     onSort={(value) => { context.setSort(value); close(); }}

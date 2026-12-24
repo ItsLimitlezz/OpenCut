@@ -7,11 +7,11 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { openBrowser } from '@remotion/renderer';
 import { HOSTED_META } from '../../shared/hosted-editor';
 import { isolateVerifyHome } from '../../shared/verify-home';
 import type { ProjectDoc } from '../editor/types';
 import { transferVerifyDoc } from '../persist/projectTransferVerifyFixtures';
+import { offlineBrowser, openTestBrowser, pageBuild, until } from './testBrowser';
 import { TestServer } from './testServer';
 
 const root = await mkdtemp(join(tmpdir(), 'occ-hosted-page-'));
@@ -35,12 +35,7 @@ const namesOf = (id: string) => server.projects.get(id)!.doc.timelines.map(({ na
 
 // ── the server ──────────────────────────────────────────────────────────────
 
-// Building takes most of the time, so a finished build can be given.
-const dist = process.env.HOSTED_PAGE_DIST ?? join(root, 'dist');
-if (!process.env.HOSTED_PAGE_DIST) {
-  const { build } = await import('vite');
-  await build({ configFile: 'config/vite.config.ts', logLevel: 'error', build: { outDir: dist, emptyOutDir: true } });
-}
+const dist = await pageBuild(root);
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 let isDown = false;
 
@@ -80,11 +75,6 @@ const origin = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
 
 // ── the browser ─────────────────────────────────────────────────────────────
 
-const browser = await openBrowser('chrome', {
-  browserExecutable: process.env.CC_BROWSER_EXECUTABLE || null,
-  chromiumOptions: { gl: 'swangle' },
-});
-
 /** Notes every name that the page reads or writes outside the storage of its person. */
 function watchStorage(): void {
   const seen: string[] = [];
@@ -105,52 +95,8 @@ function watchStorage(): void {
   };
 }
 
-async function newWindow(): Promise<BrowserWindow> {
-  const page = await browser.newPage({
-    context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => undefined,
-  });
-  await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
-  await page.evaluateOnNewDocument(watchStorage);
-  return new BrowserWindow(page);
-}
-
-type Page = Awaited<ReturnType<typeof browser.newPage>>;
-
-class BrowserWindow {
-  private readonly page: Page;
-  constructor(page: Page) { this.page = page; }
-
-  goto(path: string) { return this.page.goto({ url: `${origin}${path}`, timeout: 30_000 }); }
-  run<Args extends unknown[], Result>(task: (...args: Args) => Result, ...args: Args) {
-    return this.page.evaluate(task as never, ...args as unknown as never[]) as Promise<Awaited<Result>>;
-  }
-
-  text(): Promise<string> { return this.run(() => document.body.innerText).catch(() => ''); }
-
-  async shows(expected: string | RegExp): Promise<void> {
-    await until(async () => {
-      const text = await this.text();
-      return typeof expected === 'string' ? text.includes(expected) : expected.test(text);
-    }, async () => `The page does not show ${String(expected)}, but:\n${(await this.text()).slice(0, 1_500)}`);
-  }
-
-  /** Clicks what a person would, by its words. */
-  async click(words: string): Promise<void> {
-    await until(() => this.run((label) => {
-      const found = [...document.querySelectorAll('button, [role=button], div, span')]
-        .filter((element) => element.textContent?.trim() === label).at(-1) as HTMLElement | undefined;
-      found?.click();
-      return found !== undefined;
-    }, words), async () => `Nothing says ${words}, but:\n${(await this.text()).slice(0, 1_500)}`);
-  }
-
-  close() { return this.page.close(); }
-}
-
-async function until(condition: () => Promise<boolean> | boolean, explain: () => Promise<string> | string): Promise<void> {
-  for (const end = Date.now() + 20_000; Date.now() < end; await sleep(100)) if (await condition()) return;
-  assert.fail(await explain());
-}
+const browser = await openTestBrowser(await offlineBrowser(root), origin, watchStorage);
+const { newWindow } = browser;
 const serverHas = (id: string, count: number) => until(() => namesOf(id).length === count, () => `The server has ${namesOf(id).join()}.`);
 
 try {
@@ -251,7 +197,7 @@ try {
   assert.deepEqual(server.forbidden, [], 'nothing of this browser is merged into the server');
   await Promise.all([ada.close(), bob.close()]);
 } finally {
-  await browser.close({ silent: true });
+  await browser.close();
   http.closeAllConnections();
   http.close();
   await rm(root, { recursive: true, force: true });

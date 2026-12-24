@@ -6,6 +6,7 @@ import {
   duplicateProject,
   randomProjectName,
   renameProject,
+  restoreProject,
 } from '../persist/projectStore';
 import { buildProjectExport, importProjectPackage } from '../persist/projectTransfer';
 import { emptyProjectDoc, navigateTo } from './appShell';
@@ -20,6 +21,7 @@ export interface DashboardActions {
   onDelete: (id: string) => Promise<void>;
   onExport: (id: string, name: string) => Promise<string>;
   onImport: (file: File) => Promise<string>;
+  onRestore: (id: string) => Promise<void>;
 }
 
 function downloadBlob(blob: Blob, filename: string): void {
@@ -76,5 +78,6 @@ export function useDashboardActions(refresh: () => Promise<void>): DashboardActi
     onDelete: async (id) => { await purgeProjectCascade(id); refresh(); },
     onExport: (id, name) => exportProject(t, id, name),
     onImport: (file) => importProject(t, file, refresh),
+    onRestore: async (id) => { if (await reported(restoreProject(id))) await refresh(); },
   };
 }

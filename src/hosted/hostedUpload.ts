@@ -229,8 +229,9 @@ function explained(error: unknown): unknown {
 }
 
 /**
- * Sends a file into the media library of the open project. The document does not change: that is the
- * editor's part. Leaving the project pauses it; choosing the same file there goes on.
+ * Sends a file into the media library of the open project, or of `projectId`, which need not be open. The
+ * document does not change: that is the editor's part. Leaving the open project pauses it; choosing the same
+ * file there goes on.
  */
 export async function uploadHostedFile(
   file: File,
@@ -255,7 +256,7 @@ export async function uploadHostedFile(
     },
   }]);
   const leave = () => {
-    if (location.hash.includes(projectId)) return;
+    if (options.projectId || location.hash.includes(projectId)) return;
     controller.abort(new HostedUploadError(t('已离开项目，上传已暂停。返回项目后再次选择同一文件即可继续。')));
   };
   globalThis.addEventListener?.('hashchange', leave);

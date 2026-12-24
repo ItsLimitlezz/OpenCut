@@ -2,6 +2,7 @@
 export default {
   '登录已失效。请重新登录，再次选择同一文件即可从中断处继续。': 'You are logged out. Log in again, then choose the same file to go on where it stopped.',
   '你没有向此项目上传素材的权限。': 'You are not allowed to upload media to this project.',
+  '你现在只能查看此工程，因此无法添加素材。': 'You can only view this project now, so media cannot be added.',
   '服务器磁盘空间不足，无法存放此文件。': 'The server has too little disk space for this file.',
   '服务器不支持此文件类型。请选择常见的视频、音频或图片文件。': 'The server does not take this type of file. Choose a common video, audio or image file.',
   '已离开项目，上传已暂停。返回项目后再次选择同一文件即可继续。': 'You left the project, so the upload is paused. Go back to it and choose the same file again to go on.',

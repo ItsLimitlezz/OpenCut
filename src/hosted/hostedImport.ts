@@ -9,50 +9,10 @@ import type { ProjectMeta } from '../persist/projectStoreCoordinators';
 import type { StagedProjectImport } from '../persist/projectTransfer';
 import type { ProjectDoc } from '../editor/types';
 import { windowId } from './drafts';
-import { callOperation, HEADLESS_API, hostedHeaders, OperationError } from './headlessClient';
+import { callOperation } from './headlessClient';
 import { hostedPage } from './hostedMode';
 import { createHostedProject, updateHostedProject } from './hostedProjects';
-import { codeOf, retryAfter } from './retry';
-
-/** What the server takes at once: UPLOAD_CHUNK_BYTES in server/headless/contract.ts. */
-const CHUNK_BYTES = 8 * 1024 * 1024;
-const TRIES = 6;
-
-interface Upload { readonly id: string; readonly receivedBytes: number }
-
-/** Returns how much the server has. */
-async function putChunk(projectId: string, { id, receivedBytes }: Upload, blob: Blob): Promise<number> {
-  const response = await fetch(`${HEADLESS_API}/uploads/${projectId}/${id}?offset=${receivedBytes}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/octet-stream', ...hostedHeaders() },
-    body: blob.slice(receivedBytes, receivedBytes + CHUNK_BYTES),
-  }).catch((error: unknown) => { throw new OperationError('offline', String(error)); });
-  const reply = await response.json().catch(() => null) as
-    { result?: { upload: Upload }; error?: { code: string; message: string } } | null;
-  if (reply?.result) return reply.result.upload.receivedBytes;
-  throw new OperationError(reply?.error?.code ?? 'offline', reply?.error?.message ?? `The server did not answer (${response.status}).`);
-}
-
-async function upload(projectId: string, blob: Blob, fileName: string, sha256: string): Promise<string> {
-  let { upload: current } = await callOperation<{ upload: Upload }>('create_upload', {
-    projectId, fileName, sizeBytes: blob.size,
-  });
-  const { id: uploadId } = current;
-  for (let failures = 0; current.receivedBytes < blob.size;) {
-    try {
-      current = { id: uploadId, receivedBytes: await putChunk(projectId, current, blob) };
-      failures = 0;
-    } catch (error) {
-      failures += 1;
-      if (codeOf(error) !== 'offline' || failures === TRIES) throw error;
-      await new Promise((resolve) => { setTimeout(resolve, retryAfter(failures)); });
-      // The chunk may have arrived and only the answer got lost.
-      ({ upload: current } = await callOperation<{ upload: Upload }>('get_upload', { projectId, uploadId }).catch(() => ({ upload: current })));
-    }
-  }
-  await callOperation('complete_upload', { projectId, uploadId, sha256 });
-  return (await callOperation('publish_upload', { projectId, uploadId })).src;
-}
+import { uploadHostedFile } from './hostedUpload';
 
 async function saveInto(projectId: string, doc: ProjectDoc): Promise<void> {
   const clientId = await windowId();
@@ -76,10 +36,10 @@ export async function importToServer(
     const project = await createHostedProject(staged.name, empty);
     try {
       const replacements = new Map<string, string>();
-      for (const { src, tempSrc, sha256 } of media.entries) {
+      for (const { src, tempSrc } of media.entries) {
         const record = await idbGet(tempSrc);
         if (!record) throw new Error('This browser ran out of space for the media of the package. Free some, then import it again.');
-        replacements.set(src, await upload(project.id, record.blob, record.name, sha256));
+        replacements.set(src, (await uploadHostedFile(new File([record.blob], record.name), undefined, { projectId: project.id })).src);
       }
       const doc = rewriteProjectMediaSrcs(staged.doc, replacements);
       const create = async () => {

@@ -99,7 +99,7 @@ export function useHostedProject(projectId: string, attempt: number): HostedProj
   return load;
 }
 
-const NO_SESSION: SessionState = { canEdit: true, notice: null, conflict: null };
+const NO_SESSION: SessionState = { canEdit: true, isViewer: false, notice: null, conflict: null };
 const unsubscribed = () => () => undefined;
 
 export function useSessionState(): SessionState {

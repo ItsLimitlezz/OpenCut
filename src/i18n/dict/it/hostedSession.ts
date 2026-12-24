@@ -30,5 +30,7 @@ export default {
   '打开工程': 'Apri progetto',
   '无法打开工程': 'Impossibile aprire il progetto',
   '已将「{name}」移到服务器的回收站': '"{name}" spostato nel cestino del server',
+  '回收站': 'Cestino',
+  '回收站是空的': 'Il cestino è vuoto',
   '移到服务器的回收站': 'Sposta nel cestino del server',
 } satisfies Record<string, string>;

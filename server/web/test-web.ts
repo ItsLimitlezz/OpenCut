@@ -49,7 +49,7 @@ export interface Call {
   readonly method?: string;
   /** Of these, null leaves one out that a browser would send. */
   readonly headers?: Record<string, string | null | undefined>;
-  readonly body?: object | string;
+  readonly body?: object | string | Buffer;
   /** Sends the body only then. */
   readonly after?: Promise<unknown>;
   /** Gets the answer once it begins, for one that does not end. */
@@ -86,6 +86,6 @@ export function webClient(port: number) {
       });
       req.once('error', reject);
       if (after) req.flushHeaders();
-      void Promise.resolve(after).then(() => req.end(typeof body === 'object' ? JSON.stringify(body) : body));
+      void Promise.resolve(after).then(() => req.end(typeof body === 'object' && !Buffer.isBuffer(body) ? JSON.stringify(body) : body));
     }));
 }

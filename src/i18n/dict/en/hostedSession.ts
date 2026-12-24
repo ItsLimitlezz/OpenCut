@@ -30,5 +30,7 @@ export default {
   '打开工程': 'Open project',
   '无法打开工程': 'The project could not be opened',
   '已将「{name}」移到服务器的回收站': 'Moved “{name}” to the trash on the server',
+  '回收站': 'Trash',
+  '回收站是空的': 'The trash is empty',
   '移到服务器的回收站': 'Move to the trash on the server',
 } satisfies Record<string, string>;

@@ -10,7 +10,7 @@ let loggedIn = 'ada';
 /** Whose requests end without an answer after the server did what they ask. */
 let losesAnswerOf = '';
 Object.assign(globalThis, {
-  document: { querySelector: () => ({ getAttribute: () => JSON.stringify(page) }) },
+  document: { querySelector: () => ({ getAttribute: () => JSON.stringify(page) }), documentElement: {} },
   sessionStorage: { getItem: () => null, setItem: () => undefined },
   fetch: async (url: string, init?: RequestInit) => {
     if (isDown) throw new TypeError('no connection');
@@ -23,7 +23,7 @@ Object.assign(globalThis, {
   },
 });
 // Not before now: the stores decide when they load whether they belong to a server.
-const { TestServer } = await import('./testServer');
+const { ServerError, TestServer } = await import('./testServer');
 const server = new TestServer();
 const store = await import('../persist/projectStore');
 const versions = await import('../persist/versionStore');
@@ -111,7 +111,7 @@ assert.equal(await store.loadCreativeMode(imported.meta.id), 'trailer');
 const count = server.projects.size;
 const { run } = server;
 server.run = (user, name, args, signal) => (
-  name === 'publish_upload' ? Promise.reject(new Error('disk')) : run.call(server, user, name, args, signal)
+  name === 'publish_upload' ? Promise.reject(new ServerError('storage_full')) : run.call(server, user, name, args, signal)
 );
 await assert.rejects(importProjectPackage(packageOf('/media/uploads/source.bin')));
 server.run = run;

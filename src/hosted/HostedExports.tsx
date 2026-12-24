@@ -8,10 +8,12 @@ import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useT } from '../i18n/locale';
 import { theme } from '../theme';
 import { deleteHostedExport, listHostedExports, type HostedArtifact } from './hostedExport';
+import { useSessionState } from './useHostedProjectSession';
 
 /** The finished exports of a project. They are on the server, so every browser and every member sees them. */
 export function HostedExports({ projectId }: { projectId: string }) {
   const t = useT();
+  const { isViewer } = useSessionState();
   const [open, setOpen] = useState(false);
   const [exports, setExports] = useState<readonly HostedArtifact[] | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -64,9 +66,9 @@ export function HostedExports({ projectId }: { projectId: string }) {
                   <a href={downloadPath} download style={{ ...folderBtn, textDecoration: 'none' }}>
                     <Icon name="download" size={14} />{t('下载')}
                   </a>
-                  <button type="button" onClick={() => void remove(id)} style={{ ...folderBtn, color: theme.danger }}>
+                  {!isViewer && <button type="button" onClick={() => void remove(id)} style={{ ...folderBtn, color: theme.danger }}>
                     {confirmId === id ? t('确认删除') : t('删除')}
-                  </button>
+                  </button>}
                 </div>
               ))}
             </div>

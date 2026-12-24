@@ -122,6 +122,17 @@ Close the browser and open the address again. There is no warning now.
 
 Install this file only on devices of people who trust you. Whoever controls your server could use its certificate to pretend to be other websites to these devices. The private part never leaves the server.
 
+## Work in the editor
+
+- **Change machines whenever you like.** Your changes are saved while you work. On the next machine, open the project: it is as you left it, with the playhead in the same place.
+- **One window edits at a time.** Others who have the project open see your changes as you make them. *Take over* lets them go on in your place. If a window still has changes that the server does not know, it asks what to do with them, and can save them as a copy.
+- **Without a network** you can go on editing in a window that is open. Your changes stay in that browser and are saved when the connection is back. Uploads go on by themselves too.
+- **Exports are made on the server.** You can close the window. The file waits for you, and for everybody else in the project, under *Export History*.
+- **Deleted projects** go to the *Trash* above the project list, where you can restore them. They stay there and keep their space on the disk.
+- **Language, colours and shortcuts** are yours alone, and each browser keeps its own.
+
+Drafts for JianYing and exports of single motion graphics are only in the desktop app.
+
 ## Add people
 
 Everybody gets an account of their own:
@@ -140,8 +151,8 @@ occ_server user grant ben "Summer trip" --role editor
 
 | Role | What the person can do in this project |
 | --- | --- |
-| `viewer` | Watch it and look around. |
-| `editor` | Also edit, upload and export. |
+| `viewer` | Watch it, look around and download finished exports. |
+| `editor` | Also edit, upload, export, rename and delete. |
 | `owner` | Also approve or reject what an agent proposes. |
 
 An **admin** (`user add ... --admin`) opens every project and uses everything that costs money or needs your keys, such as Claude and the generation of images, video and voices. Nobody else can. Make somebody an admin only if you would also give them your keys.

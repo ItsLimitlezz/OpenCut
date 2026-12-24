@@ -42,7 +42,7 @@ Object.defineProperty(globalThis, 'localStorage', {
   },
 });
 
-// Mirrors SettingsDialog.syncLocalAsrModel: the saved setting is only persisted
+// Mirrors syncLocalAsrModel in savedSettings.ts: the saved setting is only persisted
 // when the catalog recognises it. The source guard below keeps the mirror honest.
 const syncLocalAsrModel = (saved: string | undefined): void => {
   if (isAsrModelTier(saved ?? '')) storage.set('cc.asrModel', saved ?? '');
@@ -50,7 +50,7 @@ const syncLocalAsrModel = (saved: string | undefined): void => {
 
 // Both ends of the selection path must validate through the shared catalog
 // predicate rather than an inline list of tier literals.
-for (const file of ['SettingsDialog.tsx', '../../transcript/deviceProfile.ts']) {
+for (const file of ['../../transcript/savedSettings.ts', '../../transcript/deviceProfile.ts']) {
   const source = readFileSync(new URL(file, import.meta.url), 'utf8');
   assert.match(source, /isAsrModelTier/, `${file} must validate tiers against the catalog`);
   for (const entry of ASR_MODELS) {

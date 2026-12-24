@@ -190,6 +190,7 @@ export class TestServer {
         this.uploads.set(id, { name: String(args.fileName), size: Number(args.sizeBytes), bytes: new Uint8Array() });
         return { upload: { id, receivedBytes: 0 } };
       }
+      case 'list_uploads': return { uploads: [] };
       case 'get_upload': return { upload: { id: args.uploadId, receivedBytes: this.uploads.get(String(args.uploadId))!.bytes.length } };
       case 'complete_upload': return {};
       case 'publish_upload': return { src: `/media/uploads/${String(args.uploadId)}.bin`, contentHash: '', name: '', metadata: {} };

@@ -119,7 +119,7 @@ export async function recordMedia(projectId: string, name: string): Promise<void
   });
 }
 
-/** The project through which this person reads a file, or null. An admin needs none: see mayReadMedia. */
+/** The project through which this person reads a file, or null. An admin needs none. */
 export async function projectWithMedia(
   accounts: Accounts,
   user: WebUser,
@@ -131,10 +131,6 @@ export async function projectWithMedia(
     return role !== null && ROLE_SCOPES[role].includes(scope);
   });
   return (await findMedia([name], projects)).get(name) ?? null;
-}
-
-export async function mayReadMedia(accounts: Accounts, user: WebUser, name: string): Promise<boolean> {
-  return user.isAdmin || await projectWithMedia(accounts, user, name) !== null;
 }
 
 /**
