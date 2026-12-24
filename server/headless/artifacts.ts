@@ -39,7 +39,8 @@ export function artifactFile({ projectId, id, name }: Pick<Artifact, 'projectId'
   return join(artifactStore.directory(projectId), `${id}${extname(name)}`);
 }
 
-function downloadName(name: string, extension: string): string {
+/** `name` without what does not belong in a file name. */
+export function downloadName(name: string, extension: string): string {
   const visible = name.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '_').replace(/^[.\s]+/, '');
   const base = exportFilename(visible, extension).slice(0, -extension.length - 1);
   // `stream` drops a character that the limit cuts in half.

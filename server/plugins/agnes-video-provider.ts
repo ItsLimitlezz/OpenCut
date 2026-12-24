@@ -3,6 +3,7 @@
 import { proxyDispatcher } from '../outbound-proxy.ts';
 import type { RegisterGenerationProviderTask } from './generation-jobs.ts';
 import { mediaDataUrl } from './video-media.ts';
+import { VideoProviderError } from './video-provider-error.ts';
 import type { ValidVideoRequest } from './video-validation.ts';
 
 type FetchInit = Parameters<typeof fetch>[1] & { dispatcher?: unknown };
@@ -32,9 +33,9 @@ async function providerError(response: Response): Promise<string> {
 
 async function requestJson(url: string, init: RequestInit): Promise<Record<string, unknown>> {
   const response = await fetchWithProxy(url, init);
-  if (!response.ok) throw new Error(await providerError(response));
+  if (!response.ok) throw new VideoProviderError(await providerError(response), response.status);
   const data = await response.json() as Record<string, unknown>;
-  if (typeof data.code === 'number' && data.code !== 0) throw new Error(String(data.message ?? `video provider failed (${data.code})`));
+  if (typeof data.code === 'number' && data.code !== 0) throw new VideoProviderError(String(data.message ?? `video provider failed (${data.code})`), 500);
   return data;
 }
 

@@ -3,13 +3,13 @@
 // record is the truth about how much arrived; bytes in the file beyond that count as
 // never sent.
 import { randomUUID } from 'node:crypto';
-import { appendFile, mkdir, truncate, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, stat, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sha256File } from '../../shared/node-content-hash.ts';
 import { directoryMediaKind } from '../directory-watch-import.ts';
 import { isSafeUploadName } from '../media-dir.ts';
 import { readNormalizeDestinationSpace } from '../media-normalization-space.ts';
-import { syncDirectory } from '../plugins/project-store-durable.ts';
+import { linkOrCopyFile, syncDirectory } from '../plugins/project-store-durable.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import { actorOf, ApiError, UPLOAD_CHUNK_BYTES, type Actor, type Principal } from './contract.ts';
 import { withLock } from './lock.ts';
@@ -26,6 +26,8 @@ export interface Upload extends StoredRecord {
   readonly createdBy: Actor;
   /** Set once the upload is complete. */
   readonly sha256?: string;
+  /** The service made this file for money, so it does not expire before it is imported. */
+  readonly paid?: true;
 }
 
 const MAX_NAME_BYTES = 200;
@@ -74,7 +76,7 @@ async function removeUpload(upload: Upload): Promise<void> {
 }
 
 const isUnfinished = (upload: Upload): boolean => upload.status === 'receiving';
-const isExpired = (upload: Upload): boolean => upload.updatedAt + EXPIRES_AFTER_MS <= Date.now();
+const isExpired = (upload: Upload): boolean => !(upload.paid && upload.status === 'ready') && upload.updatedAt + EXPIRES_AFTER_MS <= Date.now();
 
 async function allUploads(): Promise<Upload[]> {
   const perProject = await Promise.all((await uploads.projectIds()).map((id) => uploads.list(id)));
@@ -202,6 +204,23 @@ export function completeUpload(projectId: string, uploadId: string, sha256: stri
     await uploads.write(ready);
     return ready;
   });
+}
+
+/** Offer a paid result of the service as an upload that import_upload can add to the project. Repeating it changes nothing. */
+export async function keepUpload({ sourcePath, ...input }: Pick<Upload, 'id' | 'projectId' | 'fileName' | 'createdBy'> & {
+  readonly sourcePath: string;
+}): Promise<Upload> {
+  const existing = await uploads.read(input.projectId, input.id);
+  if (existing) return existing;
+  const [{ size }, sha256, now] = [await stat(sourcePath), await sha256File(sourcePath), Date.now()];
+  const upload: Upload = {
+    ...input, sizeBytes: size, receivedBytes: size, sha256, status: 'ready', paid: true, createdAt: now, updatedAt: now,
+  };
+  await removeLeftover(folderOf(upload)); // Half of an earlier try.
+  await mkdir(folderOf(upload), { recursive: true, mode: 0o700 });
+  await linkOrCopyFile(sourcePath, fileOf(upload));
+  await uploads.write(upload);
+  return upload;
 }
 
 export function importUpload(input: {

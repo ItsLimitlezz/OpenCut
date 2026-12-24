@@ -278,6 +278,18 @@ Use this option every time you run the installer. Without it, the container has 
 - **The file** has one `NAME=value` per line, with the names of the settings in `.env.example`, such as `LLM_OPENAI_API_KEY` or, for another address, `LLM_OPENAI_BASE_URL`. `PROXY_URL` sends the requests through a proxy. Settings that say where media is kept are ignored. The service does not start if it cannot read the file or finds none of these settings in it. After a change to the file, run `occ_compose restart server`. A native `occ serve` reads the file that `OPENCHATCUT_PROVIDER_KEYS_FILE` names.
 - **The network.** The container still publishes no ports, and clients still connect [through the socket](REMOTE.md#3-connect). But everything in it can now reach the internet and your local network, also the pages that Chromium renders. Use a firewall on the host if it should reach only the provider.
 
+## Paid actions
+
+An agent that works on the server can ask for a video that a provider makes from a text. It never sends such a request itself: somebody has to [approve](REMOTE.md#what-an-agent-asks-for) it first, one by one.
+
+The action `generate_video` exists if the [keys file](#model-providers) has the key of a video provider when the service starts: `SEEDANCE_API_KEY`, `BYTEPLUS_API_KEY`, `KLING_API_KEY`, `MINIMAX_API_KEY` (hailuo), `AGNES_VIDEO_API_KEY`, `GEMINI_API_KEY`, `FAL_KEY`, `LLM_XAI_API_KEY` or `LLM_OFOX_API_KEY`. The last two also serve language models. So far it takes only a text, no images or videos as a reference.
+
+- **The price is not known.** The service has no price list, and the providers name no price beforehand. The approval shows the provider, its model, the length and the resolution. Look up the price there, and set a limit in your account.
+- **After the approval** a job of the kind `generate_video` follows the request to its end, without a client and across restarts. It has the same ID as the approval: read it with `get_job`. If the provider cannot be reached for a while, the job goes on asking for up to two hours.
+- **The result** waits as an upload. The `output` of the completed job has its `uploadId`: `import_upload` adds the video to the media pool. Unlike other uploads it does not expire. `cancel_upload` deletes it.
+- **One approval sends at most one request.** If the service is stopped or killed between the request and its answer, the approval becomes `outcome_unknown` and the job fails with `submission_unknown`. Nothing is sent again. Then look at the account of the provider. Gemini answers only when the video is made, so do not restart the service while such a job is in the phase `sending`.
+- **If there is no video,** the `error` of the job says why. `provider_refused` means that the provider turned the request down. After `video_failed`, the message names the task at the provider, whose account may still have the video. `cancel_job` ends only the job here. The provider may charge for it all the same.
+
 ## Verify a build
 
 Run the bundled smoke tests in disposable containers, separate from the live library.

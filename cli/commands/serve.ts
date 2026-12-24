@@ -8,6 +8,7 @@ import { loadOrCreateMcpToken } from '../../server/mcp-token.ts';
 import { externalMcpAuthorized } from '../../server/editor-auth.ts';
 import { closeMcpSessions, handleMcpRequest } from '../../server/external-agent/mcp.ts';
 import { isPathInside } from '../../server/directory-watch-import.ts';
+import { registerVideoAction } from '../../server/headless/actions/video.ts';
 import { API_PREFIX, ApiError } from '../../server/headless/contract.ts';
 import { createHeadlessApi } from '../../server/headless/http.ts';
 import { loadProviderKeys } from '../../server/headless/provider-keys.ts';
@@ -86,6 +87,7 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
   } catch (error) {
     throw new CliError((error as Error).message);
   }
+  registerVideoAction();
   await refuseRootsAroundLibrary();
   const failures = (await checkRuntime()).filter(check => !check.ok && !check.optional);
   if (failures.length) throw new CliError(failures.map(check => `${check.name}: ${check.hint}`).join('\n'));

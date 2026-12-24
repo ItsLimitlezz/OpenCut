@@ -40,10 +40,13 @@ const STOP_WAIT_MS = 5_000;
 const RESUME_WAIT_MS = 5_000;
 
 const analysisLimiter = new TaskLimiter(1);
+/** They mostly wait for somebody else's server. */
+const providerLimiter = new TaskLimiter(4);
 /** Renders wait in one queue with the exports of the operator's MCP tools. */
 const LANES: Record<JobKind['lane'], typeof acquireExportPermit> = {
   render: acquireExportPermit,
   analysis: (signal) => analysisLimiter.acquire(signal),
+  provider: (signal) => providerLimiter.acquire(signal),
 };
 
 type JobRequest = Job['request'];
@@ -219,7 +222,10 @@ async function conclude(job: Job, kind: JobKind, signal: AbortSignal): Promise<O
   if (job.cancelRequested) return { status: 'cancelled' };
   const end = await readResult(job);
   if (end && 'result' in end) return kind.commit(job, end.result, attemptFolder(job), signal);
-  if (job.paid?.state === 'submitting') return SUBMISSION_UNKNOWN;
+  if (job.paid?.state === 'submitting' && end?.error.code !== 'provider_refused') {
+    if (end) log(`job ${job.id} does not know what became of its paid request`)(end.error.stack ?? end.error.message);
+    return SUBMISSION_UNKNOWN;
+  }
   if (end) {
     if (end.error.code === 'paid_request_refused' && job.restoredAt !== undefined) return NOT_PAID_AGAIN;
     log(`job ${job.id} failed`)(end.error.stack ?? end.error.message);

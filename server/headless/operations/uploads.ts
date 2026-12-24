@@ -19,7 +19,7 @@ interface UploadArguments {
 export const uploadOperations: readonly Operation[] = [
   defineOperation<{ projectId: string; fileName: string; sizeBytes: number }>({
     name: 'create_upload',
-    description: 'Start sending a media file to the server. PUT its bytes in order to uploadPath?offset=N, at most chunkBytes at a time, then call complete_upload and import_upload. An upload is removed 7 days after its last change.',
+    description: 'Start sending a media file to the server. PUT its bytes in order to uploadPath?offset=N, at most chunkBytes at a time, then call complete_upload and import_upload. An upload is removed 7 days after its last change, but a generated video not before it is imported.',
     scope: 'upload',
     access: 'project',
     mutates: true,

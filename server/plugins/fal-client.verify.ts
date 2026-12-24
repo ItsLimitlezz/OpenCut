@@ -34,5 +34,13 @@ try {
   assert.equal(submitted.length, 2, 'unsupported controls must not incur a charge');
   await assert.rejects(generateFalCatalogImage({ falModel: 'not-a-model', prompt: 'test', imageUrls: ['/missing/reference.png'] }), /model/i);
   assert.equal(submitted.length, 2, 'unknown model must reject before reference upload or submission');
+
+  // The SDK repeats what fails, but not a request that may have been paid.
+  for (const fail of [() => Response.json({}, { status: 503 }), () => { throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }); }]) {
+    let requests = 0;
+    globalThis.fetch = async () => { requests += 1; return fail(); };
+    await assert.rejects(generateFalVideo(input, async () => {}, undefined, true), { name: 'VideoProviderError' });
+    assert.equal(requests, 1);
+  }
 } finally { globalThis.fetch = originalFetch; }
 console.log('Official Fal SDK transport verified; all network mocked, no credits spent');

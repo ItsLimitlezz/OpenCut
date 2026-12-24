@@ -55,7 +55,7 @@ export const jobOperations: readonly Operation[] = [
   }),
   defineOperation<OneJob & { readonly waitSeconds?: number }>({
     name: 'get_job',
-    description: 'Read the status and progress of a job. When an export is completed, artifactId names the file; another kind reports in output. When a job failed, error says why. attempt counts how often the work was started, interruptions how often a crash made that necessary.',
+    description: 'Read the status and progress of a job. When an export is completed, artifactId names the file; another kind reports in output, a generated video as the uploadId for import_upload. When a job failed, error says why. attempt counts how often the work was started, interruptions how often a crash made that necessary.',
     scope: 'read',
     access: 'project',
     mutates: false,
@@ -100,7 +100,7 @@ export const jobOperations: readonly Operation[] = [
   }),
   defineOperation<OneJob>({
     name: 'cancel_job',
-    description: 'Stop a job that is queued or running and wait until it has stopped. Needs the scope that starts such a job: export for exports, edit for jobs that edit the project. A finished job is returned unchanged.',
+    description: 'Stop a job that is queued or running and wait until it has stopped. Needs the scope that starts such a job: export for exports, edit for jobs that edit the project, also review for paid ones, which cost money all the same. A finished job is returned unchanged.',
     scope: 'export',
     otherScope: 'edit',
     access: 'project',

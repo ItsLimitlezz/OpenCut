@@ -18,14 +18,28 @@ import {
   buildFalVideoEditRequest,
   type FalCatalogInput,
 } from './fal-catalog-input.ts';
+import { VideoProviderError } from './video-provider-error.ts';
 import { getFalVideoEditModel } from '../../shared/fal-video-edit-models.ts';
 
-function client() {
+/**
+ * Fal's client sends a request again if its answer is lost or says 429, 502, 503 or 504, and the first
+ * one may have been paid by then. It does so for its own errors and those of the network, but not for these.
+ */
+async function sentOnce(request: Promise<Response>): Promise<Response> {
+  const response = await request.catch((error: unknown) => { throw new VideoProviderError(`Fal did not answer: ${String(error)}`, 500); });
+  if (response.ok) return response;
+  throw new VideoProviderError((await response.text()).slice(0, 300) || `Fal failed (${response.status})`, response.status);
+}
+
+function client(sendOnce = false) {
   const credentials = getKey('FAL_KEY').trim();
   if (!credentials) throw new Error('Fal is not configured. Set FAL_KEY in .env.local and restart.');
-  return createFalClient({ credentials, fetch: (url, init) => fetch(url, {
-    ...init, dispatcher: proxyDispatcher(), signal: init?.signal ?? AbortSignal.timeout(5 * 60_000),
-  } as RequestInit) });
+  return createFalClient({ credentials, fetch: (url, init) => {
+    const request = fetch(url, {
+      ...init, dispatcher: proxyDispatcher(), signal: init?.signal ?? AbortSignal.timeout(5 * 60_000),
+    } as RequestInit);
+    return sendOnce && init?.method === 'POST' ? sentOnce(request) : request;
+  } });
 }
 
 async function uploadReference(fal: ReturnType<typeof client>, path: string, maxBytes?: number): Promise<string> {
@@ -52,8 +66,9 @@ export async function generateFalVideo(
   body: ValidVideoRequest,
   register: RegisterGenerationProviderTask,
   existingTaskId?: string,
+  sendOnce?: boolean,
 ): Promise<string> {
-  const fal = client();
+  const fal = client(sendOnce);
   // Resume uses the recorded endpoint and request ID, without re-uploading media.
   let request;
   if (existingTaskId) {

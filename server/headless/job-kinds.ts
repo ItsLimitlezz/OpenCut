@@ -4,6 +4,7 @@ import type { JsonObject, Scope } from './contract.ts';
 import type { JobLimits } from './job-limits.ts';
 import type { Job, JobError, JobProgress, Outcome, PaidRequest, TaskError } from './job-record.ts';
 import { exportKind } from './kinds/export.ts';
+import { generateVideoKind } from './kinds/generate-video.ts';
 import { transcribeKind } from './kinds/transcribe.ts';
 
 export interface AcceptedJob<Input> {
@@ -23,7 +24,7 @@ export interface JobKind<Args = JsonObject, Input = JsonObject, Result = JsonObj
   /** What a key needs to cancel it: the scope of the operation that starts it. */
   readonly scope: Scope;
   /** Jobs of one lane wait for each other. */
-  readonly lane: 'render' | 'analysis';
+  readonly lane: 'render' | 'analysis' | 'provider';
   readonly limits: JobLimits;
   /** Check the request and freeze what it works on. Throws an ApiError to refuse it; there is no job then. */
   accept(args: Args, signal: AbortSignal): Promise<AcceptedJob<Input>>;
@@ -53,7 +54,7 @@ export type JobTask<Input = JsonObject, Result = JsonObject> = (input: Input, co
   update(progress: JobProgress): void;
   /** Set when an earlier attempt already sent the paid request: follow its task instead of sending another. */
   readonly paid?: PaidRequest;
-  /** Must resolve before the request is sent. A job can send one. */
+  /** Must resolve before the request is sent. A job can send one. If the provider surely turned it down, throw the code "provider_refused". */
   beforePaidRequest(provider: string): Promise<void>;
   paidRequestAccepted(taskId: string): Promise<void>;
 }) => Promise<Result>;
@@ -61,4 +62,5 @@ export type JobTask<Input = JsonObject, Result = JsonObject> = (input: Input, co
 export const JOB_KINDS: ReadonlyMap<string, JobKind> = new Map([
   exportKind,
   transcribeKind,
+  generateVideoKind,
 ].map((kind) => [kind.name, kind as unknown as JobKind]));
