@@ -39,12 +39,29 @@ RUN ELECTRON_SKIP_BINARY_DOWNLOAD=1 ONNXRUNTIME_NODE_INSTALL=skip npm ci --no-au
     --registry="$NPM_REGISTRY" --replace-registry-host=always \
   && npm cache clean --force
 
+# The speech model of the server. A stage of its own, so that only a change of the model
+# downloads it again. Other tiers: see "Transcription" in docker/HEADLESS.md.
+FROM ${NODE_IMAGE} AS speech-model
+ARG ASR_MODEL=small
+WORKDIR /sync
+COPY shared/asr-models.ts shared/asr-ggml-cache.ts shared/
+COPY scripts/sync-asr-model.mjs scripts/sync-whisper-cli.mjs scripts/whisper-darwin.mjs scripts/
+RUN node scripts/sync-asr-model.mjs "$ASR_MODEL" /asr-models
+
+# The Google fonts of the built-in caption styles and templates, which the server cannot fetch.
+FROM ${NODE_IMAGE} AS google-fonts
+WORKDIR /sync
+COPY scripts/sync-google-fonts.mjs scripts/google-fonts.sha256 scripts/sync-whisper-cli.mjs scripts/whisper-darwin.mjs scripts/
+RUN node scripts/sync-google-fonts.mjs /google-fonts
+
 # The server image has no web listener or desktop process. Prepare every
 # renderer dependency while the builder still has network access.
 FROM dependencies AS headless
 RUN node --input-type=module -e "import {ensureBrowser} from '@remotion/renderer'; await ensureBrowser({logLevel:'error'})"
 COPY --chown=node:node scripts/ scripts/
 RUN npm run sync:whisper-cli && npm run sync:mediapipe
+# Outside the library, whose volume would hide it.
+COPY --from=speech-model --chown=node:node /asr-models/ asr-models/
 COPY --chown=node:node assets/ assets/
 COPY --chown=node:node public/ public/
 COPY --chown=node:node remotion/ remotion/
@@ -54,9 +71,13 @@ COPY --chown=node:node desktop/ desktop/
 COPY --chown=node:node server/ server/
 COPY --chown=node:node tsconfig*.json ./
 RUN npm run verify:server-tool-catalog && npm run desktop:prebundle
+COPY --from=google-fonts --chown=node:node /google-fonts/ desktop-dist/remotion-bundle/fonts/google/
 COPY --chown=node:node cli/ cli/
 RUN npm run build:cli
+ARG ASR_MODEL=small
 ENV PATH="/app/cli-dist:${PATH}" \
+    OPENCHATCUT_ASR_MODEL=$ASR_MODEL \
+    OPENCHATCUT_ASR_MODEL_DIR=/app/asr-models \
     OPENCHATCUT_DATA_DIR=/home/node/.openchatcut \
     OPENCHATCUT_SETTINGS_FILE=/home/node/.openchatcut/settings.env \
     AGENT_IMPORT_ROOTS=/import \
@@ -64,7 +85,7 @@ ENV PATH="/app/cli-dist:${PATH}" \
     CC_RENDER_GL=swangle \
     OPENCHATCUT_MCP_NO_LAUNCH=1
 RUN ln -s occ.mjs cli-dist/occ && chmod +x cli-dist/occ.mjs && occ doctor
-COPY --chown=node:node docker/headless-smoke.mjs docker/remote-smoke.mjs docker/
+COPY --chown=node:node docker/headless-smoke.mjs docker/remote-smoke.mjs docker/speech-smoke.mjs docker/
 # A new named volume takes the owner of the folder it is mounted on.
 USER root
 RUN install -d -o node -g node /run/occ

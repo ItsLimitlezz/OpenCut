@@ -23,6 +23,7 @@ public/media/uploads/*
 public/media/asr-models
 public/mediapipe
 public/whisper-cli
+assets/fonts/google
 
 # Private/editor workspace files
 .claude

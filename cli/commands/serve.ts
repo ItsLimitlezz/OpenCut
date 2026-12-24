@@ -81,7 +81,7 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
   if (roots === inbox) await mkdir(inbox, { recursive: true, mode: 0o700 });
   seedKeystore({ AGENT_IMPORT_ROOTS: roots });
   await refuseRootsAroundLibrary();
-  const failures = (await checkRuntime()).filter(check => !check.ok);
+  const failures = (await checkRuntime()).filter(check => !check.ok && !check.optional);
   if (failures.length) throw new CliError(failures.map(check => `${check.name}: ${check.hint}`).join('\n'));
   await initializeSqliteProjectStore(); // Open and migrate the store before advertising readiness.
   setUploadsDirProvider(uploadDir);
@@ -124,7 +124,7 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
     listener.listen(where);
     await once(listener, 'listening').catch(error => { throw new CliError(`${problem} (${error.code}).`); });
   };
-  // Take both addresses before start(): it marks running exports as failed, so it must not
+  // Take both addresses before start(): it takes over the jobs in the library, so it must not
   // run when the address shows that a service is already there. Requests wait for it.
   try {
     await listen(server, { port: Number(raw), host: '127.0.0.1' }, `Cannot listen on port ${raw}. Check that nothing else uses it`);

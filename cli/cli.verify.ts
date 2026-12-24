@@ -322,7 +322,12 @@ try {
   for (const name of ['ffmpeg', 'chromium']) {
     assert.equal(report.checks.find((check: { name: string }) => check.name === name)?.ok, false);
   }
-  assert.equal(occ(['serve', '--port', '0'], missing).status, 1);
+  // A server without a speech model starts: only transcription needs one.
+  const speech = report.checks.find((check: { name: string }) => check.name === 'speech');
+  assert.deepEqual([speech.ok, speech.optional], [false, true]);
+  const refusedStart = occ(['serve', '--port', '0'], missing);
+  assert.equal(refusedStart.status, 1);
+  assert.doesNotMatch(refusedStart.stderr, /speech:/);
 
   // 1. empty library
   assert.deepEqual(occJson<ProjectJson[]>(['project', 'list', '--json']), []);

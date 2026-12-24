@@ -235,8 +235,9 @@ const second = occ(['serve', '--port', '0', '--json', '--socket', SOCKET], {
   AGENT_IMPORT_ROOTS: join(process.env.OPENCHATCUT_DATA_DIR!, 'import'),
 });
 await ready(second);
-const { job: settled } = await operation('get_job', { projectId: project.id, jobId: lost.id });
-assert.equal(settled.error?.code, 'service_restarted');
+const { job: resumed } = await operation('get_job', { projectId: project.id, jobId: lost.id });
+assert.deepEqual([resumed.error, resumed.interruptions], [undefined, 1], 'the export goes on by itself');
+assert.equal((await operation('cancel_job', { projectId: project.id, jobId: lost.id })).job.status, 'cancelled');
 
 // A shutdown does not wait for a client that waits for a job, but still answers it, and
 // also a request that is still being worked on.
@@ -252,7 +253,7 @@ assert.equal((await operation('get_job', { projectId: project.id, jobId: job.id 
 const asked = Date.now();
 second.kill('SIGTERM');
 const [answer, [code]] = await Promise.all([waiting, once(second, 'exit', { signal: AbortSignal.timeout(30_000) })]);
-assert.equal(answer.job.error?.code, 'service_restarted');
+assert.deepEqual([answer.job.status, answer.job.error], ['queued', undefined], 'the next service goes on with it');
 assert.equal((await unfinished).status, 200);
 assert.equal(code, 0);
 assert(Date.now() - asked < 10_000, 'the shutdown took too long');
@@ -264,7 +265,7 @@ rmSync(BUNDLED);
 writeFileSync(BUSY, '');
 const third = occ(['serve', '--port', '0', '--json', '--socket', SOCKET], {});
 await ready(third);
-await operation('start_export', { projectId: project.id });
+assert.equal((await operation('get_job', { projectId: project.id, jobId: job.id })).job.interruptions, 0);
 for (const end = Date.now() + 30_000; !existsSync(BUNDLED);) {
   assert(Date.now() < end, 'the bundle was not started');
   await delay(50);

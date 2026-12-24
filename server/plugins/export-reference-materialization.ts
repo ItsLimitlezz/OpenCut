@@ -2,13 +2,20 @@ import { mkdir, rm, symlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import type { ExportMediaReference } from '../../src/export/exportMediaPlan.ts';
-import { uploadNameOfSource } from '../media-dir.ts';
+import { isSafeUploadName, uploadNameOfSource } from '../media-dir.ts';
 
 const EXPORT_REFERENCE_DIRECTORY = 'export-references';
+const MATERIALIZED_NAME = new RegExp(`^${EXPORT_REFERENCE_DIRECTORY}/[0-9a-f-]{36}/([^/]+)$`);
 
 export interface ExportReferenceMaterialization {
   readonly replacements: ReadonlyMap<string, string>;
   readonly localPaths: readonly string[];
+}
+
+/** The file behind an upload name that materializeExportReferences() made: an interrupted export runs again with those. */
+export function materializedReference(uploadDirectory: string, name: string): string | null {
+  const file = MATERIALIZED_NAME.exec(name)?.[1];
+  return file && isSafeUploadName(file) ? join(uploadDirectory, name) : null;
 }
 
 async function removeLinks(paths: readonly string[]): Promise<void> {

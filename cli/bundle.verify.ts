@@ -1,9 +1,10 @@
 // The built CLI. `occ remote` must work on a machine that has nothing but Node and
-// occ.mjs; the other commands live in a second file with its own copy of errors.ts.
+// occ.mjs; the other commands live in a second file with its own copy of errors.ts, and
+// the service runs jobs in a third.
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, fork } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { isBuiltin } from 'node:module';
 import type { AddressInfo } from 'node:net';
@@ -108,5 +109,22 @@ assert.equal(misused.status, 2);
 assert.equal(misused.stderr, 'unknown flag --wat\nRun `occ --help` for usage.\n');
 assert.equal(misusedJson.status, 2);
 assert.deepEqual(JSON.parse(misusedJson.stderr), { error: { code: 'invalid_request', message: 'unknown flag --wat' } });
+
+// The worker does nothing for a service of another build, and knows the kinds of jobs that its own has.
+const buildOf = (file: string) => /BUILD_ID = "([\w-]+)"/.exec(readFileSync(join(DIR, 'cli-dist', file), 'utf8'))?.[1];
+const buildId = buildOf('occ-local.mjs');
+assert(buildId);
+assert.equal(buildOf('job-worker.mjs'), buildId);
+const inputPath = join(DIR, 'input.json');
+writeFileSync(inputPath, JSON.stringify({ input: { project: { timelines: [] }, timelineId: 'none' } }));
+for (const [build, expected] of [['older', /another build/], [buildId, /TimelineState/]] as const) {
+  const folder = mkdtempSync(join(DIR, 'attempt-'));
+  const worker = fork(join(DIR, 'cli-dist/job-worker.mjs'), [], {
+    cwd: DIR, execArgv: [], env: { PATH: process.env.PATH, HOME, USERPROFILE: HOME, OPENCHATCUT_DATA_DIR: library },
+  });
+  worker.send({ kind: 'export', inputPath, folder, tempDir: folder, buildId: build });
+  assert.deepEqual(await once(worker, 'exit'), [0, null]);
+  assert.match(JSON.parse(readFileSync(join(folder, 'result.json'), 'utf8')).error.message, expected);
+}
 
 console.log('bundle.verify: ok');

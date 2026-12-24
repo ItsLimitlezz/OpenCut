@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AbsoluteFill, cancelRender, continueRender, delayRender } from 'remotion';
 import { loadTimelineFonts } from '../fonts/projectFonts';
@@ -18,7 +18,8 @@ function prepareTimelineTemplates(state: TimelineState): Promise<void> {
       await prepareTemplate(item.code as string);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      throw new Error(`${item.name} — compile error:\n${message}`);
+      // On one line: the server render passes on only the first.
+      throw new Error(`${item.name} — compile error: ${message}`);
     }
   })).then(() => undefined);
 }
@@ -50,11 +51,17 @@ export function TimelineReadinessGate({ state, dependencies = [], children }: Ti
     Promise.resolve()
       .then(() => Promise.all(readinessStates.flatMap((entry) => [loadTimelineFonts(entry), prepareTimelineTemplates(entry)])))
       .then(
-      () => { if (active) setReady(true); release(); },
+      () => { if (active) setReady(true); },
       (reason: unknown) => fail(reason),
     );
     return () => { active = false; release(); };
   }, [handle, readinessStates]);
+
+  // Only once the clips are mounted and hold their own handles. Between setReady and that, a
+  // busy renderer would take the picture without them.
+  useLayoutEffect(() => {
+    if (ready) continueRender(handle);
+  }, [handle, ready]);
 
   if (error) return <AbsoluteFill style={{ color: '#f88', fontFamily: 'monospace', fontSize: 20, padding: 40, whiteSpace: 'pre-wrap' }}>{error}</AbsoluteFill>;
   return ready ? children() : null;

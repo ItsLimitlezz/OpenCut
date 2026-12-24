@@ -1,0 +1,2 @@
+- `jfk.wav`: `samples/jfk.wav` of [whisper.cpp](https://github.com/ggml-org/whisper.cpp) v1.9.2, eleven seconds of President Kennedy's inaugural address of 20 January 1961. A recording of the US government, in the public domain.
+- `wildfires.json`: what `whisper-cli` v1.9.2 wrote for `assets/media/speech-sample.mp3` with `ggml-small-q5_1.bin` and the flags of `transcribe.ts`, reduced to the fields in use.

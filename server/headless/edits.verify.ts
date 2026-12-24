@@ -101,8 +101,10 @@ function editing(id: string) {
   };
 }
 
-// One valid call of every edit tool, in an order in which they work on one project.
-const EXAMPLES: Record<(typeof EDIT_TOOLS)[number], JsonObject> = {
+/** Tools that differ from the editor's have verifies of their own: attach-transcript and clean-script. */
+type OwnTool = 'transcribe_track' | 'clean_script';
+// One valid call of every other edit tool, in an order in which they work on one project.
+const EXAMPLES: Record<Exclude<(typeof EDIT_TOOLS)[number], OwnTool>, JsonObject> = {
   apply_script: {}, // Filled in from read_script below.
   edit_item: { adds: [{ type: 'video', assetId: 'asset-interview', fromFrame: 300 }, { type: 'text', text: 'Hi', fromFrame: 500 }] },
   update_item_props: { itemId: 'item-0', props: { text: 'https://example.com/ is only text' } },
@@ -137,7 +139,7 @@ const LOOKUPS: Record<(typeof INSPECT_TOOLS)[number], [JsonObject, string]> = {
 
 // Every edit tool works without an editor, on its own, in this process only.
 {
-  assert.deepEqual(Object.keys(EXAMPLES).sort(), [...EDIT_TOOLS].sort());
+  assert.deepEqual([...Object.keys(EXAMPLES), 'transcribe_track', 'clean_script'].sort(), [...EDIT_TOOLS].sort());
   let { id, revision } = await createInterview();
   for (const [tool, example] of Object.entries(EXAMPLES)) {
     let args = example;
@@ -458,7 +460,7 @@ const LOOKUPS: Record<(typeof INSPECT_TOOLS)[number], [JsonObject, string]> = {
   assert.deepEqual(await placeOf('hello'), [['audio', 0, 11], ['fast', 200, 206]], 'it is not in the part that the video shows');
   const video = await script('V1');
   for (const preview of [false, true]) {
-    await rejected('apply_script', { timelineMd: video.replace('there', '~~there~~'), track: 'V1', preview }, /^"video\.mp4" is a video clip and plays on through struck words and shortened pauses\. Cut it with split_item and remove_item/);
+    await rejected('apply_script', { timelineMd: video.replace('there', '~~there~~'), track: 'V1', preview }, /^"video\.mp4" is a video clip and plays on through struck words and shortened pauses\. Cut it with clean_script, which takes words in removeWords/);
   }
   const audio = await script('A1');
   assert.deepEqual((await edit('apply_script', { timelineMd: audio.replace('there', '~~there~~') })).changes, ['audio.wav: deleted 1 word(s)']);
@@ -537,10 +539,10 @@ const LOOKUPS: Record<(typeof INSPECT_TOOLS)[number], [JsonObject, string]> = {
 {
   const { id } = await createTestProject('Silent');
   const { edit, rejected } = editing(id);
-  await rejected('edit_captions', { action: 'enable' }, /^no current transcript to caption\. This API cannot transcribe\.$/);
+  await rejected('edit_captions', { action: 'enable' }, /^no current transcript to caption\. Recognize its speech with start_transcription and then use transcribe_track\.$/);
   await rejected('edit_item', { adds: [{ type: 'video', assetId: '' }] }, /see list_media/);
   await rejected('edit_item', { adds: [{ type: 'transition', assetId: 'custom:tr-mine', incomingItemId: 'item-1' }] }, /unknown custom transition/);
-  await refused(call('inspect', { projectId: id, tool: 'find_transcript', args: { query: 'x' } }), 'invalid_request', /This API cannot transcribe\.$/);
+  await refused(call('inspect', { projectId: id, tool: 'find_transcript', args: { query: 'x' } }), 'invalid_request', /start_transcription and then use transcribe_track\.$/);
   const read = await call('inspect', { projectId: id, tool: 'read_transcript' });
   assert.equal((read.result as JsonObject).available, false);
   await call('inspect', { projectId: id, tool: 'manage_effects', args: { action: 'list' } });
@@ -549,6 +551,7 @@ const LOOKUPS: Record<(typeof INSPECT_TOOLS)[number], [JsonObject, string]> = {
   const spoken = editing(interview.id);
   await spoken.edit('edit_captions', { action: 'enable' });
   await spoken.rejected('edit_captions', { action: 'language_mode', json: '{"mode":"translation","languageCode":"es"}' }, /"es" transcript variant .*\. This API cannot translate\.$/);
+  await spoken.rejected('edit_captions', { action: 'preset_apply', presetName: 'Mine' }, /list_caption_presets/);
 }
 
 // What the editor always keeps is not reported as gone.
@@ -652,21 +655,22 @@ const LOOKUPS: Record<(typeof INSPECT_TOOLS)[number], [JsonObject, string]> = {
   assert(refusals > 5, `only ${refusals} refusals`);
 }
 
-// Actions that need the editor are refused in the same way.
-for (const [tool, args] of [
-  ['manage_effects', { action: 'isolate_person', sourceAssetId: 'asset-interview', backgroundColor: '#00ff00' }],
-  ['edit_captions', { action: 'bilingual', json: '{"languageCode":"es"}' }],
-  ['edit_captions', { action: 'language_mode', json: '{"mode":"bilingual","languageCode":"es"}' }],
-  ['edit_captions', { action: 'language_mode', json: '{"mode":" bilingual ","languageCode":"es"}' }],
-  ['edit_captions', { action: 'preset_save', presetName: 'Mine' }],
-  ['edit_captions', { action: 'preset_list' }],
-] as Array<[string, JsonObject]>) {
+// Actions that need the editor or a language model are refused in the same way, with what to do instead.
+for (const [tool, args, instead] of [
+  ['manage_effects', { action: 'isolate_person', sourceAssetId: 'asset-interview', backgroundColor: '#00ff00' }, /editor/],
+  ['edit_captions', { action: 'bilingual', json: '{"languageCode":"es"}' }, /"lines"/],
+  ['edit_captions', { action: 'language_mode', json: '{"mode":"bilingual","languageCode":"es"}' }, /"lines"/],
+  ['edit_captions', { action: 'language_mode', json: '{"mode":" bilingual ","languageCode":"es"}' }, /"lines"/],
+  ['edit_captions', { action: 'preset_save', presetName: 'Mine' }, /save_caption_preset/],
+  ['edit_captions', { action: 'preset_list' }, /list_caption_presets/],
+] as Array<[string, JsonObject, RegExp]>) {
   const project = await createTestProject();
   const error = await refused(
     apply({ ...project, revision: 'v0-old' }, [step('clear_timeline'), step(tool, args)]),
     'invalid_request',
-    /^edits\[1\]: .*editor/,
+    /^edits\[1\]: /,
   );
+  assert.match(error.message, instead);
   assert.deepEqual(error.details, { step: 1, tool });
 }
 
@@ -715,7 +719,8 @@ for (const [tool, args] of [
     assert.equal(tool.kind, kind);
     assert(tool.description.startsWith(summary));
     const text = JSON.stringify(tool);
-    assert.doesNotMatch(text, /session|isolate|preset_|bilingual|run_code|manage_media_pool|target_project|approval/i, name);
+    assert.doesNotMatch(text, /session|isolate|preset_(?!apply)|run_code|manage_media_pool|target_project|approval/i, name);
+    if (name === 'transcribe_track' || name === 'clean_script') continue;
     const example = kind === 'edit' ? EXAMPLES[name as keyof typeof EXAMPLES] : LOOKUPS[name as keyof typeof LOOKUPS][0];
     if (name !== 'apply_script') assert(ajv.validate(tool.inputSchema, example), `${name}: ${ajv.errorsText()}`);
   }

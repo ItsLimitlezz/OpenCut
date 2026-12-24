@@ -52,6 +52,7 @@ const applyEditOperation = defineOperation<ApplyEditArguments>({
       steps: edits,
       principal,
       summary,
+      toolsChecked: true,
       executeTool: async (tool, args, context) => {
         const { timelines, activeTimelineId } = context.getDoc();
         const { id, name } = timelines.find((timeline) => timeline.id === activeTimelineId) ?? timelines[0]!;
@@ -106,8 +107,8 @@ const inspect = defineOperation<{ readonly projectId: string; readonly tool: str
       projectId: PROJECT_ID,
       tool: {
         type: 'string',
-        enum: [...INSPECT_TOOLS, 'manage_effects'],
-        description: 'Tool to run. describe_tools returns its arguments. manage_effects accepts action "list" only.',
+        enum: [...INSPECT_TOOLS, 'manage_effects', 'clean_script'],
+        description: 'Tool to run. describe_tools returns its arguments. manage_effects accepts action "list" only, clean_script needs dryRun true.',
       },
       args: { type: 'object', description: 'Arguments of the tool.' },
     },
@@ -117,6 +118,9 @@ const inspect = defineOperation<{ readonly projectId: string; readonly tool: str
   async run({ projectId, tool, args = {} }) {
     if (tool === 'manage_effects' && args.action !== 'list') {
       throw new ApiError('invalid_request', 'inspect runs manage_effects with action "list" only. Use apply_edit to change effects.');
+    }
+    if (tool === 'clean_script' && args.dryRun !== true) {
+      throw new ApiError('invalid_request', 'inspect runs clean_script with dryRun true only. Use apply_edit to clean clips.');
     }
     // A search in the library takes many seconds over a very long query.
     const problem = argumentProblem(tool, args)

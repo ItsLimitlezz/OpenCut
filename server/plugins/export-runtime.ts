@@ -222,29 +222,8 @@ export function resolveMaxActiveExports(value = process.env.OPENCHATCUT_MAX_ACTI
 const exportLimiter = new TaskLimiter(resolveMaxActiveExports());
 const exportJobControllers = new Map<string, AbortController>();
 
-function acquireExportPermitWithSignal(signal: AbortSignal): Promise<ReleaseTaskPermit> {
-  signal.throwIfAborted();
-  const pending = exportLimiter.acquire();
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      void pending.then((release) => release());
-      reject(signal.reason ?? new DOMException('Export cancelled', 'AbortError'));
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-    void pending.then((release) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener('abort', onAbort);
-      resolve(release);
-    });
-  });
-}
-
 export function acquireExportPermit(signal?: AbortSignal): Promise<ReleaseTaskPermit> {
-  return signal ? acquireExportPermitWithSignal(signal) : exportLimiter.acquire();
+  return exportLimiter.acquire(signal);
 }
 export function trackExportJobController(jobId: string, controller: AbortController): void {
   exportJobControllers.set(jobId, controller);

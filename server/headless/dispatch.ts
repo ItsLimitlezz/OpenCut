@@ -29,8 +29,10 @@ async function projectExists(projectId: string): Promise<boolean> {
   ));
 }
 
+const scopesOf = ({ scope, otherScope }: Operation): readonly Scope[] => (otherScope ? [scope, otherScope] : [scope]);
+
 function mayUse(operation: Operation, principal: Principal): boolean {
-  return principal.scopes.includes(operation.scope)
+  return scopesOf(operation).some((scope) => principal.scopes.includes(scope))
     && !(operation.access === 'library' && principal.projectId !== undefined);
 }
 
@@ -65,9 +67,9 @@ export function createDispatcher(operations: readonly Operation[]): Dispatcher {
   )));
   if (entries.size !== operations.length) throw new Error('duplicate headless operation name');
 
-  function requireScope(principal: Principal, scope: Scope, what: string): void {
-    if (!principal.scopes.includes(scope)) {
-      throw new ApiError('forbidden', `${what} needs a key with the "${scope}" scope.`);
+  function requireScope(principal: Principal, scopes: readonly Scope[], what: string): void {
+    if (!scopes.some((scope) => principal.scopes.includes(scope))) {
+      throw new ApiError('forbidden', `${what} needs a key with the "${scopes.join('" or "')}" scope.`);
     }
   }
 
@@ -86,7 +88,7 @@ export function createDispatcher(operations: readonly Operation[]): Dispatcher {
       if (!entry) throw new ApiError('not_found', `Unknown operation "${name}".`);
       const { operation, validate } = entry;
       const { principal } = context;
-      requireScope(principal, operation.scope, name);
+      requireScope(principal, scopesOf(operation), name);
       if (!mayUse(operation, principal)) {
         throw new ApiError('forbidden', `${name} is not available to a key limited to one project.`);
       }
@@ -99,7 +101,7 @@ export function createDispatcher(operations: readonly Operation[]): Dispatcher {
       }
     },
     async authorize(principal, scope, projectId) {
-      requireScope(principal, scope, 'This');
+      requireScope(principal, [scope], 'This');
       await authorizeProject(projectId, principal);
     },
   };

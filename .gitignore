@@ -101,6 +101,7 @@ MODEL-OPT-PLAN.md
 node_modules
 public/mediapipe/
 public/whisper-cli/
+assets/fonts/google/
 
 
 # Local npm cache

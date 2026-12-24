@@ -53,7 +53,7 @@ process.prependListener('exit', (code) => {
 });
 // A signal alone would skip the exit handlers and leave the library and the service behind.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => process.exit(1));
-setTimeout(() => { throw new Error('something never answered'); }, 5 * 60_000).unref();
+setTimeout(() => { throw new Error('something never answered'); }, 10 * 60_000).unref();
 
 function startNode(args: readonly string[], options: SpawnOptions = {}): Child {
   const child = spawn(process.execPath, ['--import', TSX, ...args], { stdio: ['ignore', 'pipe', 'pipe'], ...options }) as Child;
@@ -343,46 +343,72 @@ const [cutProject] = await Promise.all([everyTransport(), oneProject(), nothingI
 
 // --- Exports, and a service that dies during one ----------------------------------------
 
+/** Frames, enough for the service to die while it renders them. */
+const LONG = 600;
+
+/** How many frames a video has. */
+const framesOf = (path: string): number => Number.parseInt(execFileSync(ffprobeBin(), [
+  '-v', 'error', '-select_streams', 'v', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', path,
+], { encoding: 'utf8' }), 10);
+/** The average colour of its first frame. */
+const colourOf = (path: string) => [...execFileSync(ffmpegBin(), [
+  '-v', 'error', '-i', path, '-frames:v', '1', '-vf', 'scale=1:1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-',
+])] as [number, number, number];
+
 /** Returns the service that runs afterwards. */
 async function exports(): Promise<Child> {
   await renderer;
   const { projectId, revision } = await remote(laptop, 'create_project', '--args', '{"name":"Long"}');
   await remote(laptop, 'apply_edit', '--project', projectId, '--args', JSON.stringify(
-    editArgs(revision, { ...title('Long'), durationInFrames: 9000 }),
+    editArgs(revision, { ...title('Long'), durationInFrames: LONG }),
   ));
-  const cut = await stored(projectId);
+  let jobId: string;
   let waited: Promise<Finished>;
   // The next service is loaded before the first one dies: the client keeps trying for half a
   // minute, and loading can take longer than that on a busy machine.
   const { service } = await serve(new URL(origin).port, async () => {
-    const { job } = await remote(laptop, 'start_export', '--project', projectId);
+    const { job } = await remote(laptop, 'start_export', '--project', projectId, '--args', '{"name":"Long"}');
+    jobId = job.id;
     const waiting = startRemote(laptop, 'wait', job.id, '--project', projectId, '--json');
     waited = finish(waiting);
     for await (const [progress] of on(waiting.stderr, 'data', { close: ['end'] })) {
       if (/"processedFrames":[1-9]/.test(progress)) break;
     }
+    // The export must not show this, also not after its restart.
+    await overHttp('apply_edit', { projectId, ...editArgs(job.revision, { ...title('Longer'), durationInFrames: LONG * 2 }) });
     first.service.kill('SIGKILL');
     await once(first.service, 'exit');
   });
-  // The client that was waiting finds the new service by itself and learns what happened.
-  const lost = errorOf(await waited!, 5);
-  assert.deepEqual([lost.code, lost.details.job.error.retryable], ['service_restarted', true]);
-  assert.equal(await stored(projectId), cut);
+  // The client that was waiting finds the new service by itself, which goes on with the same job.
+  const survived = await waited!;
+  assert.equal(survived.status, 0, survived.stderr);
+  const done = JSON.parse(survived.stdout);
+  assert.deepEqual([done.id, done.status, done.attempt, done.interruptions], [jobId!, 'completed', 2, 1]);
+  const { artifacts } = await remote(laptop, 'list_artifacts', '--project', projectId);
+  assert.deepEqual(artifacts.map(({ id }: Json) => id), [done.artifactId]);
+  const { path: long } = await remote(laptop, 'download', done.artifactId, '--project', projectId, '--out', LAPTOP);
+  assert.equal(framesOf(long), LONG);
 
   const inProject = ['--project', cutProject];
   const started = await remote(laptop, 'start_export', ...inProject, '--args', '{"name":"First cut"}');
   const { artifactId } = await remote(laptop, 'wait', started.job.id, ...inProject);
   const { path } = await remote(laptop, 'download', artifactId, ...inProject, '--out', LAPTOP);
   assert.equal(path, join(LAPTOP, 'First cut.mp4'));
-  const frames = execFileSync(ffprobeBin(), [
-    '-v', 'error', '-select_streams', 'v', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', path,
-  ], { encoding: 'utf8' });
-  assert.equal(Number.parseInt(frames, 10), 36);
+  assert.equal(framesOf(path), 36);
+  // The same picture as a still, which the client saves as a file and an agent sees as an image.
+  const look = ['render_frames', ...inProject, '--args', '{"frames":[0]}', '--out', LAPTOP];
+  const { images: [still] } = await remote(laptop, ...look);
+  assert.equal(still.path, join(LAPTOP, 'frame-000000.jpg'));
+  assert.equal((await refused(1, laptop, ...look)).code, 'target_exists');
+  const { content } = await direct.client.callTool({ name: 'render_frames', arguments: { projectId: cutProject, frames: [0] } }) as Json;
+  assert.deepEqual(content.map(({ type }: Json) => type), ['text', 'image']);
+  const seen = join(TEST_ROOT, 'seen.jpg');
+  writeFileSync(seen, content[1].data, 'base64');
   // The source is black before the part that was cut out.
-  const [red, green, blue] = execFileSync(ffmpegBin(), [
-    '-v', 'error', '-i', path, '-frames:v', '1', '-vf', 'scale=1:1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-',
-  ]) as unknown as [number, number, number];
-  assert(red > 180 && green < 60 && blue < 60, `the first frame is not red: ${[red, green, blue]}`);
+  for (const picture of [path, still.path, seen]) {
+    const [red, green, blue] = colourOf(picture);
+    assert(red > 180 && green < 60 && blue < 60, `${picture} is not red: ${[red, green, blue]}`);
+  }
   return service;
 }
 

@@ -2,9 +2,9 @@
 // fetching an artifact, following a job. Every request repeated here is safe to
 // repeat, so a lost connection only costs time.
 import { constants, statSync } from 'node:fs';
-import { open, rename, rm, stat, type FileHandle } from 'node:fs/promises';
+import { open, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import { UPLOAD_CHUNK_BYTES, type JsonObject } from '../server/headless/contract.ts';
+import { UPLOAD_CHUNK_BYTES, type JsonObject, type ResultImage } from '../server/headless/contract.ts';
 import { sha256File } from '../shared/node-content-hash.ts';
 import { CliError, EXIT_FAILURE, EXIT_JOB_FAILED, EXIT_UNREACHABLE, EXIT_USAGE, failure } from './errors.ts';
 import type { RemoteClient } from './remote-client.ts';
@@ -268,6 +268,11 @@ export function downloadArtifact(client: RemoteClient, { projectId, artifactId, 
       }
       // Unless the other run was faster: then the file has its name already.
       if (!await isInPlace()) {
+        // Another run can also have started and finished within this one, with a part of its own.
+        if (!force && statSync(target, { throwIfNoEntry: false })?.isFile() && await sha256File(target) === sha256) {
+          await rm(part, { force: true });
+          return { artifactId, path: resolve(target), sizeBytes, sha256 };
+        }
         requireFree(target, force);
         await rename(part, target).catch(async (error: unknown) => {
           if (!await isInPlace()) throw error;
@@ -277,6 +282,34 @@ export function downloadArtifact(client: RemoteClient, { projectId, artifactId, 
       await handle.close();
     }
     return { artifactId, path: resolve(target), sizeBytes, sha256 };
+  });
+}
+
+/** Run render_frames and save its images in the folder `out`. Resolves with the answer, with a path in place of each image. */
+export function saveFrames(client: RemoteClient, { args, out, force }: {
+  readonly args: JsonObject;
+  readonly out: string;
+  readonly force: boolean;
+}): Promise<JsonObject> {
+  return withLocalFile(out, async () => {
+    if (!statSync(out, { throwIfNoEntry: false })?.isDirectory()) {
+      throw failure(EXIT_USAGE, 'invalid_request', `--out must be a folder that exists, for the images. ${out} is none.`);
+    }
+    const { images, ...answer } = await client.call('render_frames', args);
+    const files = (images as ResultImage[]).map(({ data, ...image }) => (
+      // Number(): the answer comes from another machine and must not choose the place.
+      { image: { ...image, path: resolve(out, `frame-${String(Number(image.frame)).padStart(6, '0')}.jpg`) }, data }
+    ));
+    for (const { image } of files) requireFree(image.path, force);
+    // All of them or none: a disk that fills up must not leave half an image or half a set.
+    const parts = files.map(({ image }) => `${image.path}.part`);
+    try {
+      for (const [index, { data }] of files.entries()) await writeFile(parts[index]!, data, 'base64');
+      for (const [index, { image }] of files.entries()) await rename(parts[index]!, image.path);
+    } finally {
+      await Promise.all(parts.map((part) => rm(part, { force: true }).catch(() => undefined)));
+    }
+    return { ...answer, images: files.map(({ image }) => image) };
   });
 }
 

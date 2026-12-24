@@ -56,15 +56,15 @@ export async function refused(work: Promise<unknown>, code: ErrorCode, message?:
 
 /**
  * Until the returned function is called no file gets to the disk, as if it were full: none at all, or
- * none of those that `isRefused` picks. The database still does. Unlike missing permission, this stops root too.
+ * none of those that `isRefused` picks, for which it may take its time. The database still does. Unlike missing permission, this stops root too.
  */
-export async function fillDisk(isRefused: (file: Stats) => boolean = () => true): Promise<() => void> {
+export async function fillDisk(isRefused: (file: Stats) => boolean | Promise<boolean> = () => true): Promise<() => void> {
   const handle = await open(TEST_ROOT, 'r');
   const prototype = Object.getPrototypeOf(handle) as { sync(): Promise<void> };
   await handle.close();
   const { sync } = prototype;
   prototype.sync = async function (this: FileHandle) {
-    if (isRefused(await this.stat())) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+    if (await isRefused(await this.stat())) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
     return sync.call(this);
   };
   return () => { prototype.sync = sync; };

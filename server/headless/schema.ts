@@ -25,6 +25,13 @@ export function recordId(description: string): JsonObject {
   return { type: 'string', pattern: RECORD_ID_PATTERN, description };
 }
 
+/** Of an operation that starts a job. */
+export const REQUEST_ID = {
+  type: 'string',
+  pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+  description: 'A new lowercase UUID that becomes the job id. Sending the same request again returns the same job, so it is safe after a lost reply. To repeat a failed job, use another one.',
+};
+
 /** Spread into the properties of an operation that returns a list. */
 export const PAGE = {
   offset: { type: 'integer', minimum: 0, description: 'Skip this many. Use nextOffset from the previous reply.' },

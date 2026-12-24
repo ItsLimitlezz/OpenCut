@@ -40,6 +40,7 @@ Usage
   occ remote upload <file> --project <id> [--name <name>] [--resume <upload id>]
   occ remote download <artifact id> --project <id> --out <file or folder> [--force]
   occ remote wait <job id> --project <id>
+  occ remote render_frames --project <id> --out <folder> [--args '<json>'] [--force]
 
 Global flags
   --project <id|prefix|name>   project to act on (default: most recently updated);

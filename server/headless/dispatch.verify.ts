@@ -110,12 +110,13 @@ const NOT_LIMITED_TO_A_PROJECT: Record<string, Operation['access']> = {
 };
 const registered = createDispatcher(OPERATIONS);
 assert.equal(registered.visibleTo(OPERATOR).length, OPERATIONS.length, 'the operator may use everything');
+assert(registered.visibleTo(principal(['edit'])).some(({ name }) => name === 'cancel_job'), 'it also cancels jobs that edit');
 for (const entry of OPERATIONS) {
   const schema = entry.inputSchema as { type?: string; additionalProperties?: boolean; properties?: Record<string, { description?: string }>; required?: string[] };
   assert.match(entry.name, /^[a-z]+(?:_[a-z]+)*$/);
   assert(entry.description.length > 20, `${entry.name} needs a description`);
   assert(SCOPES.includes(entry.scope));
-  assert.equal(entry.mutates, !/^(?:list|get|read|inspect|describe)(?:_|$)/.test(entry.name), `${entry.name}: check mutates`);
+  assert.equal(entry.mutates, !/^(?:list|get|read|inspect|describe|render)(?:_|$)/.test(entry.name), `${entry.name}: check mutates`);
   assert.equal(schema.type, 'object');
   assert.equal(schema.additionalProperties, false, `${entry.name} must refuse unknown arguments`);
   for (const [name, property] of Object.entries(schema.properties ?? {})) {

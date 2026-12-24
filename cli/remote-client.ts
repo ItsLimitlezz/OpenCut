@@ -150,7 +150,7 @@ export async function remoteTarget(line: CommandLine): Promise<RemoteTarget> {
 
 /** The operation that shows whether a change was made; undefined when `operation` only reads. */
 function outcomeCheck(operation: string): string | undefined {
-  if (/^(?:list|get|read|inspect|describe)(?:_|$)/.test(operation)) return undefined;
+  if (/^(?:list|get|read|inspect|describe|render)(?:_|$)/.test(operation)) return undefined;
   if (operation === 'propose_edit') return 'list_proposals';
   if (operation === 'start_export') return 'list_jobs';
   // The upload says "imported" before the project has it.

@@ -1,11 +1,14 @@
 // Every headless operation. A client can do exactly what is listed here.
 import type { Operation } from './contract.ts';
 import { artifactOperations } from './operations/artifacts.ts';
+import { captionPresetOperations } from './operations/caption-presets.ts';
 import { editOperations } from './operations/edits.ts';
+import { frameOperations } from './operations/frames.ts';
 import { jobOperations } from './operations/jobs.ts';
 import { mediaOperations } from './operations/media.ts';
 import { projectOperations } from './operations/projects.ts';
 import { proposalOperations } from './operations/proposals.ts';
+import { transcriptionOperations } from './operations/transcriptions.ts';
 import { uploadOperations } from './operations/uploads.ts';
 import { versionOperations } from './operations/versions.ts';
 
@@ -14,8 +17,11 @@ export const OPERATIONS: readonly Operation[] = [
   ...mediaOperations,
   ...uploadOperations,
   ...editOperations,
+  ...captionPresetOperations,
   ...proposalOperations,
   ...versionOperations,
+  ...transcriptionOperations,
+  ...frameOperations,
   ...jobOperations,
   ...artifactOperations,
 ];

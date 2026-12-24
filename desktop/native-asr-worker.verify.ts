@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   nativeGgmlFileName,
   resolveNativeGgmlTarget,
+  whisperLanguage,
   whisperServerVadArgs,
   whisperTokensToChunks,
   whisperVadArgs,
@@ -78,6 +79,12 @@ assert.deepEqual(
   'the server additionally excludes language probabilities (v1.9.2 segfaults on an all-silent VAD result)',
 );
 assert.deepEqual(whisperServerVadArgs(VAD_MODEL, false, false), [], 'without the model the server keeps its previous arguments');
+
+// whisper.cpp exits with "unknown language" for a code with a region.
+assert.deepEqual(
+  ['pt-BR', 'es_419', 'it', 'zh-TW', 'en-GB', undefined].map(whisperLanguage),
+  ['pt', 'es', 'it', 'zh', 'en', 'auto'],
+);
 
 // Language mapping and token->chunk projection are pure; the real whisper-cli
 // invocation is exercised by the desktop smoke (native-asr-service).

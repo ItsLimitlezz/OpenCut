@@ -39,10 +39,7 @@ import {
   type ExternalSessionRunLedger,
 } from '../../src/agent/external-run-ledger.ts';
 import { redactTextForAgentRuntime } from '../../src/agent/runtime-artifact.ts';
-import type {
-  OfflineProjectCommitResult,
-  OfflineStoredProject,
-} from './offline-project-store.ts';
+import type { OfflineProjectCommitResult, OfflineStoredProject } from './offline-project-store.ts';
 import type { ProjectEditOwnershipClaim } from './project-edit-ownership.ts';
 import { openOfflineSessionRun } from './offline-run-recovery.ts';
 import {
@@ -86,6 +83,7 @@ export class OfflineExternalEditRuntime {
   private readonly persistence: OfflineEditPersistence;
   private readonly browserConnected: (projectId: string) => boolean;
   private readonly executeTool: typeof executeOfflineTool;
+  private readonly toolsChecked: boolean;
   private readonly catalogs: OfflineEditorCatalogs;
   private operationTail: Promise<void> = Promise.resolve();
   private expectedRevision: string;
@@ -109,6 +107,7 @@ export class OfflineExternalEditRuntime {
     this.persistence = dependencies.persistence ?? DEFAULT_PERSISTENCE;
     this.browserConnected = dependencies.isBrowserConnected ?? isProjectConnected;
     this.executeTool = dependencies.executeTool ?? executeOfflineTool;
+    this.toolsChecked = dependencies.toolsChecked ?? false;
     this.catalogs = catalogs;
   }
 
@@ -145,7 +144,7 @@ export class OfflineExternalEditRuntime {
   }
 
   async execute(name: string, rawArgs: Record<string, unknown>): Promise<unknown> {
-    validateOfflineInvocation(name, rawArgs);
+    if (!this.toolsChecked) validateOfflineInvocation(name, rawArgs);
     const terminal = name === 'get_edit_session' ? this.sessions.get(requiredSessionId(rawArgs)) : undefined;
     if (terminal && !ACTIVE_SESSION_STATUSES[terminal.session.status]) return this.info(terminal.session);
     const releaseAfter = name === 'review_edit_session' || name === 'discard_edit_session';
@@ -270,7 +269,7 @@ export class OfflineExternalEditRuntime {
     name: string,
     args: Record<string, unknown>,
   ): Promise<unknown> {
-    assertOfflineToolAllowed(name, args, this.editorUrl);
+    if (!this.toolsChecked) assertOfflineToolAllowed(name, args, this.editorUrl);
     const session = state.session;
     if (session.status !== 'drafting') {
       throw new ExternalEditorCallError(

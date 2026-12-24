@@ -389,6 +389,18 @@ for (const leftover of [0, 1000, 200_001]) {
   assert.deepEqual(readFileSync(out), content);
   assert.deepEqual(readdirSync(join(out, '..')), ['cut.mp4']);
 }
+// The whole other run happens while the first one downloads: the same file is not in the way, another one is.
+for (const [other, taken] of [[content, false], [randomBytes(200_000), true]] as const) {
+  out = join(folder(), 'cut.mp4');
+  reset('none', (req, res) => {
+    writeFileSync(out, other);
+    res.end(content.subarray(startDownload(req, res)));
+  });
+  const run = fetchTo(out);
+  if (taken) await assert.rejects(run, /already exists/);
+  else assert.equal((await run).path, out);
+  assert.deepEqual(readFileSync(out), other);
+}
 // The bytes of the second arrive when the first has given the file its name.
 for (const force of [false, true]) {
   out = join(folder(), 'cut.mp4');

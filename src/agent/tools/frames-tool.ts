@@ -1,7 +1,7 @@
 export { FRAMES_TOOL_SCHEMAS, FRAMES_TOOL_NAMES } from './schemas/frames-tool';
 import type { AgentContext } from '../context';
-import type { MediaAsset, ProjectDoc, Timeline, TimelineItem, TimelineState, TrackId } from '../../editor/types';
-import { defaultTrackId } from '../../editor/types';
+import type { MediaAsset, ProjectDoc, Timeline, TimelineItem, TimelineState } from '../../editor/types';
+import { assetPreviewState } from '../../editor/assetPreview';
 import { resolveTimelineRenderPlan } from '../../editor/sequenceGraph';
 import { sourceWindowForTimelineRange } from '../../editor/sourceLimit';
 import type { SourceFrameWindow } from '../../editor/sourceLimit';
@@ -316,42 +316,6 @@ async function extractAssetContactSheet(
   }
 }
 
-/** Build a one-item timeline that renders `asset` alone. */
-function assetPreviewState(base: TimelineState, asset: MediaAsset, track: TrackId): TimelineState {
-  const common = {
-    id: `preview_${asset.id}`,
-    track,
-    startFrame: 0,
-    durationInFrames: Math.max(1, asset.durationInFrames),
-    name: asset.name,
-  };
-  let item: TimelineItem;
-  if (asset.kind === 'motion-graphic') {
-    item = {
-      ...common,
-      kind: 'motion-graphic',
-      templateId: asset.id,
-      code: asset.code,
-      props: asset.props ?? {},
-      width: asset.width,
-      height: asset.height,
-    };
-  } else if (asset.kind === 'image' || asset.kind === 'svg') {
-    item = { ...common, kind: 'image', src: asset.src, width: asset.width, height: asset.height };
-  } else {
-    item = { ...common, kind: 'video', src: asset.src, width: asset.width, height: asset.height };
-  }
-  return {
-    ...base,
-    width: asset.width ?? base.width,
-    height: asset.height ?? base.height,
-    items: [item],
-    transitions: [],
-    markers: [],
-    selectedId: null,
-  };
-}
-
 async function viewTimelineFrames(args: Args, ctx: AgentContext): Promise<unknown> {
   let state: Timeline;
   let total: number;
@@ -469,8 +433,6 @@ async function viewAssetFrames(args: Args, ctx: AgentContext): Promise<unknown> 
     }
   }
 
-  const track = defaultTrackId(base, 'video');
-  if (!track) return { error: 'no video track to render the asset preview on' };
   const total = Math.max(1, asset.durationInFrames);
   const frames = page ? [...new Set(page.frames)] : pickFrames(
     constrainedArgs,
@@ -478,7 +440,7 @@ async function viewAssetFrames(args: Args, ctx: AgentContext): Promise<unknown> 
     fps,
     asset.kind === 'video' || asset.kind === 'gif' ? DEFAULT_ASSET_SCAN : 1,
   );
-  const state = assetPreviewState(base, asset, track);
+  const state = assetPreviewState(base, asset);
   const note = `源资产「${asset.name}」${frames.length} 帧（源坐标 f${frames.join(', f')}，共 ${total}）——单独预览，未合成到时间线 · ${windowNote}`;
   const rendered = await renderStills(state, frames, note, undefined, undefined, page);
   if (page && !('error' in rendered)) return { ...finishFramePage(rendered, page, fps), ...metadata };

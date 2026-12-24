@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { existsSync, statSync } from 'node:fs';
-import { isAbsolute, join, sep } from 'node:path';
+import { dirname, isAbsolute, join, sep } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const ffmpegStatic = require('ffmpeg-static') as string | null;
@@ -154,6 +154,12 @@ export function whisperCliBin(): string {
     if (existsSync(candidate)) return candidate;
   }
   return join(candidates[0]!);
+}
+
+/** whisper.cpp's speech detector, which its release archives ship beside whisper-cli. */
+export function whisperVadBin(): string {
+  const suffix = process.platform === 'win32' ? '.exe' : '';
+  return join(dirname(whisperCliBin()), `whisper-vad-speech-segments${suffix}`);
 }
 
 /**
