@@ -1,4 +1,6 @@
 import type { ReactNode, Ref } from 'react';
+import { createPortal } from 'react-dom';
+import { getUiMode } from '../handheld/uiMode';
 import { Icon } from './icons';
 import './workflow-dialog.css';
 
@@ -14,8 +16,16 @@ interface Props {
   children: ReactNode;
 }
 
+const handheld = (): boolean => getUiMode() === 'handheld';
+
+/** A modal dialog lies above everything and blocks the rest: also the handheld keyboard and pickers that its fields open. */
+export function openWorkflowDialog(dialog: HTMLDialogElement): void {
+  if (handheld()) dialog.show();
+  else dialog.showModal();
+}
+
 export function WorkflowDialog({ ref, className, title, hint, closeLabel, dismiss, onClose, busy, children }: Props) {
-  return <dialog ref={ref} className={`cc-modal cc-workflow-dialog ${className}`} aria-label={title} onClose={onClose}
+  const content = <dialog ref={ref} className={`cc-modal cc-workflow-dialog ${className}`} aria-label={title} onClose={onClose}
     onCancel={event => { event.preventDefault(); dismiss(); }}
     onClick={event => {
       // A native dialog also receives backdrop clicks. Keep clicks inside its border local.
@@ -46,4 +56,9 @@ export function WorkflowDialog({ ref, className, title, hint, closeLabel, dismis
     </header>
     {children}
   </dialog>;
+  if (!handheld()) return content;
+  return createPortal(
+    <div className="cc-workflow-backdrop" onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>{content}</div>,
+    document.body,
+  );
 }

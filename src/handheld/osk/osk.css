@@ -1,0 +1,8 @@
+/* Above every dialog: the field being typed into can be in one. */
+.hh-osk { position:fixed; left:0; right:0; bottom:0; z-index:1400; display:flex; flex-direction:column; gap:4px; padding:6px max(6px, calc(50vw - 480px)); background:var(--cc-panel); border-top:0.5px solid var(--cc-border); box-shadow:0 -8px 28px rgba(var(--cc-shadow-rgb),0.4); touch-action:none; user-select:none; }
+.hh-osk[data-top] { top:0; bottom:auto; border-top:0; border-bottom:0.5px solid var(--cc-border); box-shadow:0 8px 28px rgba(var(--cc-shadow-rgb),0.4); }
+.hh-osk-row { display:flex; gap:4px; }
+.hh-osk-key { position:relative; flex:var(--hh-osk-width) 1 0; min-width:44px; height:44px; padding:0; border:0.5px solid var(--cc-border-light); border-radius:5px; background:var(--cc-panel-alt); color:var(--cc-text); font:500 17px Geist, system-ui, sans-serif; }
+.hh-osk-key[aria-pressed='true'] { background:var(--cc-hover); color:var(--cc-accent); }
+.hh-osk-key[data-cursor] { outline:2px solid var(--cc-accent); outline-offset:-1px; background:var(--cc-hover); }
+.hh-osk-key kbd { position:absolute; top:3px; right:5px; color:var(--cc-text-dim); font:500 10px Geist, system-ui, sans-serif; }

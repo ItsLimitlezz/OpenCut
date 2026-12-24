@@ -142,6 +142,8 @@ export default {
   nsis: {
     oneClick: false,
     allowToChangeInstallationDirectory: true,
+    // Adds the "OpenChatCut Handheld" Start menu shortcut.
+    include: 'desktop/installer.nsh',
   },
   linux: {
     target: ['AppImage'],
@@ -151,5 +153,13 @@ export default {
     executableName: 'openchatcut',
     // Pair with package.json desktopName so desktop environments associate the window with its .desktop entry.
     syncDesktopName: true,
+    // electron-builder writes the action's section but not the Actions key that lists it.
+    // Exec repeats the AppImage default (AppRun --no-sandbox) of the main entry.
+    desktop: {
+      entry: { Actions: 'handheld;' },
+      desktopActions: {
+        handheld: { Name: 'OpenChatCut Handheld', Exec: 'AppRun --no-sandbox --handheld' },
+      },
+    },
   },
 };

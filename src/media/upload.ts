@@ -6,6 +6,7 @@ import { extractAsrFromFile } from '../transcript/client-asr-extract';
 import { kindOf, probeMediaFile, type MediaMetadata } from './mediaProbe';
 import { createMediaSourceRevision } from '../editor/mediaSourceRevision';
 import { normalizeSha256Hash } from '../../shared/content-hash';
+import { hostFileAsset } from './hostFile';
 import { projectFileAssetKind } from './projectFile';
 import {
   normalizeUploadedMediaLocation,
@@ -433,6 +434,8 @@ export async function importMedia(
   fps: number,
   onProgressOrHooks?: UploadProgress | ImportMediaHooks,
 ): Promise<MediaAsset> {
+  const onHost = hostFileAsset(file);
+  if (onHost) return { ...onHost, id: newId() };
   const hooks = hooksOf(onProgressOrHooks);
   const prepared = await prepareMediaImport(file, fps);
   const blobUrl = URL.createObjectURL(file);

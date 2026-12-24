@@ -4,7 +4,7 @@ import type { RuntimeProfile } from '../server/runtime-profile.ts';
 interface ProfileScopedDesktopApp {
   readonly isPackaged: boolean;
   setPath(name: 'userData', path: string): void;
-  requestSingleInstanceLock(): boolean;
+  requestSingleInstanceLock(launch?: Record<string, unknown>): boolean;
 }
 
 export function resolveDesktopUserDataOverride(
@@ -18,8 +18,10 @@ export function resolveDesktopUserDataOverride(
 export function requestProfileScopedSingleInstanceLock(
   application: ProfileScopedDesktopApp,
   profile: RuntimeProfile,
+  /** Handed to the running instance's second-instance event when the lock is already taken. */
+  launch?: Record<string, unknown>,
 ): boolean {
   const userDataPath = resolveDesktopUserDataOverride(profile, application.isPackaged);
   if (userDataPath) application.setPath('userData', userDataPath);
-  return application.requestSingleInstanceLock();
+  return application.requestSingleInstanceLock(launch);
 }

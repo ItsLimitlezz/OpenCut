@@ -31,10 +31,8 @@ import {
   hasDesktopUpdateSupport,
   subscribeUpstreamUpdate,
 } from '../../ui/upstreamUpdate';
-import {
-  resolveUpstreamUpdateAction,
-  runUpstreamUpdateCommand,
-} from '../../ui/upstreamUpdateAction';
+import { resolveUpstreamUpdateAction, runUpstreamUpdateCommand } from '../../ui/upstreamUpdateAction';
+import { confirmDialog } from '../../handheld/dialogs/dialogs';
 import {
   SETTINGS_CATEGORIES, buildPatch, categoryGroupStats, findGroup, groupConfigured,
   modelValue, omitKey, savedMessage, vendorConfigured,
@@ -129,7 +127,7 @@ function useSaveKeys(values: Values, onSaved: (next: KeyStatusResponse) => void)
         });
         const preview = await response.json() as { destination: string; destinationMedia: string; files: number; bytes: number; error?: string };
         if (!response.ok) throw new Error(preview.error || t('无法准备迁移'));
-        if (!window.confirm(t('保存迁移任务？\n工程目录：{data}\n媒体目录：{media}\n将复制 {count} 个必要文件，约 {size} GiB。\n随后点击“关闭工程库并重启迁移”执行，原目录会保留。', {
+        if (!await confirmDialog(t('保存迁移任务？\n工程目录：{data}\n媒体目录：{media}\n将复制 {count} 个必要文件，约 {size} GiB。\n随后点击“关闭工程库并重启迁移”执行，原目录会保留。', {
           data: preview.destination, media: preview.destinationMedia, count: preview.files, size: (preview.bytes / 2 ** 30).toFixed(2),
         }))) return;
       }
@@ -330,7 +328,7 @@ export function SettingsDialog({ onClose, initialVendor }: { onClose: () => void
       : msg ? { text: msg, color: ON } : null;
 
   return (
-    <div style={overlay} onMouseDown={requestClose}>
+    <div className="cc-float" style={overlay} onMouseDown={requestClose}>
       <div style={panel} onMouseDown={(e) => e.stopPropagation()}>
         <header style={head}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

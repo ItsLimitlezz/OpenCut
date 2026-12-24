@@ -6,6 +6,7 @@ import { refreshVisualAnalysis } from '../agent/progress/visual-analysis-jobs';
 import type { EditorCommands } from '../editor/store';
 import { recountAssetDuration } from '../editor/timelineFrameRate';
 import type { MediaAsset, TimelineState } from '../editor/types';
+import { confirmDialog } from '../handheld/dialogs/dialogs';
 import type { t as translate } from '../i18n/locale';
 import { shouldAutoTranscribeIngest } from '../transcript/provider';
 import { createImportContentIdentityHooks } from './importContentIdentity';
@@ -83,7 +84,7 @@ export interface PoolImportContext {
 
 export async function importAssetToPool(file: File, onProgress: ((ratio: number) => void) | undefined, lifecycle: ImportLifecycle | undefined, context: PoolImportContext, startAssetTranscription: StartAssetTranscription): Promise<MediaAsset> {
   const existing = findMediaNameConflict(context.stateRef.current.assets ?? [], file.name);
-  if (existing && !window.confirm(context.t(
+  if (existing && !await confirmDialog(context.t(
     '素材「{name}」已存在。覆盖会同步替换已在时间线中使用的该素材。',
     { name: existing.name },
   ))) throw new MediaImportCancelledError();

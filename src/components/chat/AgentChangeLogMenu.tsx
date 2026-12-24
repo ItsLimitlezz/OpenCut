@@ -3,6 +3,7 @@ import { ChangeReview } from './ChangeReview';
 import { useState, type CSSProperties } from 'react';
 import type { AgentChangeSession } from '../../agent/changeLog';
 import { useT } from '../../i18n/locale';
+import { confirmDialog } from '../../handheld/dialogs/dialogs';
 import { theme, themeAlpha } from '../../theme';
 import { Icon } from '../icons';
 
@@ -24,9 +25,9 @@ export function AgentChangeLogMenu({
   const t = useT();
   const [open, setOpen] = useState(false);
 
-  const requestRollback = (session: AgentChangeSession) => {
+  const requestRollback = async (session: AgentChangeSession) => {
     const current = canRollback(session.id);
-    if (!current && !window.confirm(t('工程后来已有其他修改，继续回滚会覆盖后续修改。确定继续吗？'))) return;
+    if (!current && !await confirmDialog(t('工程后来已有其他修改，继续回滚会覆盖后续修改。确定继续吗？'))) return;
     if (onRollback(session.id, !current)) setOpen(false);
   };
 

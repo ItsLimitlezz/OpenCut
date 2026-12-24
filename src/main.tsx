@@ -6,6 +6,7 @@ import { TranscriptWindowRoot } from './media/TranscriptWindowRoot';
 import { loadProjectFonts } from './fonts/googleFonts';
 import { hydratePlugins } from './plugins/store';
 import { initSkins } from './skins';
+import { installUiMode } from './handheld/uiMode';
 import { ensureLocaleDict, getLocale, prefetchLocaleDicts } from './i18n/locale';
 
 // Kick the active locale's dictionary off FIRST so its fetch overlaps the setup
@@ -15,6 +16,8 @@ const localeReady = ensureLocaleDict(getLocale());
 
 // Inject skin variables and apply persistent skin before rendering to avoid flashing the default color in the first frame.
 initSkins();
+// Before the first render, for the same reason: the handheld layout sizes everything from <html>.
+installUiMode();
 
 // Register local font faces; TimelineComposition loads used Google faces on demand.
 loadProjectFonts();

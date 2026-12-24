@@ -11,6 +11,7 @@ import {
   type SoundEffect,
 } from '../audio/soundLibrary';
 import { Icon } from '../components/icons';
+import { uiSize } from '../handheld/uiMode';
 import { tData, useT } from '../i18n/locale';
 import { setLibraryDrag } from './drag';
 import { useFixedVirtualGrid } from '../hooks/useFixedVirtualGrid';
@@ -137,7 +138,7 @@ export const SoundBrowser = memo(function SoundBrowser({ fps, onAdd }: SoundBrow
   const virtualList = useFixedVirtualGrid({
     itemCount: list.length,
     cardWidth: 1,
-    rowHeight: 40,
+    rowHeight: uiSize(40, 52),
     rowGap: 4,
     overscanRows: 2,
     fixedColumnCount: 1,

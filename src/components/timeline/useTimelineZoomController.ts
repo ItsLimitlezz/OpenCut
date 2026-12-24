@@ -15,7 +15,7 @@ import {
   RULER_LABEL_MIN_PX,
 } from './timelineUtil';
 
-const TIME_LIMITS = { min: MIN_TIME_ZOOM, max: 6 };
+export const TIME_LIMITS = { min: MIN_TIME_ZOOM, max: 6 };
 const TRACK_MIN = 0.6;
 const TRACK_MAX = 3;
 const TIMELINE_FIT_PADDING = 48;

@@ -238,7 +238,7 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
   };
 
   return (
-    <div ref={ref} style={style}>
+    <div ref={ref} className="cc-float" style={style}>
       <Item label={t('添加评论')} icon="clipboard" onClick={run(() => onAddComment(item, reviewFrame, x, y))} />
       <Sep />
       <Item
