@@ -10,6 +10,8 @@ interface TransportBarProps {
   /** The player only exists while the timeline has something on it. */
   hasItems: boolean;
   hasSelection: boolean;
+  /** False while somebody else edits, or for a person who may only look. */
+  canEdit: boolean;
   trimming: boolean;
   controlRef: RefObject<HandheldTimelineControl | null>;
   onClipMenu: (anchor: HTMLElement) => void;
@@ -37,10 +39,12 @@ function usePlaying(playerRef: RefObject<PlayerRef | null>, hasItems: boolean): 
 }
 
 export function TransportBar({
-  playerRef, hasItems, hasSelection, trimming, controlRef, onClipMenu, onFullTimeline,
+  playerRef, hasItems, hasSelection, canEdit, trimming, controlRef, onClipMenu, onFullTimeline,
 }: TransportBarProps) {
   const t = useT();
   const playing = usePlaying(playerRef, hasItems);
+  const cannotCut = !hasItems || !canEdit || trimming;
+  const cannotChange = !hasSelection || !canEdit || trimming;
   const act = (id: string) => () => { invokeAction(id, undefined, 'toolbar'); };
   const step = (id: string, label: string, content: IconName | '−1' | '+1') => (
     <button type="button" className="hh-icon-button" aria-label={t(label)} disabled={!hasItems} onClick={act(id)}>
@@ -50,13 +54,13 @@ export function TransportBar({
   return (
     <div className="hh-transport" role="toolbar" aria-label={t('播放和剪辑')}>
       <div className="hh-group">
-        <button type="button" className="hh-tool" disabled={!hasItems || trimming} onClick={() => controlRef.current?.split()}>
+        <button type="button" className="hh-tool" disabled={cannotCut} onClick={() => controlRef.current?.split()}>
           <Icon name="scissors" size={20} /><span>{t('切分')}</span>
         </button>
-        <button type="button" className="hh-tool" disabled={!hasItems || trimming} aria-label={t('修剪片段开头')} onClick={() => controlRef.current?.beginTrim('left')}>
+        <button type="button" className="hh-tool" disabled={cannotCut} aria-label={t('修剪片段开头')} onClick={() => controlRef.current?.beginTrim('left')}>
           <Icon name="trimStart" size={20} /><span>{t('开头')}</span>
         </button>
-        <button type="button" className="hh-tool" disabled={!hasItems || trimming} aria-label={t('修剪片段结尾')} onClick={() => controlRef.current?.beginTrim('right')}>
+        <button type="button" className="hh-tool" disabled={cannotCut} aria-label={t('修剪片段结尾')} onClick={() => controlRef.current?.beginTrim('right')}>
           <Icon name="trimEnd" size={20} /><span>{t('结尾')}</span>
         </button>
       </div>
@@ -70,8 +74,8 @@ export function TransportBar({
         {step('next-edit', '下一剪辑点', 'next')}
       </div>
       <div className="hh-group hh-group-end">
-        <button type="button" className="hh-icon-button" aria-label={t('删除')} disabled={!hasSelection || trimming} onClick={act('delete')}><Icon name="trash" size={20} /></button>
-        <button type="button" className="hh-icon-button" aria-label={t('片段菜单')} disabled={!hasSelection || trimming} onClick={(event) => onClipMenu(event.currentTarget)}><Icon name="more" size={22} strokeWidth={3} /></button>
+        <button type="button" className="hh-icon-button" aria-label={t('删除')} disabled={cannotChange} onClick={act('delete')}><Icon name="trash" size={20} /></button>
+        <button type="button" className="hh-icon-button" aria-label={t('片段菜单')} disabled={cannotChange} onClick={(event) => onClipMenu(event.currentTarget)}><Icon name="more" size={22} strokeWidth={3} /></button>
         <span className="hh-wide-only">
           <button type="button" className="hh-icon-button" aria-label={t('时间线缩小')} onClick={act('zoom-out')}><Icon name="zoomOut" size={20} /></button>
           <button type="button" className="hh-icon-button" aria-label={t('适配视图')} onClick={act('zoom-fit')}><Icon name="fit" size={20} /></button>

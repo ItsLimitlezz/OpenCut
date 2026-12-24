@@ -41,6 +41,8 @@ assert.equal(new Set(ids).size, ids.length, 'no action is listed twice');
 // These three are rows of the project section and of the panel list.
 const elsewhere = ['keyboard-shortcuts', 'save-version', 'ask-ai'];
 assert.deepEqual(SHORTCUT_CATALOG.map((action) => action.id).filter((id) => !ids.includes(id) && !elsewhere.includes(id)), [], 'every shortcut can be reached without a keyboard');
+const watching = editorMenuSections('zh', false).flatMap((section) => section.actions.map((action) => action.id));
+assert.ok(watching.includes('play-pause') && !watching.includes('split') && !watching.includes('delete'), 'somebody who only watches is offered no edits');
 const named = (query: string) => searchActions(actions, query).map((action) => action.id);
 assert.equal(named('split')[0], 'split', 'names that start with the words come first');
 assert.ok(named('delete ripple').includes('ripple-delete'), 'words match in any order');

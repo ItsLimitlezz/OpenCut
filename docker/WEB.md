@@ -129,6 +129,7 @@ Install this file only on devices of people who trust you. Whoever controls your
 - **Without a network** you can go on editing in a window that is open. Your changes stay in that browser and are saved when the connection is back. Uploads go on by themselves too.
 - **Exports are made on the server.** You can close the window. The file waits for you, and for everybody else in the project, under *Export History*.
 - **Deleted projects** go to the *Trash* above the project list, where you can restore them. They stay there and keep their space on the disk.
+- **On a handheld or a phone** the editor has a layout for small screens, for touch or a controller. It opens by itself on small touch screens; elsewhere add `?ui=handheld` to the address. Hold a phone sideways to edit. More in [OpenChatCut on a handheld](../HANDHELD.md#this-device-or-a-server).
 - **Language, colours and shortcuts** are yours alone, and each browser keeps its own.
 
 Drafts for JianYing and exports of single motion graphics are only in the desktop app.

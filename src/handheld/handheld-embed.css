@@ -37,13 +37,17 @@ html[data-cc-ui='handheld'] .cc-export-panel { width:840px; display:flex; flex-d
 html[data-cc-ui='handheld'] .cc-export-layout { flex:1; min-height:0; grid-template:minmax(0, 1fr) / 190px minmax(0, 1fr); }
 html[data-cc-ui='handheld'] .cc-export-main { min-height:0; }
 html[data-cc-ui='handheld'] .cc-export-sidebar { overflow-y:auto; }
+/* The list of exports has the look of plain buttons on the desktop. */
+html[data-cc-ui='handheld'] .cc-export-main > .cc-export-progress { padding:0 16px 12px; }
+html[data-cc-ui='handheld'] .cc-export-main > .cc-export-progress button { padding:0 12px; border:1px solid var(--cc-border-light); border-radius:4px; background:var(--cc-panel-alt); color:var(--cc-text); }
 /* Why an export failed would otherwise wait below the settings, out of sight. */
 html[data-cc-ui='handheld'] .cc-export-error { position:sticky; bottom:0; z-index:1; }
 html[data-cc-ui='handheld'] .cc-export-content:has(.cc-export-error) { scroll-padding-bottom:8rem; }
 html[data-cc-ui='handheld'] :is(
   .cc-library-panel, .cc-inspector, .cc-chat-panel, .cc-export-panel, .cc-window-titlebar, main:not(.hh-viewer),
   .cc-modal, .cc-caption-style-menu, .cc-media-popover, .cc-chat-popover, .cc-track-create-menu, .cc-asset-menu-portal, .cc-media-blank-menu,
-  .cc-review-popover, .cc-timeline-toolbar, .hh-timeline-tabs, [role='dialog']:not([class*='hh-']), .hh-dialogs, .cc-float
+  .cc-review-popover, .cc-timeline-toolbar, .hh-timeline-tabs, [role='dialog']:not([class*='hh-']), .hh-dialogs, .cc-float,
+  .cc-hosted-note, .cc-hosted-uploads
 ) {
   & :is(button, span, small, label, p, div, li, a, input, select, textarea, summary, strong, b, em, i, h3, h4, code, pre, td, th, output, figcaption, kbd):not(
     .cc-preview-canvas *, [style*='font-size: 15'], [style*='font-size: 16'], [style*='font-size: 17'], [style*='font-size: 18'], [style*='font-size: 2']
@@ -170,3 +174,9 @@ html[data-cc-ui='handheld'] .cc-track-head-controls > button > svg { width:1.125
 #cc-agent-change-log-slot > button > span { top:.375rem !important; right:.25rem !important; min-width:1rem !important; height:1rem !important; font-size:.75rem !important; line-height:1rem !important; }
 /* A status dot in the corner of a small icon button would float off in a large one. */
 html[data-cc-ui='handheld'] .cc-chat-header .cc-header-btn > span[aria-hidden] { right:.625rem !important; bottom:.625rem !important; width:.5rem !important; height:.5rem !important; }
+
+/* The dialogs of a server: wide enough that their buttons share a line. */
+html[data-cc-ui='handheld'] .cc-hosted-touch[aria-modal] { width:calc(560px * var(--hh-unit)) !important; }
+html[data-cc-ui='handheld'] .cc-hosted-touch a { height:auto !important; min-height:calc(44px * var(--hh-unit)) !important; padding-block:0; }
+/* On a phone held upright the name makes room for the account button at the end. */
+@media (max-width:30rem) { html[data-cc-ui='handheld'] .cc-dashboard-titlebar > svg { display:none !important; } }

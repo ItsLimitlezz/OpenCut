@@ -1,4 +1,5 @@
 // Leaves the page on purpose, with the unsaved changes kept in this browser.
+import { flushBeforeStorageRelocation } from '../persist/storageRelocation';
 import { activeSession } from './activeSession';
 import { rememberPlace } from './ownStorage';
 
@@ -12,4 +13,21 @@ export async function goToLogin(): Promise<void> {
   await activeSession()?.keepDraft();
   rememberPlace();
   window.location.assign('/login');
+}
+
+const SAVE_WAIT_MS = 5000;
+
+/** Ends the login, after the last changes are saved. */
+export async function logOut(): Promise<void> {
+  // Without a connection the browser keeps the changes, and asks before it leaves this page.
+  await Promise.race([
+    flushBeforeStorageRelocation().catch(() => undefined),
+    new Promise((resolve) => { setTimeout(resolve, SAVE_WAIT_MS); }),
+  ]);
+  const form = document.createElement('form');
+  form.method = 'post';
+  form.action = '/logout';
+  document.body.append(form);
+  form.submit();
+  form.remove();
 }

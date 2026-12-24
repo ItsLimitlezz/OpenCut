@@ -58,7 +58,7 @@ function useForeignOverlay(): boolean {
 }
 
 /** What the controller does right now. Follows the user's own button layout. */
-export function HintBar({ context, overlay }: { context: PadContext; overlay: boolean }) {
+export function HintBar({ context, overlay, canEdit }: { context: PadContext; overlay: boolean; canEdit: boolean }) {
   const t = useT();
   const foreign = useForeignOverlay();
   const typing = useSyncExternalStore(subscribeOsk, isOskOpen);
@@ -66,6 +66,7 @@ export function HintBar({ context, overlay }: { context: PadContext; overlay: bo
   return (
     <footer className="hh-hints" aria-hidden="true">
       {(typing ? HINTS.osk : overlay || foreign ? OVERLAY_HINTS : HINTS[context]).map(([actions, label]) => {
+        if (!canEdit && actions[0] === 'split') return null;
         const inputs = actions.flatMap((action) => padInputFor(context, action) ?? []);
         return inputs.length > 0 && (
           <span key={label} className="hh-hint">

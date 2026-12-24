@@ -1,7 +1,7 @@
 // Two ways to use the handheld app in a test, with nothing in common but the names on the
 // screen: a controller that walks the focus, and fingers that tap, swipe and drag.
 import assert from 'node:assert/strict';
-import { wait, type HandheldApp } from './handheldApp.verify-support';
+import { wait, type HandheldPage } from './handheldApp.verify-support';
 import type { PadButton } from './gamepad/stepPad';
 
 export interface Hands {
@@ -35,14 +35,14 @@ const find = (name: string, within: string): string => `(() => {
 })()`;
 
 /** The playhead's position in seconds, as the timeline shows it. */
-export const playhead = (app: HandheldApp): Promise<number> => app.run(`(() => {
+export const playhead = (app: HandheldPage): Promise<number> => app.run(`(() => {
   const [minutes, seconds] = document.querySelector('.hh-timeline > span').textContent.split(' / ')[0].split(':');
   return Number(minutes) * 60 + Number(seconds);
 })()`);
 
-const appears = (app: HandheldApp, name: string, within: string) => app.until(`!!${find(name, within)}`, `"${name}" in ${within}`, 60);
+const appears = (app: HandheldPage, name: string, within: string) => app.until(`!!${find(name, within)}`, `"${name}" in ${within}`, 60);
 
-export function padHands(app: HandheldApp): Hands {
+export function padHands(app: HandheldPage): Hands {
   const { press, run } = app;
   /** Walk the focus towards the control as somebody who sees the screen would, trying every way from a place before one again. */
   const walkTo = async (name: string, within: string) => {
@@ -113,7 +113,7 @@ export function padHands(app: HandheldApp): Hands {
   };
 }
 
-export function touchHands(app: HandheldApp): Hands {
+export function touchHands(app: HandheldPage): Hands {
   const { touch, drag, run } = app;
   /** Swipe the control into reach if something hides it, then tap it. */
   const tap = async (name: string, within = 'body') => {

@@ -3,9 +3,16 @@ import { ExportHistory } from '../../components/ExportHistory';
 import { GenerationActivity } from '../../components/GenerationActivity';
 import { Icon, type IconName } from '../../components/icons';
 import type { EditorWorkspaceViewProps } from '../../editor/EditorWorkspaceView';
+import { mayUseProviders, onOwnMachine } from '../../hosted/availability';
+import { HostedExports } from '../../hosted/HostedExports';
+import { hostedPage } from '../../hosted/hostedMode';
+import { logOut } from '../../hosted/leaving';
+import { useSessionState } from '../../hosted/useHostedProjectSession';
 import { ALL_LOCALES, getLocale, setLocale, useT, type Locale } from '../../i18n/locale';
 import { invokeAction } from '../../shortcuts/actionRegistry';
 import { applySkin, getSkin, SKINS } from '../../skins';
+import { showAppToast } from '../../ui/appToast';
+import { confirmDialog } from '../dialogs/dialogs';
 import { useFocusScope } from '../focus/useFocusScope';
 import { PadRemapPanel } from '../gamepad/PadRemapPanel';
 import { padInputLabel } from '../gamepad/padActions';
@@ -87,27 +94,35 @@ export function MenuSheet({ bar, onOpenSheet, onOpenSettings, onOpenMcpGuide, on
   const [query, setQuery] = useState('');
   const [remapping, setRemapping] = useState(false);
   useFocusScope(ref, { active: true, restoreKey: 'hh-menu' });
-  const sections = useMemo(() => editorMenuSections(locale), [locale]);
+  const { canEdit, isViewer } = useSessionState();
+  const user = hostedPage()?.user;
+  const sections = useMemo(() => editorMenuSections(locale, canEdit), [locale, canEdit]);
 
   const app = (id: string, icon: IconName, label: string, english: string, run: () => void): AppAction =>
     ({ id, icon, label: t(label), english, run });
   const invoke = (id: string) => () => { invokeAction(id, undefined, 'menu'); };
+  const askToLogOut = async (name: string) => {
+    if (!await confirmDialog(t('要退出 {name} 的登录吗？', { name }))) return;
+    showAppToast(t('正在保存…'));
+    await logOut();
+  };
   const project: AppAction[] = [
-    app('rename', 'pencil', '重命名工程', 'Rename project', () => { void renameProject(t('重命名工程'), bar.projectName, bar.onRename); }),
-    app('save-version', 'bookmark', '保存版本', 'Save version', invoke('save-version')),
+    ...(isViewer ? [] : [app('rename', 'pencil', '重命名工程', 'Rename project', () => { void renameProject(t('重命名工程'), bar.projectName, bar.onRename); })]),
+    ...(canEdit ? [app('save-version', 'bookmark', '保存版本', 'Save version', invoke('save-version'))] : []),
     app('open-history', 'history', '历史版本', 'Version history', invoke('open-history')),
     app('open-design', 'palette', '设计风格(品牌)', 'Design style (brand)', invoke('open-design')),
-    app('settings', 'sliders', '设置', 'Settings, models, providers, keys', onOpenSettings),
-    app('open-mcp-guide', 'plug', '外部 Agent 接入 (MCP)', 'Connect external agents (MCP)', onOpenMcpGuide),
+    ...(mayUseProviders() ? [app('settings', 'sliders', '设置', 'Settings, models, providers, keys', onOpenSettings)] : []),
+    ...(onOwnMachine() ? [app('open-mcp-guide', 'plug', '外部 Agent 接入 (MCP)', 'Connect external agents (MCP)', onOpenMcpGuide)] : []),
     app('controller', 'gamepad', '手柄按键', 'Controller buttons, left-handed', () => setRemapping(true)),
     app('keyboard-shortcuts', 'keyboard', '编辑快捷键', 'Edit keyboard shortcuts', invoke('keyboard-shortcuts')),
     app('desktop-layout', 'layoutPanel', '切换到桌面布局', 'Switch to the desktop layout', () => setUiMode('desktop')),
     ...(quitApp ? [app('quit', 'x', '退出 OpenChatCut', 'Quit, exit, close the app', quitApp)] : []),
+    ...(user ? [app('log-out', 'lock', '退出登录', 'Log out, sign out', () => { void askToLogOut(user.name || user.login); })] : []),
   ];
   const panels: AppAction[] = [
     ...SHEET_TABS.map((tab) => app(`sheet-${tab.id}`, tab.icon, tab.label, tab.id, () => onOpenSheet(tab.id))),
     app('sheet-timeline', 'layoutPanel', '完整时间线', 'Full timeline, tracks, voiceover', () => onOpenSheet('timeline')),
-    app('open-export', 'download', '导出', 'Export', () => onOpenSheet('export')),
+    ...(isViewer ? [] : [app('open-export', 'download', '导出', 'Export', () => onOpenSheet('export'))]),
   ];
   const all: MenuAction[] = [...panels, ...project, ...sections.flatMap((section) => section.actions)];
   const found = query.trim() ? searchActions(all, query) : null;
@@ -148,8 +163,8 @@ export function MenuSheet({ bar, onOpenSheet, onOpenSettings, onOpenMcpGuide, on
             <h3>{t('工程和应用')}</h3>
             <div className="hh-rows">
               {project.map(row)}
-              <WidgetRow label={t('生成任务')}><GenerationActivity projectId={bar.projectId} onResume={bar.onResumeGeneration} /></WidgetRow>
-              <WidgetRow label={t('导出历史')}><ExportHistory /></WidgetRow>
+              {mayUseProviders() && <WidgetRow label={t('生成任务')}><GenerationActivity projectId={bar.projectId} onResume={bar.onResumeGeneration} /></WidgetRow>}
+              <WidgetRow label={t('导出历史')}>{user ? <HostedExports projectId={bar.projectId} /> : <ExportHistory />}</WidgetRow>
               <SkinSelect label={t('皮肤')} />
               <LanguageSelect label={t('界面语言')} />
             </div>

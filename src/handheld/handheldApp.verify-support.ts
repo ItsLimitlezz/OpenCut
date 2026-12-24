@@ -74,7 +74,65 @@ export async function fetchCodeFor(page: Page, origin: string): Promise<void> {
   ] });
 }
 
-export type HandheldApp = Awaited<ReturnType<typeof startHandheldApp>>;
+export type HandheldPage = Awaited<ReturnType<typeof handheldPage>>;
+
+/** A page of `origin`, and the ways to look at it and to use it. `pad` gives it a controller from its first moment. */
+export async function handheldPage(page: Page, origin: string, { pad = false, log = () => '' }: { pad?: boolean; log?: () => string } = {}) {
+  // Remotion types only the CDP commands it uses itself.
+  const client = page._client();
+  const cdp = { send: client.send.bind(client) as unknown as (method: string, params: object) => Promise<{ value: { data: string } }> };
+  const run = <T>(source: string): Promise<T> => (page.evaluate as unknown as (source: string) => Promise<T>).call(page, source);
+  const until = async (source: string, what: string, seconds = 20) => {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(100)) {
+      // A page that is still navigating has no context to evaluate in.
+      if (await run<boolean>(`(async () => !!(${source}))()`).catch(() => false)) return;
+    }
+    assert.fail(`timed out waiting for ${what}\n${log()}`);
+  };
+  const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', points: readonly Point[]): Promise<void> => {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((point, index) => ({ id: index, ...point })) });
+  };
+  if (pad) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: FAKE_PAD });
+  return {
+    cdp, run, until, touch,
+    open: (path: string) => cdp.send('Page.navigate', { url: `${origin}${path}` }),
+    resize: (width: number, height: number) =>
+      cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
+    /** Several buttons one after the other, each seen by the page before the next. */
+    async press(...buttons: PadButton[]) {
+      for (const button of buttons) {
+        await run(`fakePad.press('${button}')`);
+        await wait(40);
+      }
+    },
+    async drag(from: readonly Point[], to: readonly Point[], { rest = 120, steps = 8 } = {}) {
+      await touch('touchStart', from);
+      for (let step = 1; step <= steps; step += 1) {
+        await touch('touchMove', from.map((point, index) => ({
+          x: point.x + ((to[index]!.x - point.x) * step) / steps, y: point.y + ((to[index]!.y - point.y) * step) / steps,
+        })));
+        await wait(16);
+      }
+      await wait(rest);
+      await touch('touchEnd', []);
+      await wait(80);
+    },
+    /** Take the place of the system's file picker, once: whatever asks for files next gets these. */
+    async answerPicker(files: readonly string[]) {
+      await cdp.send('Page.setInterceptFileChooserDialog', { enabled: true });
+      const asked = new Promise<{ backendNodeId: number }>((resolve) => { client.on('Page.fileChooserOpened', resolve as never); });
+      return async () => {
+        await cdp.send('DOM.setFileInputFiles', { files, backendNodeId: (await asked).backendNodeId });
+        await cdp.send('Page.setInterceptFileChooserDialog', { enabled: false });
+      };
+    },
+    async shoot(folder: string | undefined, name: string) {
+      if (!folder) return;
+      const { value } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      writeFileSync(join(folder, `${name}.png`), Buffer.from(value.data, 'base64'));
+    },
+  };
+}
 
 export async function startHandheldApp({ env = {}, pad = false, server = ['node_modules/vite/bin/vite.js', '--config', 'config/vite.config.ts'] }: {
   env?: Record<string, string>;
@@ -108,57 +166,14 @@ export async function startHandheldApp({ env = {}, pad = false, server = ['node_
     const page = await browser.newPage({
       context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => undefined,
     });
-    // Remotion types only the CDP commands it uses itself.
-    const client = page._client();
-    const cdp = { send: client.send.bind(client) as unknown as (method: string, params: object) => Promise<{ value: { data: string } }> };
-    const run = <T>(source: string): Promise<T> => (page.evaluate as unknown as (source: string) => Promise<T>).call(page, source);
     await fetchCodeFor(page, origin);
-    const until = async (source: string, what: string, seconds = 20) => {
-      for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(100)) {
-        // A page that is still navigating has no context to evaluate in.
-        if (await run<boolean>(`(async () => !!(${source}))()`).catch(() => false)) return;
-      }
-      assert.fail(`timed out waiting for ${what}\n${log}`);
-    };
-    const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', points: readonly Point[]): Promise<void> => {
-      await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((point, index) => ({ id: index, ...point })) });
-    };
-    if (pad) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: FAKE_PAD });
+    const use = await handheldPage(page, origin, { pad, log: () => log });
 
     for (const end = Date.now() + 120_000; ; await wait(250)) {
       if (await fetch(origin).then((response) => response.ok, () => false)) break;
       assert.ok(Date.now() < end && app.exitCode === null, `the app did not start\n${log}`);
     }
-    return {
-      home, origin, cdp, run, until, close, touch,
-      open: (path: string) => cdp.send('Page.navigate', { url: `${origin}${path}` }),
-      resize: (width: number, height: number) =>
-        cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
-      /** Several buttons one after the other, each seen by the page before the next. */
-      async press(...buttons: PadButton[]) {
-        for (const button of buttons) {
-          await run(`fakePad.press('${button}')`);
-          await wait(40);
-        }
-      },
-      async drag(from: readonly Point[], to: readonly Point[], { rest = 120, steps = 8 } = {}) {
-        await touch('touchStart', from);
-        for (let step = 1; step <= steps; step += 1) {
-          await touch('touchMove', from.map((point, index) => ({
-            x: point.x + ((to[index]!.x - point.x) * step) / steps, y: point.y + ((to[index]!.y - point.y) * step) / steps,
-          })));
-          await wait(16);
-        }
-        await wait(rest);
-        await touch('touchEnd', []);
-        await wait(80);
-      },
-      async shoot(folder: string | undefined, name: string) {
-        if (!folder) return;
-        const { value } = await cdp.send('Page.captureScreenshot', { format: 'png' });
-        writeFileSync(join(folder, `${name}.png`), Buffer.from(value.data, 'base64'));
-      },
-    };
+    return { ...use, home, origin, close };
   } catch (error) {
     await close();
     throw error;

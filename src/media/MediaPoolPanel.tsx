@@ -15,8 +15,7 @@ import { MobileUploadDialog } from './MobileUploadDialog';
 import type { MobileUploadRecord } from './mobileUploadApi';
 import { MissingMediaBanner, MusicModelsNotice, RelinkAllDialog } from './MediaPoolOverlays';
 import {
-  MediaPoolDialogs,
-  useMediaListDialogFocus,
+  MediaPoolDialogs, useMediaListDialogFocus,
   type MediaAssetDeleteState, type MediaFolderDeleteState, type MediaPromptState,
 } from './MediaPoolDialogs';
 import { MediaPoolGrid, type MediaGridEntry } from './MediaPoolGrid';
@@ -344,7 +343,7 @@ export function MediaPoolPanel({
         });
       }}
     >
-      <input ref={inputRef} type="file" multiple hidden onChange={(event) => void pickFiles(event.target.files, currentFolderId)} />
+      <input ref={inputRef} type="file" data-media-upload disabled={busy} multiple hidden onChange={(event) => void pickFiles(event.target.files, currentFolderId)} />
       <input ref={relinkInputRef} type="file" data-media-import hidden onChange={(event) => void pickRelinkFile(event.target.files)} />
       <MediaPoolToolbar
         scopeId={semanticScopeId}

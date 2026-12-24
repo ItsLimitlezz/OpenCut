@@ -1,6 +1,7 @@
 import { Icon } from '../components/icons';
 import type { ChatStatus } from '../components/chat/chatPanelController';
 import type { EditorWorkspaceViewProps } from '../editor/EditorWorkspaceView';
+import { useSessionState } from '../hosted/useHostedProjectSession';
 import { useT } from '../i18n/locale';
 import { invokeAction } from '../shortcuts/actionRegistry';
 import { promptDialog } from './dialogs/dialogs';
@@ -29,15 +30,16 @@ export function HandheldTopBar({ bar, sheet, empty, chatStatus, onToggleSheet }:
   const t = useT();
   const statusLabel = CHAT_STATUS_LABEL[chatStatus];
   const exporting = !!bar.exporting;
+  const { canEdit, isViewer } = useSessionState();
   return (
     <header className="hh-topbar">
       <button type="button" className="hh-icon-button" aria-label={t('返回工程列表')} onClick={bar.onHome}><Icon name="home" size={20} /></button>
-      <button type="button" className="hh-title" title={bar.projectName} aria-label={`${t('重命名工程')}: ${bar.projectName}`}
+      <button type="button" className="hh-title" title={bar.projectName} disabled={isViewer} aria-label={`${t('重命名工程')}: ${bar.projectName}`}
         onClick={() => { void renameProject(t('重命名工程'), bar.projectName, bar.onRename); }}>
         <span>{bar.projectName}</span>
       </button>
-      <button type="button" className="hh-icon-button" aria-label={t('撤销')} disabled={!bar.canUndo} onClick={() => invokeAction('undo', undefined, 'toolbar')}><Icon name="undo" size={20} /></button>
-      <button type="button" className="hh-icon-button" aria-label={t('重做')} disabled={!bar.canRedo} onClick={() => invokeAction('redo', undefined, 'toolbar')}><Icon name="redo" size={20} /></button>
+      <button type="button" className="hh-icon-button" aria-label={t('撤销')} disabled={!bar.canUndo || !canEdit} onClick={() => invokeAction('undo', undefined, 'toolbar')}><Icon name="undo" size={20} /></button>
+      <button type="button" className="hh-icon-button" aria-label={t('重做')} disabled={!bar.canRedo || !canEdit} onClick={() => invokeAction('redo', undefined, 'toolbar')}><Icon name="redo" size={20} /></button>
       {/* ChatPanel looks this up once and puts the agent's change log in it. */}
       <span id="cc-agent-change-log-slot" style={{ display: 'contents' }} />
       <nav className="hh-tabs" aria-label={t('面板')}>
@@ -54,9 +56,9 @@ export function HandheldTopBar({ bar, sheet, empty, chatStatus, onToggleSheet }:
           );
         })}
       </nav>
-      <button type="button" className="hh-export" data-hh-tab="export" onClick={() => onToggleSheet('export')}>
+      {!isViewer && <button type="button" className="hh-export" data-hh-tab="export" onClick={() => onToggleSheet('export')}>
         {exporting ? t('{n} 个导出', { n: Math.max(1, bar.exportJobCount ?? 0) }) : t('导出')}
-      </button>
+      </button>}
       <button type="button" className="hh-tab" aria-pressed={sheet === 'menu'} data-hh-tab="menu" onClick={() => onToggleSheet('menu')}>
         <Icon name="list" size={20} /><span>{t('菜单')}</span>
       </button>

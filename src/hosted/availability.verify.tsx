@@ -27,9 +27,10 @@ const emptyStorage = { length: 0, key: () => null, getItem: () => null, setItem(
 const page = JSON.stringify({ user: { id: 'u1', login: 'vera', name: 'Vera', isAdmin } });
 Object.assign(globalThis, {
   window: globalThis,
+  screen: { height: 1080 },
   location: { hash: '#/editor/p1', origin: 'http://occ.invalid', search: '' },
   localStorage: emptyStorage, sessionStorage: emptyStorage, indexedDB: {},
-  addEventListener() {}, removeEventListener() {},
+  addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false }),
   document: {
     querySelector: (selector: string) => (!own && selector.includes(HOSTED_META) ? { getAttribute: () => page } : null),
     documentElement: { style: { setProperty() {} }, setAttribute() {}, dataset: {} },
@@ -70,6 +71,20 @@ offers(home, '外部 Agent 接入 (MCP)', own);
 offers(home, '设置 · API 密钥', own || isAdmin);
 offers(home, '清理素材', own);
 offers(home, '导入工程', true);
+
+// The handheld layout leaves out the same things.
+const { SHEET_TABS } = await import('../handheld/sheets/sheets');
+assert.equal(SHEET_TABS.some(({ id }) => id === 'agent'), own || isAdmin);
+const { MenuSheet } = await import('../handheld/sheets/MenuSheet');
+const menu = buttons(createElement(MenuSheet, {
+  bar: { projectId: 'p1', projectName: 'Film' }, onOpenSheet() {}, onOpenSettings() {}, onOpenMcpGuide() {}, onClose() {},
+} as unknown as Parameters<typeof MenuSheet>[0]));
+offers(menu, '退出登录', !own);
+offers(menu, '外部 Agent 接入 (MCP)', own);
+offers(menu, 'Agent', own || isAdmin);
+offers(menu, '设置', own || isAdmin);
+offers(menu, '生成任务', own || isAdmin);
+offers(menu, '导出历史', true);
 
 const { TranscriptPanel } = await import('../transcript/TranscriptPanel');
 const clip = { id: 'c1', kind: 'audio', track: 'track_a1', name: 'Voice', src: '/media/uploads/a.wav', startFrame: 0, durationInFrames: 90 };

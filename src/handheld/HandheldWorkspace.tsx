@@ -10,6 +10,10 @@ import {
   DesignStylePanel, ExportDialog, SettingsDialog, ShortcutsDialog, VersionHistory,
 } from '../editor/workspaceDialogs';
 import { useWorkspaceDialogPrefetch } from '../editor/workspaceDialogLoaders';
+import { mayUseProviders, onOwnMachine } from '../hosted/availability';
+import { HostedUploadStatus } from '../hosted/HostedUploadStatus';
+import { ReadOnlyBanner } from '../hosted/ReadOnlyBanner';
+import { useSessionState } from '../hosted/useHostedProjectSession';
 import { useT } from '../i18n/locale';
 import { bindAction } from '../shortcuts/actionRegistry';
 import { AppToastHost } from '../ui/AppToastHost';
@@ -33,6 +37,7 @@ import { isDockedSheet } from './sheets/sheets';
 import { TimelineSheet } from './sheets/TimelineSheet';
 import { TransportBar } from './TransportBar';
 import { TrimPreview } from './TrimPreview';
+import { TurnPhone } from './TurnPhone';
 import { useSheets } from './useSheets';
 
 // Opening a panel or moving a trim edge renders this shell; on a long timeline
@@ -97,7 +102,8 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
     workspace.timeline.onReviewItem?.(request);
   } }), [workspace.timeline, closeSheet]);
   const { state, shortcutApiRef, playerRef } = timeline;
-  const openAgent = useCallback(() => openSheet('agent'), [openSheet]);
+  const { canEdit, isViewer, notice } = useSessionState();
+  const openAgent = useCallback(() => { if (mayUseProviders()) openSheet('agent'); }, [openSheet]);
   const toggleInspector = useCallback(() => toggleSheet('inspector'), [toggleSheet]);
   const browseFiles = useCallback(() => setBrowsing(true), []);
   useLayoutEffect(forgetFocus, []);
@@ -108,7 +114,7 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
 
   const hasSelection = !!state.selectedId;
   // Centred for the controller; the menu moves itself back onto the screen.
-  const openClipMenu = () => { if (hasSelection) setClipMenuAt({ x: window.innerWidth / 2, y: window.innerHeight / 4 }); };
+  const openClipMenu = () => { if (hasSelection && canEdit) setClipMenuAt({ x: window.innerWidth / 2, y: window.innerHeight / 4 }); };
   const overlay = browsing || !!files.pick || quick || !!clipMenuAt || mcpOpen || !!(exportDialog || workspace.settingsDialog
     || workspace.designStylePanel || workspace.versionHistory || workspace.shortcutsDialog);
   // The open panel has the focus, so it has the buttons too: A must not apply a trim from there.
@@ -122,19 +128,23 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
   return (
     <div ref={rootRef} className="cc-editor-shell hh-workspace" data-sheet={sheet ?? undefined} data-docked={isDockedSheet(sheet) || undefined}>
       <HandheldTopBar bar={topBar} sheet={sheet} empty={state.items.length === 0} chatStatus={agent.status} onToggleSheet={toggleSheet} />
-      <main className="hh-viewer" onClickCapture={(event) => {
-        // The empty viewer's button opens the system's file picker; the file browser works with a controller.
-        if (!(event.target as Element).closest('.cc-preview-empty')) return;
-        event.stopPropagation();
-        browseFiles();
-      }}>
-        {/* Its inspector button is only seen while no panel is open. */}
-        <PreviewPanel {...previewPanel} inspectorOpen={false} onToggleInspector={toggleInspector} />
-        {drag && <TrimPreview drag={drag} state={state} />}
-      </main>
+      <div className="hh-stage">
+        {notice && <ReadOnlyBanner notice={notice} />}
+        {sheet !== 'media' && <HostedUploadStatus />}
+        <main className="hh-viewer" onClickCapture={(event) => {
+          // The empty viewer's button opens the system's file picker; the file browser works with a controller.
+          if (!onOwnMachine() || !(event.target as Element).closest('.cc-preview-empty')) return;
+          event.stopPropagation();
+          browseFiles();
+        }}>
+          {/* Its inspector button is only seen while no panel is open. */}
+          <PreviewPanel {...previewPanel} inspectorOpen={false} onToggleInspector={toggleInspector} />
+          {drag && <TrimPreview drag={drag} state={state} />}
+        </main>
+      </div>
       {sheet === 'timeline' ? <TimelineSheet workspace={workspace} onClose={closeSheet} /> : (
         <>
-          <TransportBar playerRef={playerRef} hasItems={state.items.length > 0} hasSelection={hasSelection} trimming={!!drag}
+          <TransportBar playerRef={playerRef} canEdit={canEdit} hasItems={state.items.length > 0} hasSelection={hasSelection} trimming={!!drag}
             controlRef={controlRef} onFullTimeline={() => openSheet('timeline')}
             onClipMenu={(anchor) => {
               const { right, top } = anchor.getBoundingClientRect();
@@ -145,22 +155,24 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
           </div>
         </>
       )}
-      {sheets.libraryMounted && <LibrarySheet panel={libraryPanel} sheets={sheets} onBrowseFiles={browseFiles} />}
+      {sheets.libraryMounted && <LibrarySheet panel={libraryPanel} sheets={sheets} onBrowseFiles={onOwnMachine() ? browseFiles : undefined} />}
       {sheet === 'inspector' && <InspectorSheet workspace={workspace} onClose={closeSheet} />}
       {sheet === 'mixer' && <MixerSheet state={state} commands={timeline.commands} onClose={closeSheet} />}
       {/* Always mounted: unmounting the chat panel ends the run it is showing. */}
-      <div ref={agent.ref} className="hh-sheet hh-sheet-docked hh-agent" data-hh-sheet="agent" hidden={sheet !== 'agent'}>
-        <Chat {...chatPanel} collapsed={sheet !== 'agent'} onToggleCollapse={closeSheet} onStatusChange={agent.setStatus} />
-      </div>
+      {mayUseProviders() && (
+        <div ref={agent.ref} className="hh-sheet hh-sheet-docked hh-agent" data-hh-sheet="agent" hidden={sheet !== 'agent'}>
+          <Chat {...chatPanel} collapsed={sheet !== 'agent'} onToggleCollapse={closeSheet} onStatusChange={agent.setStatus} />
+        </div>
+      )}
       {sheet === 'menu' && (
         <MenuSheet bar={topBar} onOpenSheet={openSheet} onOpenSettings={() => chatPanel.onOpenSettings?.()}
           onOpenMcpGuide={() => setMcpOpen(true)} onClose={closeSheet} />
       )}
-      <HintBar context={context} overlay={overlay} />
+      <HintBar context={context} overlay={overlay} canEdit={canEdit} />
       {browsing && <FileBrowserSheet ctx={chatPanel.ctx} panel={libraryPanel} onClose={() => setBrowsing(false)} />}
       {files.pick && <FileBrowserSheet ctx={chatPanel.ctx} panel={libraryPanel} pick={files.pick} onClose={files.done} />}
       {quick && (
-        <QuickMenu canUndo={topBar.canUndo} canRedo={topBar.canRedo} hasSelection={hasSelection} onOpenSheet={openSheet}
+        <QuickMenu canUndo={topBar.canUndo} canRedo={topBar.canRedo} hasSelection={hasSelection} canEdit={canEdit} isViewer={isViewer} onOpenSheet={openSheet}
           onClipMenu={openClipMenu} onClose={() => setQuick(false)} />
       )}
       <ClipMenu timeline={timeline} at={clipMenuAt} onClose={() => setClipMenuAt(null)} onAddedToChat={openAgent} />
@@ -173,6 +185,7 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
         {mcpOpen && <FocusLayer className="hh-dialogs"><McpGuideDialog onClose={() => setMcpOpen(false)} /></FocusLayer>}
       </Suspense>
       <div className="hh-dialogs"><AppToastHost /></div>
+      <TurnPhone onHome={topBar.onHome} />
     </div>
   );
 }

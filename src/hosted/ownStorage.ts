@@ -38,13 +38,13 @@ export function ownDatabases(factory: IDBFactory, prefix: string): IDBFactory {
 
 /** For the login page, which leads back to the start of the editor and not to the project. */
 export function rememberPlace(): void {
-  sessionStorage.setItem(RETURN_TO, window.location.hash);
+  sessionStorage.setItem(RETURN_TO, window.location.search + window.location.hash);
 }
 
 function returnToPlace(): void {
-  const hash = sessionStorage.getItem(RETURN_TO);
+  const place = sessionStorage.getItem(RETURN_TO);
   sessionStorage.removeItem(RETURN_TO);
-  if (hash && !window.location.hash) window.history.replaceState(null, '', hash);
+  if (place && !window.location.hash) window.history.replaceState(null, '', place);
 }
 
 let shared: Storage | undefined;

@@ -1,9 +1,11 @@
 // File inputs open the system's picker, which a controller cannot use and which
 // Steam's Gaming Mode does not show. In the handheld layout the ones that take
-// media open the file browser instead.
+// media open the file browser instead. The files of a server's page are on the
+// handheld, which only the system's picker can read.
 import { useEffect, useState } from 'react';
 import type { AgentContext } from '../agent/context';
 import { hostPathsToAssets } from '../agent/tools/agent-path-import-tools';
+import { onOwnMachine } from '../hosted/availability';
 import { hostFile } from '../media/hostFile';
 
 export type PickableKind = 'video' | 'audio' | 'image';
@@ -43,6 +45,7 @@ async function filesAt(paths: readonly string[], ctx: AgentContext, content: boo
 export function useFileInputs(): { pick: FilePick | null; done: () => void } {
   const [pick, setPick] = useState<FilePick | null>(null);
   useEffect(() => {
+    if (!onOwnMachine()) return;
     let system = false;
     const onClick = (event: Event): void => {
       const input = event.target;

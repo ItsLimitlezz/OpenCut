@@ -19,6 +19,8 @@ export interface MenuSection {
   readonly actions: readonly MenuAction[];
 }
 
+/** These change the project, like the whole edit group. */
+const CHANGES_MARKERS = new Set(['marker-add', 'marker-shortcut-add-and-open', 'marker-modify-at-playhead', 'marker-delete-at-playhead']);
 /** Listed in the project section instead, next to the other windows. */
 const ELSEWHERE = new Set(['keyboard-shortcuts', 'save-version', 'ask-ai']);
 const invoke = (id: string, shift = false) => () => { invokeAction(id, { shift, alt: false, mod: false }, 'menu'); };
@@ -38,12 +40,13 @@ const RELABELLED: Readonly<Record<string, { label: string; english: string }>> =
   'nudge-right': { label: '右移 1 帧', english: 'Nudge right 1 frame' },
 };
 
-export function editorMenuSections(locale: Locale): MenuSection[] {
-  return SHORTCUT_GROUPS.map((group) => ({
+export function editorMenuSections(locale: Locale, canEdit = true): MenuSection[] {
+  const offers = (id: string) => !ELSEWHERE.has(id) && (canEdit || !CHANGES_MARKERS.has(id));
+  return SHORTCUT_GROUPS.filter(({ id }) => canEdit || id !== 'edit').map((group) => ({
     id: group.id,
     label: localizedCatalogText(group.label, group.labelZh, locale),
     actions: [
-      ...SHORTCUT_CATALOG.filter((action) => action.group === group.id && !ELSEWHERE.has(action.id)).map((action) => {
+      ...SHORTCUT_CATALOG.filter((action) => action.group === group.id && offers(action.id)).map((action) => {
         const renamed = RELABELLED[action.id];
         return {
           id: action.id,

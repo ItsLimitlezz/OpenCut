@@ -20,4 +20,6 @@ export default {
   '服务器渲染': 'Rendered on the server',
   'ProRes 母带体积较大；适合调色或交给达芬奇继续剪。网发请用 H.264。': 'ProRes masters are large. Use them for grading or to go on in DaVinci Resolve; for the web, use H.264.',
   '此轨道还没有文字稿。请管理员转写，或导入 SRT 字幕。': 'This track has no transcript. Ask an admin to transcribe it, or import SRT subtitles.',
+  '请把手机横过来编辑。': 'Turn your phone sideways to edit.',
+  '要退出 {name} 的登录吗？': 'Log out {name}?',
 };

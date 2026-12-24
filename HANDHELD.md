@@ -89,7 +89,8 @@ If your desktop has a menu entry for the AppImage, right-click it to find
 
 Add `?ui=handheld` to the editor's address, for example
 `http://localhost:5199/?ui=handheld`. A touch device whose screen is at most 864 pixels
-high opens in this layout by itself.
+high opens in this layout by itself. That includes phones: hold them sideways, an upright
+one shows only the project list and asks you to turn it.
 
 To change layout later, use the gamepad button in the desktop editor's top bar. It
 appears once the page has seen a touch screen or a controller. **Menu → Switch to
@@ -196,7 +197,8 @@ An agent needs an API key or a connected agent, as on the desktop.
 
 - **Some files still need the system picker.** Subtitle files, project packages
   (`.ccproj`), JSON files and whole folders open the picker of Windows or SteamOS. It
-  does not listen to the controller, so use touch or the trackpad there.
+  does not listen to the controller, so use touch or the trackpad there. On your own
+  server this is also how media gets in.
 - **Large files outside the media panel.** Importing has no size limit. A file chosen in
   another place, such as a reference for a generation, can be at most 512 MB. Import a
   larger one in **Media** first.
@@ -217,33 +219,44 @@ An agent needs an API key or a connected agent, as on the desktop.
 browser opens your folders without any setup, and it works offline except for online
 AI services. This is the setup the handheld layout is made for.
 
-**From a server.** You can also run OpenChatCut on another computer and open it in the
-handheld's browser. Then:
+**From your own server.** OpenChatCut can also run on another computer that you and the
+people you invite log in to. [The web editor on your own server](docker/WEB.md) explains
+how to set it up. In the handheld's browser:
 
-- The editor needs HTTPS or an address starting with `http://localhost`. A plain
-  `http://192.168.…` address shows the project list, but the editor does not open.
-- The server accepts requests only from its own machine, and the Docker image listens
-  only on `127.0.0.1`. An SSH tunnel meets both conditions. Run it on the handheld and
-  open `http://localhost:5199/?ui=handheld`:
+- Open the server's address with `?ui=handheld` at the end and log in. If the project
+  list then has the desktop layout, use its gamepad button once. For the login itself use
+  touch and the keyboard of the system.
+- **Media → Upload media** opens the file picker of the system. While a file uploads you see
+  its progress and can pause it, and you can go on editing. After a lost connection it
+  goes on by itself.
+- Without a connection you can keep editing. A note says so, and your changes are saved
+  when the server is back.
+- One window edits a project at a time. In a window that only watches, a note above the
+  timeline offers **Take over**.
+- Exports are made on the server, also when the browser is closed. They wait under
+  **Menu → Export History**, where you download them.
+- The agent and the settings appear only for administrators. Somebody who may only view a
+  project gets no editing buttons.
+- **Menu → Log out** saves first and then logs you out.
 
-  ```
-  ssh -L 5199:127.0.0.1:5199 you@server
-  ```
+**From an editor without a login.** An editor started with `npm run dev` or the
+[Docker image](README.md#run-with-docker) answers only on its own machine. An SSH tunnel
+reaches it. Run this on the handheld and open `http://localhost:5199/?ui=handheld`:
 
-  Do not publish the port to your network. The editor has no login of its own.
-- The file browser shows the server's files. List the folders it may open in
-  `AGENT_IMPORT_ROOTS`; see [Run with Docker](README.md#run-with-docker). Videos on the
-  handheld go in through **System file picker** and are uploaded.
-- Exports are rendered on the server and saved as downloads of the handheld's browser.
-- Media travels over the network while you edit. An export stops if the connection
-  drops while it runs. Choose **Retry** to start it again.
+```
+ssh -L 5199:127.0.0.1:5199 you@server
+```
+
+Do not publish the port to your network. Here the file browser shows the server's files, in
+the folders listed in `AGENT_IMPORT_ROOTS`; videos on the handheld go in through **System
+file picker**. An export stops if the connection drops. Choose **Retry** to start it again.
 
 ## Not yet tested on hardware
 
 The whole path from import to export was tested in a browser, once with a simulated
-controller and once with simulated touch, at the screen sizes of both devices. The
-launch flag, full screen and the switch from a running editor were checked with the app
-on a Linux desktop. These still need a real device:
+controller and once with simulated touch, at the screen sizes of both devices, and the
+same for a project on a server. The launch flag, full screen and the switch from a running
+editor were checked with the app on a Linux desktop. These still need a real device:
 
 - the built-in controllers, and how Armoury Crate and Steam Input present them
 - smooth playback and battery use with the device's graphics chip
@@ -264,7 +277,7 @@ on a Linux desktop. These still need a real device:
 - **Steam Deck**：在桌面模式下载 AppImage，改名为不带版本号的 `OpenChatCut.AppImage`（否则更新后 Steam 条目会失效），
   允许作为程序运行，再添加为非 Steam 游戏，启动选项填 `--handheld`，控制器布局选择「手柄」。
 - **浏览器**：在地址后加 `?ui=handheld`。高度不超过 864 像素的触屏设备会自动使用掌机界面。在「菜单 → 切换到桌面布局」
-  可以切回，桌面版顶栏的手柄按钮可以再切过来。
+  可以切回，桌面版顶栏的手柄按钮可以再切过来。手机请横过来使用，竖屏时只显示工程列表。
 
 ### 手柄
 
@@ -297,8 +310,17 @@ on a Linux desktop. These still need a real device:
 
 ### 本机还是服务器
 
-推荐在掌机上使用桌面应用：素材留在本机，文件浏览器无需设置。也可以用掌机浏览器打开另一台电脑上的服务，
-但编辑器要求 HTTPS 或 `localhost`，服务也只接受本机请求，所以请用 SSH 隧道（命令见上文），不要把端口开放到局域网。
+推荐在掌机上使用桌面应用：素材留在本机，文件浏览器无需设置。
+
+**自己的服务器**：也可以在另一台电脑上运行需要登录的网页编辑器，设置方法见 [docker/WEB.md](docker/WEB.md)。
+在掌机浏览器中打开服务器地址并在末尾加上 `?ui=handheld`，然后登录（登录时请用触屏和系统键盘）。如果登录后是桌面布局，按一次顶栏的手柄按钮。
+
+- 「素材 → 上传素材」打开系统文件选择器；上传时可以看到进度、暂停并继续剪辑，断网后会自动续传。
+- 断网时可以继续剪辑，恢复连接后自动保存。同一时间只有一个窗口可以编辑，其他窗口可点提示中的「接手编辑」。
+- 导出在服务器上进行，关闭浏览器也会继续；完成后在「菜单 → 导出历史」中下载。
+- Agent 和设置只对管理员显示；只能查看工程的人看不到编辑按钮。「菜单 → 退出登录」会先保存再退出。
+
+**没有登录的编辑器**（`npm run dev` 或 Docker 镜像）只接受本机请求，请用 SSH 隧道（命令见上文），不要把端口开放到局域网。
 此时文件浏览器显示的是服务器上的文件，需要设置 `AGENT_IMPORT_ROOTS`；导出的文件会下载到掌机浏览器。
 
 ### 尚未在真机上验证

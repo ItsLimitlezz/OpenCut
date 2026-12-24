@@ -1,4 +1,5 @@
 import type { IconName } from '../../components/icons';
+import { mayUseProviders } from '../../hosted/availability';
 
 export type SheetId =
   | 'media' | 'transcript' | 'captions' | 'library' | 'inspector' | 'mixer'
@@ -12,7 +13,7 @@ export interface SheetTab {
 }
 
 /** The top bar, left to right. LB and RB walk the panels in this order. */
-export const SHEET_TABS: readonly SheetTab[] = [
+export const SHEET_TABS = ([
   { id: 'media', label: '素材', icon: 'film' },
   { id: 'transcript', label: '文字稿', icon: 'text' },
   { id: 'captions', label: '字幕', icon: 'captions' },
@@ -20,7 +21,7 @@ export const SHEET_TABS: readonly SheetTab[] = [
   { id: 'inspector', label: '属性', icon: 'sliders' },
   { id: 'mixer', label: '混音', icon: 'volume' },
   { id: 'agent', label: 'Agent', icon: 'sparkles' },
-];
+] as readonly SheetTab[]).filter(({ id }) => id !== 'agent' || mayUseProviders());
 
 const LIBRARY_SHEETS: readonly SheetId[] = ['media', 'transcript', 'captions', 'library'];
 /** These four are tabs of one LibraryPanel. */

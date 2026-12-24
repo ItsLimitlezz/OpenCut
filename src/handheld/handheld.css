@@ -26,6 +26,22 @@ html[data-cc-ui='handheld'] *::-webkit-scrollbar { width:.375rem; height:.375rem
   .hh-workspace { grid-template-rows:3rem minmax(0, 1fr) 3.25rem 16.75rem 2.25rem; }
   .hh-workspace[data-sheet='timeline'] { grid-template-rows:3rem minmax(0, 1fr) 0 27rem 2.25rem; }
 }
+/* A phone on its side: one track and no hints, so that the picture keeps half the height. The panel names are in the panels. */
+@media (max-height:30rem) {
+  .hh-workspace { --hh-sheet:min(37rem, 100vw - 18.5rem); grid-template-rows:3rem minmax(0, 1fr) 3rem 6.5rem 0; }
+  .hh-workspace[data-sheet='timeline'] { grid-template-rows:3rem 0 0 minmax(0, 1fr) 0; }
+  .hh-hints { display:none; }
+  .hh-workspace .hh-tab > span { position:absolute; clip-path:inset(50%); }
+  .hh-workspace[data-docked] .hh-group:not(.hh-group-center) { display:none; }
+  .hh-workspace .cc-preview-header { top:.25rem; }
+  .hh-workspace .cc-preview-header-actions { gap:.125rem !important; }
+}
+.hh-turn { display:none; }
+/* Upright, the panels do not fit beside or below anything. */
+@media (max-width:37.5rem) and (orientation:portrait) {
+  .hh-turn { position:absolute; inset:0; z-index:100; display:grid; place-content:center; justify-items:center; gap:1rem; padding:2rem; background:var(--cc-bg); text-align:center; font-size:1.0625rem; }
+  .hh-turn p { margin:0; }
+}
 
 /* Controls */
 .hh-workspace :where(.hh-icon-button, .hh-tab, .hh-tool, .hh-play, .hh-title, .hh-export, .hh-button, .hh-row, .hh-tile, .hh-segments button, .hh-crumbs button, .hh-file, .hh-disclosure) {
@@ -79,7 +95,11 @@ html[data-cc-ui='handheld'] *::-webkit-scrollbar { width:.375rem; height:.375rem
 .hh-export { flex:none; margin:0 .25rem !important; padding:0 1rem; border-radius:.75rem !important; }
 
 /* Viewer. Its desktop header becomes a column in the empty space beside the picture. */
-.hh-viewer { position:relative; grid-area:2 / 1; display:flex; min-width:0; min-height:0; overflow:hidden; container:preview-workspace / inline-size; }
+.hh-stage { grid-area:2 / 1; display:flex; flex-direction:column; min-width:0; min-height:0; }
+/* What a server has to say sits above the picture, not on it. */
+.hh-stage > .cc-hosted-note { position:static; z-index:auto; flex:none; justify-content:center; width:auto; max-width:none; padding:.25rem .75rem; border-width:0 0 1px; border-radius:0; box-shadow:none; font-size:.9375rem; transform:none; }
+.hh-stage > .cc-hosted-uploads { max-height:6rem !important; margin:0 !important; padding:.25rem .5rem; }
+.hh-viewer { position:relative; flex:1; display:flex; min-width:0; min-height:0; overflow:hidden; container:preview-workspace / inline-size; }
 .hh-viewer .cc-preview-stage { padding:.375rem !important; }
 .hh-viewer .cc-preview-header {
   position:absolute; z-index:15; top:.5rem; right:.5rem; width:auto; height:auto !important; padding:0 !important;

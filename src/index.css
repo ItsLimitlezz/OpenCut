@@ -222,6 +222,12 @@ button, input, select { font: inherit; }
   .cc-topbar-actions { gap:0; }
   .cc-dashboard-titlebar { padding:0 12px !important; gap:6px !important; }
 }
+.cc-hosted-note {
+  position:fixed; bottom:8px; left:50%; transform:translateX(-50%); z-index:150;
+  display:flex; align-items:center; gap:12px; width:max-content; max-width:min(720px, 92vw); padding:8px 14px;
+  border:0.5px solid var(--cc-border); border-radius:6px; background:var(--cc-panel-alt); color:var(--cc-text);
+  box-shadow:0 8px 28px rgba(var(--cc-shadow-rgb), .35); font:12.5px/1.4 Geist, system-ui, sans-serif;
+}
 /* Fingers need more room than a mouse. */
 @media (pointer:coarse) {
   .cc-hosted-touch button, .cc-hosted-touch a { min-width:40px !important; min-height:40px !important; justify-content:center; }

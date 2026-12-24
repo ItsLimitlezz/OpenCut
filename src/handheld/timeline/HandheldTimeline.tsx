@@ -16,6 +16,7 @@ import { audibleAudioItemAt, usePlayheadPaint } from '../../components/timeline/
 import { useTimelineShortcuts } from '../../components/timeline/useTimelineShortcuts';
 import type { CaptionSelectionRef } from '../../captions/captionSelection';
 import { captionsOnTrack, selectedIdsOf, timelineTrackIds, trackAlias, trackKind } from '../../editor/types';
+import { useSessionState } from '../../hosted/useHostedProjectSession';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import { useT } from '../../i18n/locale';
 import { theme, themeAlpha } from '../../theme';
@@ -66,6 +67,7 @@ export function HandheldTimeline({
   onTrimChange, controlRef,
 }: HandheldTimelineProps) {
   const t = useT();
+  const { canEdit } = useSessionState();
   const timelineId = (state as { id?: string }).id;
   const { items, transitions } = state;
   const total = useMemo(() => timelineFitTotalFrames(state), [state]);
@@ -131,7 +133,7 @@ export function HandheldTimeline({
   const enterTrim = (itemId: string, edge: TrimEdge) => {
     const open = trim.dragRef.current;
     const item = indexes.itemById.get(itemId);
-    if (!item || state.tracks?.[item.track]?.locked) return;
+    if (!canEdit || !item || state.tracks?.[item.track]?.locked) return;
     if (open && open.id === itemId && trimEdgeOf(open) === edge) return;
     motion.stop();
     playerRef.current?.pause();
@@ -226,7 +228,7 @@ export function HandheldTimeline({
     if (right < root.left || left > root.right) releaseFocus(active);
   }, [rootRef, view.tracksRef, visibleWindow]);
 
-  const handlesFor = drag?.id ?? state.selectedId;
+  const handlesFor = drag?.id ?? (canEdit ? state.selectedId : null);
   const handlesTrack = handlesFor ? indexes.itemById.get(handlesFor)?.track : undefined;
   const rows = `calc(${trackIds.length} * ${HH_ROW_H})`;
   return (

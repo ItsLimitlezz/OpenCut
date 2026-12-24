@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { mayUseProviders } from '../hosted/availability';
 import type { LibraryTab } from '../library/LibraryPanel';
 import { invokeAction } from '../shortcuts/actionRegistry';
 import { isLibrarySheet, neighbourSheet, type SheetId } from './sheets/sheets';
 
 /** The tabs of the library sheet; the other LibraryPanel tabs are sheets of their own. */
-export const LIBRARY_TABS = ['资源库', '序列', '技能'] as const satisfies readonly LibraryTab[];
+export const LIBRARY_TABS = (['资源库', '序列', '技能'] as readonly LibraryTab[]).filter((tab) => tab !== '技能' || mayUseProviders());
 
 const SHEET_OF_TAB: Partial<Record<LibraryTab, SheetId>> = { 我的素材: 'media', 文字稿: 'transcript', 字幕: 'captions' };
 const TAB_OF_SHEET: Partial<Record<SheetId, LibraryTab>> = { media: '我的素材', transcript: '文字稿', captions: '字幕' };
