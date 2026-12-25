@@ -12,6 +12,8 @@ import type {
   ProjectDocumentMutationResponse,
   ProjectStoreRequest,
 } from '../../shared/project-store-transport';
+import { hostedKv } from '../hosted/hostedKv';
+import { hostedPage } from '../hosted/hostedMode';
 import { projectIdFromProjectStoreKey } from '../../shared/project-store-validation';
 import {
   configureLocalKvBackend, freshCache, hasIdb, injectedBackend,
@@ -32,6 +34,7 @@ export type { SharedKvBackend } from './sharedKvLocal';
 type AgentRuntimeWriteRequest = Extract<ProjectStoreRequest, { operation: 'agent-runtime-write' }>;
 type AgentRunLeaseRequest = Extract<ProjectStoreRequest, { operation: 'agent-run-lease' }>;
 type ProjectDocumentWriteRequest = Extract<ProjectStoreRequest, { operation: 'project-document-write' }>;
+if (hostedPage()) configureLocalKvBackend(hostedKv);
 let remoteCache: Record<string, unknown> | null = null;
 // Keys whose last write could not reach the server (offline/read-only):
 // remote reads must never purge their local copy, or the only data copy
@@ -230,6 +233,7 @@ export async function kvGetLocalFirst<T>(key: string): Promise<T | undefined> {
 }
 
 export async function kvAdoptAuthoritativeValue(key: string, value: unknown): Promise<void> {
+  if (injectedBackend === hostedKv) return; // The value came from there.
   await localSet(key, value);
   remoteKnown.add(key);
   remoteCache = { ...(remoteCache ?? {}), [key]: value };

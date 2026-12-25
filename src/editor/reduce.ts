@@ -11,7 +11,7 @@ export type {
   Dispatch,
   ProjectDispatch,
 } from './reducerActions';
-export { isHistoryControlAction } from './reducerActions';
+export { editsProject, isHistoryControlAction } from './reducerActions';
 export type { OverwriteLaneAction } from './reducerTimelineHelpers';
 export { contiguousFollowers } from './reducerTimelineHelpers';
 export { applyOverwriteLaneAction } from './reducerOverwrite';

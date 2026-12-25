@@ -21,6 +21,7 @@ import {
   type LlmProvider,
   type OpenAiApiMode,
 } from '../../shared/llm-providers';
+import { ownCallHeaders } from '../web/own-calls';
 
 /** Where the requests of a provider SDK go, and how. */
 export interface ProviderConnection {
@@ -38,6 +39,7 @@ function proxyOptions(provider: LlmProvider, origin: string): ProviderConnection
       'x-openchatcut-provider': provider,
       origin,
       'sec-fetch-site': 'same-origin',
+      ...ownCallHeaders(),
     },
   };
 }

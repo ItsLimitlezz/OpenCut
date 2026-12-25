@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import { Icon } from '../components/icons';
 import type { TimelineState } from '../editor/types';
+import { onOwnMachine } from '../hosted/availability';
 import { useT } from '../i18n/locale';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { EXPORT_TABS } from './useExportDialogModel';
+import { EXPORT_TABS, HOSTED_EXPORT_TABS } from './useExportDialogModel';
 import type { ExportTab } from './useExportWorkflow';
 
 interface ExportDialogShellProps {
@@ -58,7 +59,7 @@ export function ExportSidebar({ tab, busy, onTabChange }: ExportSidebarProps) {
     <aside className="cc-export-sidebar">
       <span className="cc-export-sidebar-label">{t('输出类型')}</span>
       <div className="cc-export-tabs" role="tablist" aria-label={t('输出类型')}>
-        {EXPORT_TABS.map((entry) => (
+        {(onOwnMachine() ? EXPORT_TABS : HOSTED_EXPORT_TABS).map((entry) => (
           <button
             type="button"
             role="tab"

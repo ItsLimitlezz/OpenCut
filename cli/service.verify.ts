@@ -10,7 +10,6 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { setTimeout as delay } from 'node:timers/promises';
-import { uploadDir } from '../server/media-dir.ts';
 
 const SOCKET = join(TEST_ROOT, 'occ.sock');
 const FULL = join(TEST_ROOT, 'full');
@@ -29,7 +28,6 @@ writeFileSync(PRELOAD, `
   syncBuiltinESMExports();
   process.once('SIGUSR2', () => { throw new Error('crash', { cause: new Error('with ' + process.env.OPENAI_API_KEY) }); });
 `);
-mkdirSync(uploadDir(), { recursive: true });
 const project = await createTestProject('Served');
 
 const children = new Set<ChildProcess>();
@@ -74,6 +72,7 @@ writeFileSync(slow, '{}');
 const { origin } = JSON.parse(String((await ready)[0]));
 const OPENCHATCUT_PORT = new URL(origin).port;
 
+// A new library, where nobody has uploaded anything yet, is ready too.
 const passed = ['database', 'storage', 'disk'].map((name) => ({ name, ok: true }));
 assert.deepEqual(await get('/readyz'), { status: 200, body: { ok: true, checks: passed } });
 assert.equal((await get('/readyz', { Origin: 'http://127.0.0.1' })).status, 403);

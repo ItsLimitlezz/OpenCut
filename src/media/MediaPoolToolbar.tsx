@@ -20,6 +20,8 @@ import type { SemanticMatch } from './semantic-search/types';
 import type { MediaSortKey, MediaTypeFilter } from './mediaPoolFilter';
 import { mediaViewToggleLabel } from './mediaView';
 import { DirectoryImportActions } from './DirectoryImportActions';
+import { mayUseProviders, onOwnMachine } from '../hosted/availability';
+import { useSessionState } from '../hosted/useHostedProjectSession';
 
 export type MediaToolbarMenu = 'sort' | 'filter' | 'actions' | null;
 const SORT_OPTIONS = [['newest', '最新导入'], ['name', '名称 A–Z'], ['duration', '时长']] as const;
@@ -136,6 +138,7 @@ function useToolbarMenuLifecycle(
 
 export function MediaPoolToolbar(props: MediaPoolToolbarProps) {
   const t = useT();
+  const { canEdit } = useSessionState();
   const lifecycle = useToolbarMenuLifecycle(props.menu, props.onMenuChange);
   return (
     <>
@@ -144,14 +147,14 @@ export function MediaPoolToolbar(props: MediaPoolToolbarProps) {
         <Icon name="search" size={16} />
         <input aria-label={t('搜索素材')} value={props.query} onChange={(event) => props.onQueryChange(event.target.value)} placeholder={t('搜索')} />
       </label>
-      <SemanticSearchControls scopeId={props.scopeId} assets={props.assets} onResultsChange={props.onSemanticResults} openRequest={props.semanticOpenRequest} />
-      <button className="cc-media-icon cc-tip" aria-label={t('上传素材')} data-tip={t('上传素材')} disabled={props.busy} onClick={props.onUpload}><Icon name="upload" size={19} /></button>
+      {mayUseProviders() && <SemanticSearchControls scopeId={props.scopeId} assets={props.assets} onResultsChange={props.onSemanticResults} openRequest={props.semanticOpenRequest} />}
+      {canEdit && <button className="cc-media-icon cc-tip" aria-label={t('上传素材')} data-tip={t('上传素材')} disabled={props.busy} onClick={props.onUpload}><Icon name="upload" size={19} /></button>}
       {props.busy && !props.watchBusy && props.onCancelImport && <button className="cc-media-icon cc-tip" aria-label={t('取消导入（已开始的文件将完成处理）')} data-tip={t('取消导入（已开始的文件将完成处理）')} onClick={props.onCancelImport}><Icon name="x" size={16} /></button>}
       {props.busy && props.uploadRatio != null && <span className="cc-media-upload-pct" title={t('上传中')}>{Math.round(props.uploadRatio * 100)}%</span>}
       <button className="cc-media-icon cc-tip" aria-label={t(mediaViewToggleLabel(props.view))} data-tip={t(mediaViewToggleLabel(props.view))} onClick={props.onViewChange}><Icon name={props.view === 'grid' ? 'list' : 'grid'} size={19} /></button>
       <SortMenu {...props} lifecycle={lifecycle} />
       <FilterMenu {...props} lifecycle={lifecycle} />
-      <ActionsMenu {...props} lifecycle={lifecycle} />
+      {canEdit && <ActionsMenu {...props} lifecycle={lifecycle} />}
     </div>
     {(props.normalizationStatus || props.scanProgress || props.watchProgress) && <div className="cc-media-status" role="status">
       {props.normalizationStatus && <span title={props.normalizationStatus.message}>{props.normalizationStatus.message}</span>}
@@ -223,8 +226,8 @@ function ActionsMenu(props: MenuProps) {
     props.lifecycle.close();
   };
   const popover = open && <div ref={props.lifecycle.menuRef} role="dialog" aria-label={t('更多操作')} className="cc-media-popover cc-media-actions-menu cc-media-toolbar-menu-fixed" style={props.lifecycle.actionsStyle}>
-    <button disabled={props.busy} onClick={() => runModal(props.onNetworkImport)}><Icon name="folder" size={15} />{t('NAS、SMB 与云盘')}</button>
-    <button onClick={() => runModal(props.onMobileUpload)}><Icon name="qrCode" size={15} />{t('手机传素材')}</button>
+    {onOwnMachine() && <button disabled={props.busy} onClick={() => runModal(props.onNetworkImport)}><Icon name="folder" size={15} />{t('NAS、SMB 与云盘')}</button>}
+    {onOwnMachine() && <button onClick={() => runModal(props.onMobileUpload)}><Icon name="qrCode" size={15} />{t('手机传素材')}</button>}
     {props.canAddSolid && <button onClick={() => run(props.onAddSolid, true)}><span className="cc-media-solid-icon">{t('色')}</span>{t('添加纯色')}</button>}
     <button onClick={() => runModal(props.onCreateFolder)}><Icon name="folderPlus" size={16} />{t('新建文件夹')}</button>
     <DirectoryImportActions
@@ -235,7 +238,7 @@ function ActionsMenu(props: MenuProps) {
       watchBusy={props.watchBusy}
       run={(action) => run(action)}
     />
-    <MusicAutoAnalysisPreference />
+    {mayUseProviders() && <MusicAutoAnalysisPreference />}
   </div>;
   return (
     <div className="cc-media-menu-anchor">

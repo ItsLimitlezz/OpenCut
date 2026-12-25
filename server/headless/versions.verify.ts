@@ -141,7 +141,7 @@ const move = (projectId: string, expectedRevision: string, startFrame: number) =
     const [{ createDispatcher }, { OPERATOR }, { versionOperations }] = await Promise.all(${JSON.stringify(modules)}.map((url) => import(url)));
     const { dispatch } = createDispatcher(versionOperations);
     const context = { principal: OPERATOR, signal: new AbortController().signal };
-    await dispatch('list_versions', { projectId: '${id}' }, context);
+    await dispatch('read_version', { projectId: '${id}', versionId: 'none' }, context).catch(() => undefined); // Opens the library.
     process.stdout.write('ready');
     await new Promise((resolve) => process.stdin.once('data', resolve));
     for (let index = 0; index < 20; index += 1) await dispatch('save_version', { projectId: '${id}', name: 'Theirs' }, context);

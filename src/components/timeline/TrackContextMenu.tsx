@@ -3,6 +3,7 @@ import type { TrackDeletePlan } from './trackDelete';
 import type { TrackKind } from '../../editor/types';
 import { Icon, type IconName } from '../icons';
 import { useT } from '../../i18n/locale';
+import { mayUseProviders } from '../../hosted/availability';
 
 interface TrackContextMenuProps {
   kind: TrackKind;
@@ -125,7 +126,7 @@ export function TrackContextMenu({
       {kind === 'caption' ? (
         <>
           <MenuItem label={t('字幕样式')} icon="palette" chevron onClick={open(onOpenCaptionStyle)} />
-          <MenuItem label={t('翻译全部')} icon="text" chevron onClick={open(onOpenTranslate)} />
+          {mayUseProviders() && <MenuItem label={t('翻译全部')} icon="text" chevron onClick={open(onOpenTranslate)} />}
         </>
       ) : (
         <MenuItem label={t('自动闪避')} icon="sliders" chevron onClick={open(onOpenDuck)} />

@@ -9,6 +9,7 @@ import {
   loadChat,
   loadProjectForEditing,
   purgeProject,
+  randomProjectName,
   renameProject,
   resetProjectStoreMemory,
   saveChat,
@@ -21,6 +22,7 @@ import {
 } from './projectStoreCoordinators';
 import { pendingAutosaveAfterObservation, recoverFailedAutosave } from './autosaveRecovery';
 import { kvKeys, kvSet } from './sharedKv';
+import { getLocale, setLocale } from '../i18n/locale';
 import {
   MAX_AUTOMATIC_VERSIONS,
   listVersions,
@@ -437,6 +439,18 @@ assert.equal(
   assert.equal(unreadable.status, 'unreadable',
     'a stored-but-unmigratable document must NOT read as missing/empty');
   await purgeProject(meta.id);
+}
+
+// A new project gets a name that its owner can read.
+{
+  const before = getLocale();
+  setLocale('zh');
+  assert.match(randomProjectName(), /^[\u4e00-\u9fff]{4}$/);
+  for (const locale of ['en', 'ru'] as const) {
+    setLocale(locale);
+    assert.match(randomProjectName(), /^[A-Z][A-Za-z ]+$/);
+  }
+  setLocale(before);
 }
 
 console.log('projectStore.verify: ok');

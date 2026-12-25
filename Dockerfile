@@ -54,7 +54,7 @@ WORKDIR /sync
 COPY scripts/sync-google-fonts.mjs scripts/google-fonts.sha256 scripts/sync-whisper-cli.mjs scripts/whisper-darwin.mjs scripts/
 RUN node scripts/sync-google-fonts.mjs /google-fonts
 
-# The server image has no web listener or desktop process. Prepare every
+# The server image has no web editor or desktop process. Prepare every
 # renderer dependency while the builder still has network access.
 FROM dependencies AS headless
 RUN node --input-type=module -e "import {ensureBrowser} from '@remotion/renderer'; await ensureBrowser({logLevel:'error'})"
@@ -91,6 +91,18 @@ USER root
 RUN install -d -o node -g node -m 700 /backup && install -d -o node -g node /run/occ
 USER node
 ENTRYPOINT ["/usr/bin/tini", "--", "occ"]
+CMD ["serve"]
+
+# The same server with the web editor for people who log in: docker-compose.web.yml.
+FROM headless AS editor
+COPY --chown=node:node index.html ./
+COPY --chown=node:node config/ config/
+RUN npx vite build --config config/vite.config.ts
+
+FROM headless AS headless-web
+COPY --from=editor --chown=node:node /app/dist/ dist/
+# The editor listens on loopback only, and the proxy in the other container cannot reach that.
+ENTRYPOINT ["/usr/bin/tini", "--", "/bin/sh", "-c", "socat TCP-LISTEN:5201,fork,reuseaddr TCP:127.0.0.1:5200 & exec occ \"$@\"", "occ"]
 CMD ["serve"]
 
 FROM dependencies AS web

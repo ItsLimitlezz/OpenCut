@@ -107,6 +107,8 @@ export interface OfflineProjectCommitInput {
   versionName?: string;
   /** More entries for the same transaction: what must never be stored without the edit, or the edit without it. */
   alongside?: Readonly<Record<string, unknown>>;
+  /** For saves that follow each other quickly: keep a version only when the newest automatic one is older than this. */
+  automaticVersionEveryMs?: number;
 }
 
 function normalizedProject(value: unknown): ProjectDoc | null {
@@ -167,6 +169,14 @@ function automaticVersionEntries(value: unknown, before: ProjectDoc, now: number
   };
 }
 
+/** By project, when this process last saw or made an automatic version. Reading all versions for each save would be slow. */
+const automaticVersionAt = new Map<string, number>();
+
+function newestAutomaticVersionAt(value: unknown): number {
+  return Math.max(0, ...(Array.isArray(value) ? value : []).map((entry) => (
+    isRecord(entry) && entry.automatic === true && typeof entry.createdAt === 'number' ? entry.createdAt : 0)));
+}
+
 function updatedProjectIndex(value: unknown, projectId: string, now: number): unknown[] {
   const current = Array.isArray(value) ? value : [];
   let found = false;
@@ -194,7 +204,8 @@ async function commitIfCurrent(
   const projectKey = `project:${input.projectId}`;
   const versionsKey = `versions:${input.projectId}`;
   const ownershipKey = projectEditOwnershipKey(input.projectId);
-  return withAtomicProjectStore<OfflineProjectCommitResult>((store) => {
+  let versionAt: number | undefined;
+  const result = await withAtomicProjectStore<OfflineProjectCommitResult>((store) => {
     const project = store.readEntry(projectKey);
     const before = project.found ? normalizedProject(project.value) : null;
     if (!before) return { status: 'stale' };
@@ -217,10 +228,18 @@ async function commitIfCurrent(
     }
     const now = Date.now();
     const nextRevision = revisionOf(commitDoc);
-    const versions = automaticVersionEntries(store.readEntry(versionsKey).value, before, now, input.versionName);
+    const { automaticVersionEveryMs: every } = input;
+    const isRecent = (at = 0) => every !== undefined && Math.abs(now - at) < every;
+    let versions: ReturnType<typeof automaticVersionEntries> | undefined;
+    if (!isRecent(automaticVersionAt.get(input.projectId))) {
+      const stored = store.readEntry(versionsKey).value;
+      const newestAt = newestAutomaticVersionAt(stored);
+      if (!isRecent(newestAt)) versions = automaticVersionEntries(stored, before, now, input.versionName);
+      versionAt = versions ? now : newestAt;
+    }
     const changes = {
       ...input.alongside,
-      [versionsKey]: versions.entries,
+      ...(versions ? { [versionsKey]: versions.entries } : {}),
       projects: updatedProjectIndex(store.readEntry('projects').value, input.projectId, now),
       [projectKey]: commitDoc,
       [ownershipKey]: renewedProjectEditOwnership(input.ownership, nextRevision, now),
@@ -229,10 +248,12 @@ async function commitIfCurrent(
     return {
       status: 'applied',
       revision: nextRevision,
-      automaticVersionCreated: versions.created,
+      automaticVersionCreated: versions?.created ?? false,
       ownership: { ...input.ownership, baseRevision: nextRevision },
     };
   });
+  if (versionAt !== undefined) automaticVersionAt.set(input.projectId, versionAt); // Only now is it stored.
+  return result;
 }
 
 export async function loadOfflineStoredProject(projectId: string): Promise<OfflineStoredProject | null> {

@@ -126,7 +126,7 @@ export class OfflineExternalEditRuntime {
       const message = claimed.status === 'missing'
         ? `Stored project ${projectId} does not exist or is invalid.`
         : claimed.status === 'busy'
-          ? `Project ${projectId} already has an active browser or offline editor.`
+          ? `Project ${projectId} already has an active browser or offline editor${claimed.current?.actor ? `: ${claimed.current.actor.name}` : ''}.`
           : `Project ${projectId} has an unsupported or corrupt ownership record.`;
       throw new ExternalEditorCallError('rejected', message);
     }

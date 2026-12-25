@@ -10,6 +10,7 @@ import { ALL_FX, LUT_EFFECTS } from '../../gl/fx/effects';
 import { Icon, type IconName } from '../icons';
 import { useT } from '../../i18n/locale';
 import { contextReferenceItems } from './clipContextSelection';
+import { mayUseProviders } from '../../hosted/availability';
 
 // speed presets for the variable speed submenu
 const SPEED_PRESETS = [0.25, 0.5, 1, 1.5, 2, 4] as const;
@@ -323,15 +324,15 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
         </div>
       )}
       <Sep />
-      <Item
+      {mayUseProviders() && <Item
         label={batchN > 1 ? t('添加到 AI 对话框（{n}）', { n: batchN }) : t('添加到 AI 对话框')}
         icon="sparkles"
         onClick={run(() => onAddToChat(referenceItems))}
-      />
+      />}
       <Item label={t('重新链接文件')} icon="folder" disabled={!canRelink} onClick={run(() => onRelinkFile(item))} />
-      <Sep />
+      {mayUseProviders() && <><Sep />
       <Item label={t('导出 MG 动画')} icon="download" disabled={!isDom} onClick={run(() => onExportMg(item))} />
-      <Item label={t('转为视频')} icon="film" disabled={item.kind === 'audio'} onClick={run(() => onConvertToVideo(item))} />
+      <Item label={t('转为视频')} icon="film" disabled={item.kind === 'audio'} onClick={run(() => onConvertToVideo(item))} /></>}
       <Sep />
       <Item
         label={batchN > 1 ? t('删除（{n}）', { n: batchN }) : t('删除')}

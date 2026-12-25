@@ -13,7 +13,7 @@ import { linkOrCopyFile, syncDirectory } from '../plugins/project-store-durable.
 import { runtimeProfile } from '../runtime-profile.ts';
 import { actorOf, ApiError, UPLOAD_CHUNK_BYTES, type Actor, type Principal } from './contract.ts';
 import { withLock } from './lock.ts';
-import { importFiles, type ImportResult } from './media-import.ts';
+import { importFiles, publishFile, type ImportResult, type PublishedFile } from './media-import.ts';
 import { recordStore, removeLeftover, removeUnrecordedFiles, type StoredRecord } from './records.ts';
 
 export interface Upload extends StoredRecord {
@@ -28,6 +28,8 @@ export interface Upload extends StoredRecord {
   readonly sha256?: string;
   /** The service made this file for money, so it does not expire before it is imported. */
   readonly paid?: true;
+  /** Set when the library has the file without the project using it yet. */
+  readonly published?: PublishedFile;
 }
 
 const MAX_NAME_BYTES = 200;
@@ -244,14 +246,33 @@ export function importUpload(input: {
       principal,
       uploadFolder: folderOf(upload),
     });
-    try {
-      await uploads.write({ ...upload, status: 'imported', updatedAt: Date.now() });
-      await removeLeftover(folderOf(upload)); // Or at the next start.
-    } catch (error) {
-      // The import is done all the same. The upload goes when it expires.
-      console.error(`[headless] could not mark upload ${uploadId} as imported:`, error);
-    }
+    await markImported(upload);
     return result;
+  });
+}
+
+async function markImported(upload: Upload): Promise<void> {
+  try {
+    await uploads.write({ ...upload, status: 'imported', updatedAt: Date.now() });
+    await removeLeftover(folderOf(upload)); // Or at the next start.
+  } catch (error) {
+    // The import is done all the same. The upload goes when it expires.
+    console.error(`[headless] could not mark upload ${upload.id} as imported:`, error);
+  }
+}
+
+/** Store a complete upload in the media library. Asked again, because the reply got lost, it gives the same answer. */
+export function publishUpload(projectId: string, uploadId: string): Promise<PublishedFile> {
+  return withUpload(projectId, uploadId, async (upload) => {
+    if (upload.published) return upload.published;
+    if (upload.status !== 'ready') {
+      throw new ApiError('conflict', upload.status === 'imported'
+        ? 'This upload was already imported. list_assets shows its asset.'
+        : 'This upload is not complete yet. Send all bytes and call complete_upload first.');
+    }
+    const published = await publishFile(projectId, fileOf(upload), folderOf(upload), upload.sha256!);
+    await markImported({ ...upload, published });
+    return published;
   });
 }
 

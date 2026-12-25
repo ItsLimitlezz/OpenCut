@@ -1,5 +1,8 @@
 import { ProductLibrary } from '../../products/ProductLibrary';
 import { Suspense, useEffect } from 'react';
+import { HostedAccount } from '../../hosted/HostedAccount';
+import { HostedTrash } from '../../hosted/HostedTrash';
+import { mayUseProviders, onOwnMachine } from '../../hosted/availability';
 import type { ProjectMeta } from '../../persist/projectStoreCoordinators';
 import { theme } from '../../theme';
 import { useT } from '../../i18n/locale';
@@ -13,6 +16,7 @@ import {
 import { useDashboardDialogPrefetch } from './dashboardDialogLoaders';
 import { SkinPicker } from '../settings/SkinPicker';
 import { LocaleToggle } from '../TopBar';
+import { hostedPage } from '../../hosted/hostedMode';
 import {
   card, importBtn, miniBtn, modelSetupButton, modelSetupCard, modelSetupIcon,
   nameInput, newCard, searchBox, searchClear, searchEmpty, searchIcon, searchInput,
@@ -59,33 +63,37 @@ function ProjectSearch({ value, onChange }: { value: string; onChange: (value: s
 
 export function DashboardTitlebarContent({ model }: { model: DashboardModel }) {
   const t = useT();
+  const hosted = hostedPage();
   return (
     <>
       <BrandMark size={20} />
       <OpenChatCutWordmark />
-      <span style={{ color: theme.textDim, fontSize: 13 }}>{t('· 我的工程')}</span>
+      <span className="cc-spare"><span style={{ color: theme.textDim, fontSize: 13 }}>{t('· 我的工程')}</span></span>
       <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
         <DashboardHeaderLinks />
-        <button onClick={() => model.setDialog('mcp', true)} data-tip={t('外部 Agent 接入 (MCP)')} aria-label={t('外部 Agent 接入 (MCP)')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="plug" size={16} /></button>
-        <button onClick={() => model.setDialog('shortcuts', true)} data-tip={t('编辑快捷键')} aria-label={t('编辑快捷键')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="keyboard" size={16} /></button>
+        {!hosted && <button onClick={() => model.setDialog('mcp', true)} data-tip={t('外部 Agent 接入 (MCP)')} aria-label={t('外部 Agent 接入 (MCP)')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="plug" size={16} /></button>}
+        <span className="cc-spare"><button onClick={() => model.setDialog('shortcuts', true)} data-tip={t('编辑快捷键')} aria-label={t('编辑快捷键')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="keyboard" size={16} /></button></span>
         <LocaleToggle />
         <SkinPicker />
-        <button onClick={() => model.setDialog('settings', true)} data-tip={t('设置 · API 密钥')} aria-label={t('设置 · API 密钥')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="sliders" size={16} /></button>
+        {mayUseProviders() && <button onClick={() => model.setDialog('settings', true)} data-tip={t('设置 · API 密钥')} aria-label={t('设置 · API 密钥')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="sliders" size={16} /></button>}
+        {hosted && <HostedAccount user={hosted.user} />}
       </span>
     </>
   );
 }
 
-function ProjectToolbar({ projects, model }: { projects: ProjectMeta[]; model: DashboardModel }) {
+function ProjectToolbar({ props: { projects, onRestore }, model }: { props: DashboardProps; model: DashboardModel }) {
   const t = useT();
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 18 }}>
       <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>{t('工程')}</h1>
       {model.transfer.note && <span style={{ color: theme.textDim, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{model.transfer.note}</span>}
       <span style={{ marginLeft: 'auto', display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, maxWidth: '100%' }}>
-        <ProductLibrary triggerStyle={importBtn} />
+        {mayUseProviders() && <ProductLibrary triggerStyle={importBtn} />}
         <ProjectSearch value={model.query} onChange={model.setQuery} />
-        <button onClick={() => model.setDialog('cleanup', true)} style={importBtn} title={t('清理所有工程都不引用的上传素材(测试/已删工程残留)')}><Icon name="trash" size={13} /> {t('清理素材')}</button>
+        {/* The media of a server also belongs to projects that this person cannot see. */}
+        {onOwnMachine() && <button onClick={() => model.setDialog('cleanup', true)} style={importBtn} title={t('清理所有工程都不引用的上传素材(测试/已删工程残留)')}><Icon name="trash" size={13} /> {t('清理素材')}</button>}
+        {hostedPage() && <HostedTrash onRestore={onRestore} style={importBtn} />}
         <button onClick={() => model.transfer.fileRef.current?.click()} disabled={model.transfer.busy} style={importBtn} title={t('导入 .ccproj 工程文件(兼容旧 .ccproj.json)')}><Icon name="upload" size={13} /> {t('导入工程')}</button>
         <input ref={model.transfer.fileRef} type="file" accept=".ccproj,.json,application/json,application/x-openchatcut-project" onChange={model.transfer.pickImport} style={{ display: 'none' }} />
         <span style={{ color: theme.textDim, fontSize: 12.5 }}>
@@ -121,12 +129,14 @@ function ProjectActions({ project, props, model }: { project: ProjectMeta; props
   if (model.rename.confirmId === project.id) {
     return <button
       onClick={() => {
-        void model.transfer.run(props.onDelete(project.id).then(() => t('已永久删除「{name}」', { name: project.name })));
+        void model.transfer.run(props.onDelete(project.id).then(() => (hostedPage()
+          ? t('已将「{name}」移到服务器的回收站', { name: project.name })
+          : t('已永久删除「{name}」', { name: project.name }))));
         model.rename.setConfirmId(null);
       }}
       disabled={model.transfer.busy}
       style={{ ...miniBtn, color: theme.danger }}
-      title={t('彻底删除工程,并清掉只有它引用的素材文件')}
+      title={hostedPage() ? t('移到服务器的回收站') : t('彻底删除工程,并清掉只有它引用的素材文件')}
     >{t('确认删除')}</button>;
   }
   return (
@@ -152,7 +162,7 @@ function ProjectCard({ project, props, model }: { project: ProjectMeta; props: D
         <ProjectName project={project} model={model} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontSize: 11, color: theme.textDim, fontVariantNumeric: 'tabular-nums' }}>{relativeProjectTime(project.updatedAt, t)}</span>
-          <div style={{ display: 'flex', gap: 2 }} className="acts"><ProjectActions project={project} props={props} model={model} /></div>
+          <div style={{ display: 'flex', gap: 2 }} className="acts cc-project-actions"><ProjectActions project={project} props={props} model={model} /></div>
         </div>
       </div>
     </div>
@@ -165,7 +175,7 @@ function ProjectGrid({ props, model }: { props: DashboardProps; model: Dashboard
     <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(232px, 1fr))', alignItems: 'start', gap: 16 }}>
         <button onClick={props.onNew} style={newCard} title={t('新建工程')}>
-          <span style={{ fontSize: 30, color: theme.textDim, lineHeight: 1 }}>＋</span>
+          <span style={{ color: theme.textDim, lineHeight: 0 }}><Icon name="plus" size={28} /></span>
           <span style={{ fontSize: 13, color: theme.textDim }}>{t('新建工程')}</span>
         </button>
         {model.visibleProjects.map((project) => <ProjectCard key={project.id} project={project} props={props} model={model} />)}
@@ -182,7 +192,7 @@ export function DashboardContent({ props, model }: { props: DashboardProps; mode
     <main style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
       <div style={{ maxWidth: 1120, margin: '0 auto', padding: '28px 24px 80px' }}>
         {model.modelSnapshot.loaded && model.modelSnapshot.choices.length === 0 && <ModelSetupCard onOpen={() => model.setDialog('settings', true)} />}
-        <ProjectToolbar projects={props.projects} model={model} />
+        <ProjectToolbar props={props} model={model} />
         <ProjectGrid props={props} model={model} />
       </div>
     </main>

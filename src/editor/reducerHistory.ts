@@ -43,6 +43,7 @@ export function historyReduce(h: History, a: AnyAction | HistoryControlAction): 
   // Gesture boundaries are given by the UI (pointer pressed/released). At the beginning, only the status is recorded and the history is not touched.
   if (a.type === 'history.beginGesture') return h.gesture ? h : { ...h, gesture: 'open' };
   if (a.type === 'history.endGesture') return h.gesture ? { ...h, gesture: undefined } : h;
+  if (a.type === 'history.replace') return { past: [], present: a.doc, future: [] };
   if (a.type === 'undo') {
     if (!h.past.length) return h;
     const previous = h.past[h.past.length - 1];

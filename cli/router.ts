@@ -44,6 +44,10 @@ export async function runCommand(commandLine: CommandLine): Promise<void> {
       const { runKeyCommand } = await import('./commands/key.ts');
       return runKeyCommand(subLine(commandLine, positionals), json);
     }
+    case 'user': {
+      const { runUserCommand } = await import('./commands/user.ts');
+      return runUserCommand(subLine(commandLine, positionals), json);
+    }
     case 'backup': {
       const { runBackupCommand } = await import('./commands/backup.ts');
       return runBackupCommand(subLine(commandLine, positionals), json);

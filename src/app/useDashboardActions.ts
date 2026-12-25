@@ -1,3 +1,5 @@
+import { reported } from '../hosted/reported';
+import { messageOf } from '../hosted/retry';
 import { useT } from '../i18n/locale';
 import { purgeProjectCascade } from '../persist/mediaCleanup';
 import {
@@ -5,6 +7,7 @@ import {
   duplicateProject,
   randomProjectName,
   renameProject,
+  restoreProject,
 } from '../persist/projectStore';
 import { buildProjectExport, importProjectPackage } from '../persist/projectTransfer';
 import { emptyProjectDoc, navigateTo } from './appShell';
@@ -19,6 +22,7 @@ export interface DashboardActions {
   onDelete: (id: string) => Promise<void>;
   onExport: (id: string, name: string) => Promise<string>;
   onImport: (file: File) => Promise<string>;
+  onRestore: (id: string) => Promise<void>;
 }
 
 function downloadBlob(blob: Blob, filename: string): void {
@@ -56,7 +60,7 @@ async function importProject(t: Translate, file: File, refresh: () => Promise<vo
         b: result.mediaTotal,
       });
   } catch (error) {
-    return t('导入失败:{error}', { error: error instanceof Error ? error.message : String(error) });
+    return t('导入失败:{error}', { error: messageOf(error) });
   }
 }
 
@@ -65,14 +69,16 @@ export function useDashboardActions(refresh: () => Promise<void>): DashboardActi
   return {
     onOpen: (id) => navigateTo(`#/editor/${id}`),
     onNew: async () => {
-      const project = await createProject(randomProjectName(), emptyProjectDoc());
-      await refresh();
-      navigateTo(`#/editor/${project.id}`);
+      await reported(createProject(randomProjectName(), emptyProjectDoc()).then(async (project) => {
+        await refresh();
+        navigateTo(`#/editor/${project.id}`);
+      }));
     },
-    onRename: async (id, name) => { await renameProject(id, name); refresh(); },
-    onDuplicate: async (id) => { await duplicateProject(id); refresh(); },
+    onRename: async (id, name) => { if (await reported(renameProject(id, name))) refresh(); },
+    onDuplicate: async (id) => { if (await reported(duplicateProject(id))) refresh(); },
     onDelete: async (id) => { await purgeProjectCascade(id); refresh(); },
     onExport: (id, name) => exportProject(t, id, name),
     onImport: (file) => importProject(t, file, refresh),
+    onRestore: async (id) => { if (await reported(restoreProject(id))) await refresh(); },
   };
 }

@@ -115,7 +115,9 @@ export function indexStoreKey(key: string, value: unknown): void {
   const db = openSearchConnection();
   if (!db) return;
   if (!key.startsWith('chat:') && !key.startsWith('project:')) return;
-  const digest = sha256(JSON.stringify(value ?? null));
+  // Of the text alone: a project is saved often, and most changes do not touch its words.
+  const texts = key.startsWith('chat:') ? textOfChat(value) : textOfProject(value);
+  const digest = sha256(JSON.stringify(texts));
   const state = db.prepare(`SELECT sha256 FROM ${STATE_TABLE} WHERE k = ?`).get(key) as
     | { sha256: string }
     | undefined;
@@ -132,12 +134,12 @@ export function indexStoreKey(key: string, value: unknown): void {
       `INSERT INTO ${FTS_TABLE} (kind, project_id, content, ref) VALUES (?, ?, ?, ?)`,
     );
     if (key.startsWith('chat:')) {
-      for (const row of textOfChat(value)) {
+      for (const row of texts as ReturnType<typeof textOfChat>) {
         const content = segmentForIndex(row.text);
         if (content) insert.run('chat', projectId, content, `${key}:${row.ref}`);
       }
     } else {
-      const { captions, transcript } = textOfProject(value);
+      const { captions, transcript } = texts as ReturnType<typeof textOfProject>;
       const captionContent = segmentForIndex(captions);
       if (captionContent) insert.run('caption', projectId, captionContent, `${key}:captions`);
       const transcriptContent = segmentForIndex(transcript);

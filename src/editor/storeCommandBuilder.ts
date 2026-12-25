@@ -129,6 +129,7 @@ export function buildCommands(dispatch: ProjectDispatch, getDoc: () => ProjectDo
       setProjectFps: (fps) => dispatch({ type: 'tl.setFps', fps }),
       setTimelineHidden: (id, hidden) => dispatch({ type: 'tl.setHidden', id, hidden }),
       applyDoc: (doc) => dispatch({ type: 'tl.setDoc', doc }),
+      showDoc: (doc) => dispatch({ type: 'history.replace', doc }),
       batch: (actions, label) => {
         if (actions.length) dispatch({ type: 'batch', actions, label });
       },

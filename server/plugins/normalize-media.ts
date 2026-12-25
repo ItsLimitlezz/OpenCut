@@ -77,7 +77,7 @@ export interface NormalizeMediaPluginOptions {
   ) => Promise<void>;
 }
 
-interface NormalizeRequestBody {
+export interface NormalizeRequestBody {
   readonly preview?: boolean;
   readonly src?: string;
   readonly force?: boolean;
@@ -151,10 +151,11 @@ function sendNormalizeError(
   res: ServerResponse,
   error: unknown,
   log: (message: string) => void,
+  errorText: (message: string) => string,
 ): void {
   if (error instanceof NormalizeLowSpaceError) {
     sendJson(res, 507, {
-      error: error.message, code: error.code, destination: error.destination,
+      error: errorText(error.message), code: error.code, destination: errorText(error.destination),
       requiredBytes: error.requiredBytes, availableBytes: error.availableBytes,
       normalization: error.normalization,
     });
@@ -165,24 +166,33 @@ function sendNormalizeError(
     return;
   }
   if (error instanceof NormalizeMediaProbeError) {
-    sendJson(res, 422, { error: error.message, code: 'MEDIA_PROBE_FAILED' });
+    sendJson(res, 422, { error: errorText(error.message), code: 'MEDIA_PROBE_FAILED' });
     return;
   }
   const message = error instanceof Error ? error.message : String(error);
   log(`[normalize-media] ${message}`);
   const status = /ENOENT|spawn .*ffmpeg|spawn .*ffprobe/i.test(message) ? 503 : 500;
-  sendJson(res, status, { error: message });
+  sendJson(res, status, { error: errorText(message) });
 }
 
-interface NormalizeRouteContext {
+interface NormalizeUploadRequest {
   readonly req: IncomingMessage;
   readonly res: ServerResponse;
   readonly body: NormalizeRequestBody;
+  /** The upload, and its address in the answer. */
+  readonly name: string;
   readonly src: string;
+  /** The converted file. The original then stays; without it, only one that the user keeps elsewhere does. */
+  readonly outputName?: string;
+  readonly options?: NormalizeMediaPluginOptions;
+  readonly logger: { info(message: string): void; error(message: string): void };
+  /** What the client may read of an error. */
+  readonly errorText?: (message: string) => string;
+}
+
+interface NormalizeRouteContext extends NormalizeUploadRequest {
   readonly inputPath: string;
   readonly outputPath?: string;
-  readonly options: NormalizeMediaPluginOptions;
-  readonly logger: { info(message: string): void; error(message: string): void };
 }
 
 async function normalizeVideoRequest(context: NormalizeRouteContext): Promise<void> {
@@ -198,9 +208,9 @@ async function normalizeVideoRequest(context: NormalizeRouteContext): Promise<vo
       forceCfr: context.body.forceCfr,
       targetFps: context.body.targetFps,
       signal: abort.signal,
-      admission: context.options.admission,
-      readSpace: context.options.readSpace,
-      encoderHook: context.options.encoderHook,
+      admission: context.options?.admission,
+      readSpace: context.options?.readSpace,
+      encoderHook: context.options?.encoderHook,
       publishR2: true,
       uploadsDirectory: uploadDir(),
       logInfo: (message: string) => context.logger.info(message),
@@ -235,7 +245,9 @@ async function normalizeVideoRequest(context: NormalizeRouteContext): Promise<vo
     }
   } catch (error) {
     if (!abort.signal.aborted) {
-      sendNormalizeError(context.res, error, (message) => context.logger.error(message));
+      sendNormalizeError(
+        context.res, error, (message) => context.logger.error(message), context.errorText ?? ((message) => message),
+      );
     }
   } finally {
     abort.dispose();
@@ -256,6 +268,12 @@ async function handleNormalizeRequest(
     sendJson(res, 400, { error: 'src must be /media/uploads/<safe-name>' });
     return;
   }
+  await normalizeUpload({ req, res, body, name, src, options, logger });
+}
+
+/** Answer with a version of an upload that every browser plays, or that it needs none. */
+export async function normalizeUpload(request: NormalizeUploadRequest): Promise<void> {
+  const { res, body, name, src, outputName } = request;
   const inputPath = resolveUploadFile(name);
   if (!inputPath) {
     sendJson(res, 404, { error: `media not found: ${name}` });
@@ -271,11 +289,9 @@ async function handleNormalizeRequest(
     sendJson(res, 200, { ok: true, path: src, normalized: false, ...info });
     return;
   }
-  const referenced = resolveUploadReference(name);
-  const outputPath = referenced
-    ? join(uploadDir(), `${basename(name, extension)}.normalized.mp4`)
-    : undefined;
-  await normalizeVideoRequest({ req, res, body, src, inputPath, outputPath, options, logger });
+  const output = outputName
+    ?? (resolveUploadReference(name) ? `${basename(name, extension)}.normalized.mp4` : undefined);
+  await normalizeVideoRequest({ ...request, inputPath, outputPath: output && join(uploadDir(), output) });
 }
 
 export function normalizeMediaPlugin(options: NormalizeMediaPluginOptions = {}): Plugin {

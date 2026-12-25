@@ -9,15 +9,7 @@ import {
 import type { ProjectDoc, TimelineState } from '../editor/types';
 import { resolveTimelineRenderPlan } from '../editor/sequenceGraph';
 import { isPreviewable } from './clipPreview';
-
-export interface PreviewProxySource {
-  src: string;
-  durationMs: number;
-  width: number;
-  height: number;
-  codec: string;
-  longGop: boolean;
-}
+import { hostedPage } from '../hosted/hostedMode';
 
 export type PreviewProxyReadiness =
   | { status: 'not-needed'; reason: string }
@@ -25,9 +17,10 @@ export type PreviewProxyReadiness =
   | { status: 'failed'; reason: string; error: string };
 
 export interface PreviewProxyResponse {
-  source: PreviewProxySource;
   proxy: PreviewProxyReadiness;
 }
+
+const HOSTED_POLL_MS = 3000;
 
 export type PreviewProxyState = PreviewProxyReadiness
   | { status: 'loading'; reason: string }
@@ -61,15 +54,34 @@ async function responseError(response: Response): Promise<string> {
   return typeof body?.error === 'string' ? body.error : `preview proxy request failed (${response.status})`;
 }
 
-function failedResponse(src: string, error: unknown): PreviewProxyResponse {
+function failedResponse(error: unknown): PreviewProxyResponse {
   return {
-    source: { src, durationMs: 0, width: 0, height: 0, codec: '', longGop: false },
     proxy: {
       status: 'failed',
       reason: 'proxy-request-failed',
       error: error instanceof Error ? error.message : String(error),
     },
   };
+}
+
+async function fetchProxy(src: string, force: boolean, signal: AbortSignal): Promise<PreviewProxyResponse> {
+  // A smaller copy, because it has to come through the internet.
+  const profile = hostedPage() ? `&profile=${getPreviewSourceMode() === 'proxy' ? '1080p' : '720p'}` : '';
+  const ask = async (forced: boolean) => {
+    const query = `src=${encodeURIComponent(src)}${profile}${forced ? '&force=1' : ''}`;
+    const response = await fetch(`/api/preview-proxy?${query}`, { signal });
+    if (!response.ok) throw new Error(await responseError(response));
+    return await response.json() as { proxy: PreviewProxyReadiness | { status: 'preparing' } };
+  };
+  let { proxy } = await ask(force);
+  // A server says so instead of keeping the request open while it makes the copy.
+  while (proxy.status === 'preparing') {
+    await new Promise((resolve) => { setTimeout(resolve, HOSTED_POLL_MS); });
+    signal.throwIfAborted();
+    // That takes long enough for the connection to drop in between.
+    ({ proxy } = await ask(false).catch(() => ({ proxy: { status: 'preparing' as const } })));
+  }
+  return { proxy };
 }
 
 async function loadProxy(src: string, force: boolean, entry: ProxyEntry): Promise<void> {
@@ -82,16 +94,12 @@ async function loadProxy(src: string, force: boolean, entry: ProxyEntry): Promis
   entry.force = force;
   entry.response = null;
   notify(entry);
-  const query = `src=${encodeURIComponent(src)}${force ? '&force=1' : ''}`;
   const controller = new AbortController();
   entry.controller = controller;
-  entry.promise = fetch(`/api/preview-proxy?${query}`, { signal: controller.signal })
-    .then(async (response) => {
-      if (!response.ok) throw new Error(await responseError(response));
-      entry.response = await response.json() as PreviewProxyResponse;
-    })
+  entry.promise = fetchProxy(src, force, controller.signal)
+    .then((response) => { entry.response = response; })
     .catch((error) => {
-      if (!controller.signal.aborted) entry.response = failedResponse(src, error);
+      if (!controller.signal.aborted) entry.response = failedResponse(error);
     })
     .finally(() => {
       if (entry.controller === controller) entry.controller = null;

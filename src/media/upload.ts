@@ -1,4 +1,7 @@
 import type { MediaAsset, MediaAssetKind } from '../editor/types';
+import { mayUseProviders, onOwnMachine } from '../hosted/availability';
+import { mayChangeProject } from '../hosted/activeSession';
+import { HostedUploadError } from '../hosted/hostedUpload';
 import { t } from '../i18n/locale';
 import { putMediaBlob } from '../persist/mediaBlobStore';
 import { extractAudioForAsr } from '../transcript/provider';
@@ -76,6 +79,7 @@ export interface DesktopLocalMediaApi {
 export interface DesktopLocalMediaTransfer {
   src: string;
   sourceContentHash?: string;
+  ready?: UploadedMediaLocation['ready'];
   desktopImport: DesktopLocalMediaImport | null;
 }
 
@@ -363,10 +367,11 @@ async function uploadPreparedMedia(
       canonicalAsset,
     };
   }
-  const clientAsr = kind === 'video' || kind === 'audio'
+  // To a remote server a second, uncompressed upload would take longer than extracting it there.
+  const clientAsr = onOwnMachine() && (kind === 'video' || kind === 'audio')
     ? extractAsrFromFile(file, kind).catch(() => null)
     : Promise.resolve(null);
-  const asrPath = kind === 'video' || kind === 'audio'
+  const asrPath = mayUseProviders() && (kind === 'video' || kind === 'audio')
     ? Promise.any([
       clientAsr.then((path) => { if (!path) throw new Error('client-asr-miss'); return path; }),
       extractAudioForAsr(transferred.src).then((path) => {
@@ -389,7 +394,7 @@ async function resolveReadySource(
   hooks: ImportMediaHooks,
 ): Promise<ReadyMediaSource> {
   const { fps, kind, meta } = prepared;
-  if (!shouldNormalizeImportedVideo(kind, uploaded.desktopImport)) {
+  if (!uploaded.ready && !shouldNormalizeImportedVideo(kind, uploaded.desktopImport)) {
     return {
       src: uploaded.src,
       width: meta.width,
@@ -397,7 +402,9 @@ async function resolveReadySource(
       durationInFrames: meta.durationInFrames,
     };
   }
-  const normalized = await normalizeUploadedVideo(uploaded.src, hooks.onNormalization);
+  const normalized = uploaded.ready
+    ? { ...uploaded.ready, src: uploaded.src }
+    : await normalizeUploadedVideo(uploaded.src, hooks.onNormalization);
   return {
     src: normalized.src,
     width: normalized.width ?? meta.width,
@@ -433,6 +440,8 @@ export async function importMedia(
   fps: number,
   onProgressOrHooks?: UploadProgress | ImportMediaHooks,
 ): Promise<MediaAsset> {
+  // Dropped or pasted: the buttons are hidden.
+  if (!mayChangeProject()) throw new HostedUploadError(t('你现在只能查看此工程，因此无法添加素材。'));
   const hooks = hooksOf(onProgressOrHooks);
   const prepared = await prepareMediaImport(file, fps);
   const blobUrl = URL.createObjectURL(file);
@@ -446,7 +455,7 @@ export async function importMedia(
     }
     const readySource = await resolveReadySource(prepared, uploaded, hooks);
     hooks.onProgress?.(1);
-    if (readySource.src === uploaded.src && !uploaded.desktopImport) {
+    if (readySource.src === uploaded.src && !uploaded.desktopImport && !uploaded.ready) {
       void putMediaBlob(readySource.src, file, {
         name: prepared.sourceFilename,
         mime: file.type,

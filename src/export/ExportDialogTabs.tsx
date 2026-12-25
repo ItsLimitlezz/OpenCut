@@ -1,6 +1,7 @@
 import type { ProjectDoc, TimelineState } from '../editor/types';
 import { trackAlias } from '../editor/types';
 import { Icon } from '../components/icons';
+import { onOwnMachine } from '../hosted/availability';
 import { useT } from '../i18n/locale';
 import { jianyingDraftPayload } from './jianyingDraftRequest';
 import {
@@ -76,7 +77,9 @@ function VideoSettings({ video, busy, qualityMode, setQualityMode }: VideoSettin
       </Row>
       {video.codec === 'prores' && (
         <p className="cc-export-footnote">
-          {t('ProRes 母带体积较大，仅本机渲染；适合调色或交给达芬奇继续剪。网发请用 H.264。')}
+          {onOwnMachine()
+            ? t('ProRes 母带体积较大，仅本机渲染；适合调色或交给达芬奇继续剪。网发请用 H.264。')
+            : t('ProRes 母带体积较大；适合调色或交给达芬奇继续剪。网发请用 H.264。')}
         </p>
       )}
       <Row label={t('分辨率')}>
@@ -130,7 +133,7 @@ function VideoTab({ video, busy, qualityMode, setQualityMode, enabled, qa, onTog
   return (
     <>
       <VideoSettings video={video} busy={busy} qualityMode={qualityMode} setQualityMode={setQualityMode} />
-      <QaSettings enabled={enabled} busy={busy} qa={qa} onToggle={onToggle} />
+      {onOwnMachine() && <QaSettings enabled={enabled} busy={busy} qa={qa} onToggle={onToggle} />}
     </>
   );
 }
@@ -208,10 +211,10 @@ function XmlTab({ state, nleFormat, includeMg, mgCount, setNleFormat, setInclude
           onChange={setNleFormat}
         />
       </Row>
-      <label className="cc-export-toggle">
+      {onOwnMachine() && <label className="cc-export-toggle">
         <span><strong>{t('同时打包动态图层')}</strong><small>{t('额外生成带透明通道的 ProRes 4444 MOV。')}</small></span>
         <input type="checkbox" checked={includeMg} onChange={(event) => setIncludeMg(event.target.checked)} disabled={mgCount === 0} />
-      </label>
+      </label>}
       <p className="cc-export-footnote">{t('导入后，请在剪辑软件中指向原始素材所在文件夹，以重新链接离线片段。')}</p>
     </>
   );

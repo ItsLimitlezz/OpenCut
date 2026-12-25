@@ -10,6 +10,7 @@ import { authorizedRoots, importAgentPaths, resolveAgentMediaPath } from '../loc
 import { uploadDir } from '../media-dir.ts';
 import { MEDIA_REFERENCE_DIRECTORY } from '../media-references.ts';
 import { getStoredEntry } from '../plugins/project-store.ts';
+import { recordMedia } from '../web/media-access.ts';
 import { ApiError, serviceStopping, type JsonObject, type Principal } from './contract.ts';
 import { entriesOf, recordStore, type StoredRecord } from './records.ts';
 import { RECORD_ID } from './schema.ts';
@@ -22,7 +23,7 @@ const UNREADABLE = 'The service could not read this. It may be a special file, a
 
 const STOP_WAIT_MS = 5000;
 /** Imports that are running, each with the way to stop it. */
-const running = new Map<AbortController, Promise<ImportResult>>();
+const running = new Map<AbortController, Promise<unknown>>();
 
 interface AssetName {
   readonly id: string;
@@ -65,9 +66,13 @@ interface ImportInput {
  * media roots stay where they are. With `uploadFolder` only that folder is allowed, and
  * the library stores the files itself, so that the folder can go afterwards.
  */
-export async function importFiles(input: ImportInput): Promise<ImportResult> {
+export function importFiles(input: ImportInput): Promise<ImportResult> {
+  return untilStopped((signal) => runImport(input, signal));
+}
+
+async function untilStopped<T>(start: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
-  const work = runImport(input, controller.signal);
+  const work = start(controller.signal);
   running.set(controller, work);
   try {
     return await work;
@@ -119,6 +124,48 @@ async function settle(
   } catch (error) {
     console.error('[headless] could not tidy up after an import. The next start of the service tries again:', error);
   }
+}
+
+export interface PublishedFile {
+  readonly src: string;
+  readonly contentHash: string;
+  readonly name: string;
+  /** Size, length and kind of the file, as DirectoryImportedFile has them. */
+  readonly metadata: JsonObject;
+}
+
+/**
+ * Store the file in `folder` in the media library, always under a new name, and leave the project alone:
+ * the editor that asked for it adds it to its own copy. Until then only a record says who may read it.
+ */
+export function publishFile(projectId: string, path: string, folder: string, sha256: string): Promise<PublishedFile> {
+  return untilStopped(async (signal) => {
+    let files: ImportFiles = { id: randomUUID(), projectId, createdAt: Date.now(), storedNames: [] };
+    let kept: string | undefined;
+    try {
+      const { imported: [file], errors } = await importAgentPaths({ paths: [path], projectId, knownHashes: [] }, {
+        roots: [folder],
+        store: true,
+        signal,
+        onStore: async (name) => {
+          files = { ...files, storedNames: [...files.storedNames, name] };
+          await imports.write(files);
+        },
+      }).catch((error: unknown) => { throw signal.aborted ? serviceStopping() : error; });
+      if (!file) {
+        console.error(`[headless] could not publish ${path}: ${errors[0]?.error}`);
+        throw new ApiError('import_failed', errors.length ? UNREADABLE_MEDIA : UNSUPPORTED);
+      }
+      const { src, contentHash, name, ...metadata } = file;
+      await recordMedia(projectId, file.storedName);
+      await recordMedia(projectId, src.slice('/media/uploads/'.length));
+      kept = file.storedName;
+      return { src, contentHash: contentHash || sha256, name, metadata };
+    } finally {
+      // What a failed first try left goes. The record too: a restart would remove what no project uses.
+      await settle(files, files.storedNames.filter((name) => name !== kept));
+    }
+  });
 }
 
 /** End the imports that a killed service had not finished. */

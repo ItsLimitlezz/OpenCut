@@ -18,6 +18,8 @@ import type { Area } from './manifest.ts';
 
 export const DATABASE = 'project-store-v1.sqlite3';
 export const RUN_RECOVERY = 'run-recovery-v1.sqlite3';
+/** The people of the web editor. It is beside the machine keys, wherever they are. */
+export const ACCOUNTS = 'accounts.sqlite';
 /** What was published where, so that nothing is published twice. */
 export const PUBLISHED = 'upload-post-publishes.json';
 /** Folders and files of the library that a backup has besides the database and `headless`. */

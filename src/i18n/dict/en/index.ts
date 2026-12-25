@@ -8,6 +8,7 @@ import editor from './editor';
 import exportPanel from './exportPanel';
 import fx from './fx';
 import generate from './generate';
+import hostedSession from './hostedSession';
 import library from './library';
 import media from './media';
 import products from './products';
@@ -16,11 +17,12 @@ import review from './review';
 import script from './script';
 import settings from './settings';
 import timeline from './timeline';
+import hostedTransfer from './hostedTransfer';
 import topbar from './topbar';
 import transcript from './transcript';
 
 export const EN: Record<string, string> = Object.assign(
-  {},
+  {}, hostedSession,
   audio, captions, chat, components, editor, exportPanel, fx, generate,
-  library, media, products, progress, review, script, settings, timeline, topbar, transcript,
+  library, media, products, progress, review, script, settings, timeline, topbar, transcript, hostedTransfer,
 );

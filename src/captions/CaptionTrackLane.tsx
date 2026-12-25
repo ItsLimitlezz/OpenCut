@@ -20,6 +20,7 @@ import {
   appendCaptionClipboardToTrack, createCaptionTimelineClipboard, type CaptionTimelineClipboard,
 } from './captionTimelineClipboard';
 import { translateLines } from './translate';
+import { mayUseProviders } from '../hosted/availability';
 import { droppedFiles, hasExternalFiles } from '../media/externalFileDrop';
 import { manualCueTargets, useCaptionTrim, useCaptionMove, useCaptionSelectionMove, type ManualCueTarget, type CaptionCueMove } from './useCaptionCueGestures';
 
@@ -343,7 +344,7 @@ export function CaptionTrackLane({
           <button type="button" role="menuitem" onClick={pasteCue}>{t('粘贴')}</button>
           {onTranslateCue && <button type="button" role="menuitem" aria-haspopup="menu"
             onClick={() => setTranslationOpen(true)}>{t('翻译')} ›</button>}
-          {(onAddSelectionToChat || onSeedChat) && <button type="button" role="menuitem" onClick={() => {
+          {mayUseProviders() && (onAddSelectionToChat || onSeedChat) && <button type="button" role="menuitem" onClick={() => {
             if (onAddSelectionToChat) {
               const selected = selectedCaptions.some((selection) => captionSelectionKey(selection) === captionSelectionKey(menu.selection));
               const selection = resolveCaptionDragSelection(

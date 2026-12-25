@@ -4,7 +4,9 @@ import { agentRunOperations } from './operations/agent-runs.ts';
 import { approvalOperations } from './operations/approvals.ts';
 import { artifactOperations } from './operations/artifacts.ts';
 import { captionPresetOperations } from './operations/caption-presets.ts';
+import { editorOperations } from './operations/editor.ts';
 import { editOperations } from './operations/edits.ts';
+import { editorMediaOperations } from './operations/editor-media.ts';
 import { frameOperations } from './operations/frames.ts';
 import { jobOperations } from './operations/jobs.ts';
 import { mediaOperations } from './operations/media.ts';
@@ -19,7 +21,9 @@ export const OPERATIONS: readonly Operation[] = [
   ...projectOperations,
   ...mediaOperations,
   ...uploadOperations,
+  ...editorMediaOperations,
   ...editOperations,
+  ...editorOperations,
   ...captionPresetOperations,
   ...proposalOperations,
   ...agentRunOperations,

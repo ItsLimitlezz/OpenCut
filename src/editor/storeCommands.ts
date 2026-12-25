@@ -179,6 +179,8 @@ export interface EditorCommands {
   applyState: (state: TimelineState) => void;
   /** atomically replace the whole project (project-level proposal apply → one undo step) */
   applyDoc: (doc: ProjectDoc) => void;
+  /** Shows what somebody else made of the project. Not an edit, so it cannot be undone. */
+  showDoc: (doc: ProjectDoc) => void;
   /** Execute multiple reducer operations as one undo/redo history entry. */
   batch: (actions: AtomicAction[], label?: string) => void;
   // ── Multiple timelines ──────────────────────────────────────────────────

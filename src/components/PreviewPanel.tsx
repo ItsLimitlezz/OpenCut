@@ -23,6 +23,8 @@ import {
 } from '../captions/captionStyleDrag';
 import { appendDroppedManualCaption } from '../captions/manualCaptions';
 import { Icon } from './icons';
+import { reported } from '../hosted/reported';
+import { useSessionState } from '../hosted/useHostedProjectSession';
 import { useT } from '../i18n/locale';
 import { ReviewCommentsButton, type ReviewOpenRequest } from '../review/ReviewCommentsButton';
 import { usePreviewProjectDoc } from '../media/previewMedia';
@@ -116,6 +118,7 @@ export const PreviewPanel = memo(function PreviewPanel({
   hoverPreviewFrame = null,
 }: PreviewPanelProps) {
   const t = useT();
+  const { canEdit } = useSessionState();
   const renderProject = useMemo<ProjectDoc>(() => ({
     ...project,
     timelines: project.timelines.map((timeline) => timeline.id === timelineId
@@ -257,7 +260,7 @@ export const PreviewPanel = memo(function PreviewPanel({
   const importFiles = async (files: FileList | File[]) => {
     if (!files.length || busy) return;
     setBusy(true);
-    try { for (const file of Array.from(files)) await onImport(file); }
+    try { for (const file of Array.from(files)) await reported(onImport(file)); }
     finally { setBusy(false); }
   };
   const dropCaptionStyle = (payload: CaptionStyleDragPayload | null, clientX: number, clientY: number): boolean => {
@@ -335,7 +338,7 @@ export const PreviewPanel = memo(function PreviewPanel({
         onContextMenu={(event) => event.preventDefault()}
         onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }}
         onDrop={(event) => { event.preventDefault(); void importFiles(event.dataTransfer.files); }}>
-        {state.items.length === 0 ? (
+        {state.items.length === 0 ? canEdit && (
           <>
             <input ref={inputRef} type="file" accept="video/*,image/*,audio/*" multiple hidden onChange={(event) => { if (event.target.files) void importFiles(event.target.files); event.target.value = ''; }} />
             <button className="cc-preview-empty" disabled={busy} onClick={() => inputRef.current?.click()}>

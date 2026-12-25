@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CREATIVE_SKILL_METADATA } from '../agent/skills/skills-catalog';
+import { sequenceName } from '../editor/sequenceName';
 import { ensureLocaleDict, setLocale, t } from './locale';
 
 setLocale('en');
@@ -79,4 +81,15 @@ assert.deepEqual(
   `these UI strings render as Chinese for an English user:\n  ${
     [...missing].map(([key, file]) => `${key}   (${file})`).join('\n  ')}`,
 );
+// Names that the editor gives are in the document as they are.
+assert.deepEqual(['序列 3', '序列 3 副本 副本', '竖屏', '我的'].map((name) => sequenceName(name, t)),
+  ['Sequence 3', 'Sequence 3 copy copy', 'Vertical', '我的']);
+
+// What a skill does reaches t() as a value, where the scan above does not see it.
+for (const locale of ['en', 'ko', 'ru', 'th'] as const) {
+  setLocale(locale);
+  await ensureLocaleDict(locale);
+  assert.deepEqual(CREATIVE_SKILL_METADATA.filter(({ summary }) => CJK.test(t(summary))).map(({ slug }) => slug), [], locale);
+}
+
 console.log(`englishCoverage.verify: every localized UI string in ${files.length} files has English`);

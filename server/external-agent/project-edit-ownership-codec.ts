@@ -11,6 +11,10 @@ export interface ProjectEditOwnershipClaim {
   readonly ownerId: string;
   readonly epoch: number;
   readonly baseRevision: string;
+  /** Who edits, for others that find the project taken. */
+  readonly actor?: { readonly id: string; readonly name: string };
+  /** The window of the web editor that saves. */
+  readonly clientId?: string;
 }
 
 export interface ProjectEditOwnershipRow extends ProjectEditOwnershipClaim {
@@ -41,6 +45,7 @@ export function parseProjectEditOwnership(
     || row.leaseExpiresAt < 0
     || typeof row.updatedAt !== 'number' || !Number.isFinite(row.updatedAt)
     || row.updatedAt < 0) return null;
+  const actor = row.actor as ProjectEditOwnershipClaim['actor'] | undefined;
   return {
     version: OWNERSHIP_VERSION,
     projectId,
@@ -50,6 +55,8 @@ export function parseProjectEditOwnership(
     baseRevision: row.baseRevision,
     leaseExpiresAt: row.leaseExpiresAt,
     updatedAt: row.updatedAt,
+    ...(typeof actor?.id === 'string' && typeof actor.name === 'string' ? { actor: { id: actor.id, name: actor.name } } : {}),
+    ...(typeof row.clientId === 'string' ? { clientId: row.clientId } : {}),
   };
 }
 

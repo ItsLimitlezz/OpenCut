@@ -10,11 +10,12 @@ import {
   type OperationContext,
   type Principal,
   type Scope,
+  webUserId,
 } from './contract.ts';
 import { argumentValidator } from './schema.ts';
 
 export interface Dispatcher {
-  /** What this caller may use, for discovery and MCP tool lists. */
+  /** What this caller may use, for discovery and MCP tool lists. Without the operations that only the web editor uses. */
   visibleTo(principal: Principal): readonly Operation[];
   dispatch(name: string, args: unknown, context: OperationContext): Promise<JsonObject>;
   /** The same checks for the two routes that carry file bytes instead of JSON. */
@@ -75,17 +76,17 @@ export function createDispatcher(operations: readonly Operation[]): Dispatcher {
 
   async function authorizeProject(projectId: string, principal: Principal): Promise<void> {
     // Answer before looking it up: a limited key must not learn which projects exist.
-    if (principal.projectId !== undefined && principal.projectId !== projectId) {
+    if ((principal.projectId !== undefined && principal.projectId !== projectId) || principal.projectIds?.has(projectId) === false) {
       throw new ApiError('forbidden', 'This key is limited to another project.');
     }
     if (!await projectExists(projectId)) throw new ApiError('not_found', `No project ${projectId}.`);
   }
 
   return {
-    visibleTo: (principal) => operations.filter((operation) => mayUse(operation, principal)),
+    visibleTo: (principal) => operations.filter((operation) => !operation.audience && mayUse(operation, principal)),
     async dispatch(name, args, context) {
       const entry = entries.get(name);
-      if (!entry) throw new ApiError('not_found', `Unknown operation "${name}".`);
+      if (!entry || (entry.operation.audience && !webUserId(context.principal))) throw new ApiError('not_found', `Unknown operation "${name}".`);
       const { operation, validate } = entry;
       const { principal } = context;
       requireScope(principal, scopesOf(operation), name);

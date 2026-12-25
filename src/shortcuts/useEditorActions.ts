@@ -2,6 +2,8 @@ import type { RefObject } from 'react';
 import { activeEditorState, type ProjectDoc } from '../editor/types';
 import type { EditorCommands } from '../editor/store';
 import { keyboardPreviewNudgePlan, type PreviewNudgeDirection } from '../components/preview/previewTransform';
+import { mayExport } from '../hosted/activeSession';
+import { reported } from '../hosted/reported';
 import { saveVersion } from '../persist/versionStore';
 import type { TimelineShortcutApi } from './timelineApi';
 import type { ActionBindings } from './useActionBindings';
@@ -135,7 +137,7 @@ function viewActions(deps: EditorActionDeps): ActionBindings {
     'zoom-fit': () => tl()?.fitToView(),
     fullscreen: () => tl()?.fullscreenPreview(),
     'keyboard-shortcuts': () => deps.openShortcuts(),
-    'open-export': () => deps.openExport(),
+    'open-export': () => { if (mayExport()) deps.openExport(); },
     'open-design': () => deps.openDesign(),
     'open-history': () => deps.openHistory(),
     'toggle-layout': () => deps.toggleLayout(),
@@ -153,7 +155,7 @@ export function useEditorActions(deps: EditorActionDeps): void {
       const name = `版本 ${new Date().toLocaleString('zh-CN', {
         month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
       })}`;
-      void saveVersion(deps.projectId, name, deps.docRef.current).then(deps.openHistory);
+      void reported(saveVersion(deps.projectId, name, deps.docRef.current).then(deps.openHistory));
     },
   };
   useActionBindings(bindings);

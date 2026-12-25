@@ -17,7 +17,8 @@ import { runtimeProfile } from '../runtime-profile.ts';
 import { copyDatabase, pinDatabase } from '../storage/sqlite-copy.ts';
 import { readAuthoritativeImportReceipt, RECEIPT_PHASE } from '../storage/sqlite-migration.ts';
 import { assertNoUnfinishedRestore } from '../storage/unfinished-restore.ts';
-import { areaFolder, DATABASE, extraFiles, libraryMedia, type LibraryMedia, readServiceFiles, recordKey, secretFiles, type ServiceFiles } from './library.ts';
+import { accountsPath, copyAccounts } from '../web/accounts.ts';
+import { ACCOUNTS, areaFolder, DATABASE, extraFiles, libraryMedia, type LibraryMedia, readServiceFiles, recordKey, secretFiles, type ServiceFiles } from './library.ts';
 import type { BackupFile, Manifest, Original } from './manifest.ts';
 import { type FileState, openRepository, type Repository } from './repository.ts';
 
@@ -94,6 +95,17 @@ async function storeDatabase(repository: Repository, database: DatabaseSync): Pr
     }
     const file = (await repository.putFile(path))!;
     return { file: { area: 'library', path: DATABASE, ...file, mode: 0o600 }, libraryFormat, used };
+  } finally {
+    await rm(path, { force: true });
+  }
+}
+
+async function storeAccounts(repository: Repository): Promise<BackupFile[]> {
+  if (!existsSync(accountsPath())) return [];
+  const path = await repository.temporary();
+  try {
+    await copyAccounts(path);
+    return [{ area: 'library', path: ACCOUNTS, ...(await repository.putFile(path))!, mode: 0o600 }];
   } finally {
     await rm(path, { force: true });
   }
@@ -192,7 +204,7 @@ export async function createBackup({ to, withOriginals }: BackupRequest): Promis
     const { file: databaseFile, libraryFormat, used } = await storeDatabase(repository, database).finally(() => database.close());
     const media = await libraryMedia();
     const records = withoutLinks(captured, linked, media.originals);
-    const files = [databaseFile, ...await storeServiceFiles(storer, serviceFiles, records)];
+    const files = [databaseFile, ...await storeAccounts(repository), ...await storeServiceFiles(storer, serviceFiles, records)];
     for (const [key, text] of records) {
       const [area, path] = key.split(/:(.*)/s) as [BackupFile['area'], string];
       files.push({ area, path, ...await repository.putText(text), mode: 0o600, mtimeMs: createdAt });

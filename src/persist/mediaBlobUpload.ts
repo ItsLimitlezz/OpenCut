@@ -1,3 +1,4 @@
+import { hostedPage } from '../hosted/hostedMode';
 import { MAX_TOTAL_CACHE_BYTES, type MediaBlobRecord } from './mediaBlobDatabase';
 
 const MEDIA_AUTHORITY_HEADER = 'x-openchatcut-media-authority';
@@ -25,6 +26,7 @@ export function mediaExtension(name: string): string {
 }
 
 export async function serverMediaHash(src: string): Promise<string | null> {
+  if (hostedPage()) return null; // A server names what it stores itself, so no name here can be taken.
   let response: Response;
   try {
     response = await fetch(src, { cache: 'no-store' });

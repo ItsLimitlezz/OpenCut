@@ -78,6 +78,9 @@ try {
   assert.doesNotMatch(JSON.stringify([...tools.values()].map(({ properties, required }) => [Object.keys(properties), required])), /projectId|expectedRevision|requestId/);
   assert.match(requests[0]!.messages[0].content, /This service carries out your tool calls/);
 
+  // Somebody at the web editor has the agent there.
+  await refused(call('start_agent_run', { ...request, requestId: randomUUID() }, { ...caller, id: 'user:verify' }), 'forbidden', /machine key/);
+
   // The same request again is the same run, and another one needs its own id.
   assert.deepEqual((await call('start_agent_run', request)).run, run);
   await refused(call('start_agent_run', { ...request, prompt: 'Delete it.' }), 'conflict');

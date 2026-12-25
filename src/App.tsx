@@ -16,11 +16,11 @@ export default function App() {
   // No warmup where the editor can't open (insecure context, see editorAccess).
   useInferenceWarmup(route.name === 'editor' && window.isSecureContext);
   useUiScaleShortcuts();
-  const { projects, refresh } = useProjects();
+  const { projects, refresh, problem } = useProjects();
 
-  if (!projects) return <AppSplash text={t('加载中…')} />;
+  if (!projects) return <AppSplash text={problem ?? t('加载中…')} />;
   if (route.name === 'editor') {
     return <EditorRoute route={route} projects={projects} refresh={refresh} />;
   }
-  return <DashboardRoute projects={projects} refresh={refresh} />;
+  return <DashboardRoute projects={projects} refresh={refresh} problem={problem} />;
 }

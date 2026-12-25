@@ -1,0 +1,46 @@
+# The web editor with logins, on top of docker-compose.headless.yml. docker/WEB.md explains it step by step,
+# and `docker/install-headless.sh --web` starts it. Settings in .env:
+#   OCC_WEB_HOST       the name or number at which people reach this server, without https://
+#   OCC_WEB_TLS        "internal" for a certificate of its own, needed unless the name is a public domain
+#   OCC_WEB_PORT       only if it is not 443, and OCC_WEB_HTTP_PORT if port 80 is taken
+x-origin: &origin https://${OCC_WEB_HOST:?Set OCC_WEB_HOST in .env to the name or number of this server, such as edit.example. See docker/WEB.md}${OCC_WEB_PORT:+:${OCC_WEB_PORT:-}}
+services:
+  server:
+    image: openchatcut-web:${OCC_IMAGE_TAG:-0.2.18}
+    build:
+      target: headless-web
+    command: ["serve", "--socket", "/run/occ/occ.sock", "--web-origin", *origin, "--web-dir", "/app/dist"]
+    environment:
+      # For the links that `occ user add` prints.
+      OPENCHATCUT_WEB_ORIGIN: *origin
+    # A network that it shares with the container below. It publishes no ports itself.
+    network_mode: !reset null
+    networks: [default]
+  web:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+    environment:
+      OCC_WEB_HOST: ${OCC_WEB_HOST}
+      OCC_WEB_PORT: ${OCC_WEB_PORT:-443}
+      OCC_WEB_TLS: ${OCC_WEB_TLS:+tls ${OCC_WEB_TLS:-}}
+    ports:
+      - ${OCC_WEB_HTTP_PORT:-80}:80
+      - ${OCC_WEB_PORT:-443}:${OCC_WEB_PORT:-443}
+      - ${OCC_WEB_PORT:-443}:${OCC_WEB_PORT:-443}/udp
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Its certificates. Without them, every device would have to trust a new one.
+      - web-certificates:/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "${OCC_WEB_PORT:-443}"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+volumes:
+  web-certificates:

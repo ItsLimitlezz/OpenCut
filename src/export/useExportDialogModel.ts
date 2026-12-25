@@ -8,6 +8,7 @@ import {
   type TimelineState,
   type TrackId,
 } from '../editor/types';
+import { onOwnMachine } from '../hosted/availability';
 import { useT } from '../i18n/locale';
 import { sanitizeFileName } from '../media/fileName';
 import {
@@ -53,6 +54,9 @@ export const EXPORT_TABS = [
   { key: 'xml', label: '剪辑工程', summary: 'FCPXML', icon: 'clipboard' },
   { key: 'jianying', label: '剪映草稿', summary: 'CapCut / 剪映', icon: 'video' },
 ] as const satisfies ReadonlyArray<{ key: ExportTab; label: string; summary: string; icon: IconName }>;
+
+/** The others write into folders of the person's machine, or need renders that no job on a server does. */
+export const HOSTED_EXPORT_TABS = EXPORT_TABS.filter(({ key }) => key !== 'mg' && key !== 'jianying');
 
 export const EXPORT_ACTION_LABELS: Record<ExportTab, string> = {
   video: '导出成片',
@@ -207,7 +211,7 @@ export function useExportDialogModel({ state, project, projectId, projectName, e
   const [nleFormat, setNleFormat] = useState<'fcp_xml' | 'fcp_xml_resolve'>('fcp_xml');
   const [includeMg, setIncludeMg] = useState(DEFAULT_INCLUDE_MG);
   const mgItems = useMemo(() => state.items.filter((item) => item.kind === 'motion-graphic'), [state.items]);
-  const includeAvailableMg = effectiveIncludeMg(includeMg, mgItems);
+  const includeAvailableMg = onOwnMachine() && effectiveIncludeMg(includeMg, mgItems);
   const base = sanitizeFileName(projectName, 'export');
   const workflow = useExportWorkflow({
     state, project, timelineId: project.activeTimelineId, projectId, projectName, base, tab, codec: video.codec, resolution: video.resolution,

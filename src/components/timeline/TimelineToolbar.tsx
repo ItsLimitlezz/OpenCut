@@ -15,6 +15,7 @@ import { SceneDetectionDialog } from '../../scene-detection/SceneDetectionDialog
 import { MotionTrackingDialog } from '../../tracking/MotionTrackingDialog';
 import { TrackCreateControl } from './TrackCreateControl';
 import { TimelineFrameRateControl } from './TimelineFrameRateControl';
+import { mayUseProviders } from '../../hosted/availability';
 
 // Group spacing between toolbar clusters uses gaps without a visible divider.
 function ToolSep() {
@@ -81,13 +82,13 @@ function TimelineMoreControl(props: {
     >
       <summary aria-label={t('更多操作')} title={t('更多操作')}><Icon name="more" size={16} /></summary>
       <div className="cc-track-create-menu cc-timeline-more-menu">
-        <button disabled={!props.sceneEnabled} onClick={(event) => runMenuAction(event, () => props.onScene(restoreFocus), false)}>
+        {mayUseProviders() && <><button disabled={!props.sceneEnabled} onClick={(event) => runMenuAction(event, () => props.onScene(restoreFocus), false)}>
           <Icon name="sparkles" size={15} />{t('场景检测')}
         </button>
         <button disabled={!props.trackingEnabled} onClick={(event) => runMenuAction(event, () => props.onTracking(restoreFocus), false)}>
           <Icon name="tracking" size={15} />{t('运动跟踪')}
         </button>
-        <div className="cc-track-create-separator" />
+        <div className="cc-track-create-separator" /></>}
         <button className={props.placeMode === 'insert' ? 'selected' : ''} onClick={(event) => runMenuAction(event, () => props.onPlaceMode('insert'))}>
           <Icon name="insert" size={15} />{t('插入落轨')}
         </button>

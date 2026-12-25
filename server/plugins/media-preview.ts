@@ -5,14 +5,14 @@ import { mkdir, readFile, readdir, rename, stat, unlink, utimes, writeFile } fro
 import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { isSafeUploadName, resolveUploadFile, serveDiskFile, uploadDir, uploadReadDirs } from '../media-dir.ts';
-import { derivativeQueue, type DerivativeWork } from '../derivative-queue.ts';
+import { derivativeQueue, type DerivativeLease, type DerivativeQueue, type DerivativeWork } from '../derivative-queue.ts';
 import { clearPreviewProbeCache, handlePreviewProxy, handlePreviewProxyFile } from '../preview-proxy.ts';
 import { capturePreviewGenerationEpoch, invalidatePreviewGenerations, isPreviewGenerationCurrent } from '../preview-cache-epoch.ts';
 import { editorCredentialAuthorized } from '../editor-auth.ts';
 import { PEAKS_PER_SECOND, probe, computePeaks, buildFilmstrip, buildFrame } from './media-preview-transforms.ts';
 
 const PREVIEW_TRANSFORM_VERSION = 'preview-v3';
-const DEFAULT_PREVIEW_MAX_BYTES = 512 * 1024 * 1024;
+let defaultPreviewMaxBytes = 512 * 1024 * 1024;
 const PREVIEW_GC_INTERVAL_MS = 5 * 60_000;
 const activePreviewPaths = new Set<string>();
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -72,9 +72,14 @@ export function selectPreviewEvictions(
   return removed;
 }
 
+/** Room for the previews where MEDIA_PREVIEW_MAX_BYTES does not say. */
+export function setPreviewCacheSize(bytes: number): void {
+  defaultPreviewMaxBytes = bytes;
+}
+
 function previewMaxBytes(): number {
   const value = Number(process.env.MEDIA_PREVIEW_MAX_BYTES);
-  return Number.isFinite(value) && value > 0 ? Math.floor(value) : DEFAULT_PREVIEW_MAX_BYTES;
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : defaultPreviewMaxBytes;
 }
 
 function isPreviewDerivative(name: string): boolean {
@@ -102,7 +107,7 @@ async function prunePreviewCache(protectedPaths: ReadonlySet<string> = new Set()
   await Promise.all(victims.map((path) => unlink(path).catch(() => {})));
 }
 
-async function atomicPreviewBuild(path: string, build: (tmp: string) => Promise<void>): Promise<void> {
+export async function atomicPreviewBuild(path: string, build: (tmp: string) => Promise<void>): Promise<void> {
   await mkdir(previewDir(), { recursive: true });
   const extension = extname(path);
   const tmp = `${path}.${randomUUID()}.tmp${extension}`;
@@ -155,14 +160,14 @@ async function resolveReq(req: IncomingMessage, res: ServerResponse) {
   return { name, file, source: { size: source.size, mtimeMs: source.mtimeMs } };
 }
 
-async function runDerivative<T>(
-  _req: IncomingMessage,
-  res: ServerResponse,
+/** Build something for the preview in its turn. Whoever gave up waiting must release the lease. */
+export function acquireDerivative<T>(
+  queue: DerivativeQueue,
   key: string,
   work: DerivativeWork<T>,
   protectedPath = key,
-): Promise<T> {
-  const lease = derivativeQueue.acquire(key, async (signal) => {
+): DerivativeLease<T> {
+  return queue.acquire(key, async (signal) => {
     activePreviewPaths.add(protectedPath);
     try {
       return await work(signal);
@@ -171,6 +176,16 @@ async function runDerivative<T>(
       void prunePreviewCache();
     }
   });
+}
+
+async function runDerivative<T>(
+  _req: IncomingMessage,
+  res: ServerResponse,
+  key: string,
+  work: DerivativeWork<T>,
+  protectedPath = key,
+): Promise<T> {
+  const lease = acquireDerivative(derivativeQueue, key, work, protectedPath);
   const release = () => lease.release();
   res.once('close', release);
   try {
@@ -192,8 +207,10 @@ export function handleDerivativeError(
   logError: (message: string) => void,
   label: string,
   error: unknown,
+  errorText: PreviewAudience['errorText'] = LOCAL.errorText,
 ): void {
   if (res.destroyed || res.writableEnded) return;
+  for (const name of ['Cache-Control', 'ETag']) res.removeHeader(name); // They were for the preview.
   if (isDerivativeCancellation(error)) {
     // Answer retryably instead of 500 so a cold first load can recover and the
     // log does not read like a server failure. A live client usually never sees
@@ -204,7 +221,7 @@ export function handleDerivativeError(
   }
   const message = error instanceof Error ? error.message : String(error);
   logError(`[${label}] ${message}`);
-  sendJson(res, /spawn|ENOENT/i.test(message) ? 503 : 500, { error: message });
+  sendJson(res, /spawn|ENOENT/i.test(message) ? 503 : 500, { error: errorText(message) });
 }
 
 // The preview player reads a proxy in thousands of small range requests. Scanning
@@ -235,7 +252,7 @@ async function markPreviewRead(path: string): Promise<void> {
   }, PREVIEW_READ_PRUNE_INTERVAL_MS).unref?.();
 }
 
-async function serveCachedFile(req: IncomingMessage, res: ServerResponse, cache: string): Promise<void> {
+export async function serveCachedFile(req: IncomingMessage, res: ServerResponse, cache: string): Promise<void> {
   activePreviewPaths.add(cache);
   try {
     await markPreviewRead(cache);
@@ -245,10 +262,32 @@ async function serveCachedFile(req: IncomingMessage, res: ServerResponse, cache:
   }
 }
 
-async function handleWaveform(req: IncomingMessage, res: ServerResponse, logError: (message: string) => void) {
+/** What the answers look like for somebody on this machine, or elsewhere. */
+export interface PreviewAudience {
+  /** Say how long the answer may be kept. True when that was all, because the browser has it already. */
+  answered(req: IncomingMessage, res: ServerResponse, source: PreviewSourceFingerprint): boolean;
+  errorText(message: string): string;
+}
+
+const LOCAL: PreviewAudience = {
+  answered: (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    return false;
+  },
+  errorText: (message) => message,
+};
+
+export type PreviewHandler = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  logError: (message: string) => void,
+  audience?: PreviewAudience,
+) => Promise<void>;
+
+const handleWaveform: PreviewHandler = async (req, res, logError, audience = LOCAL) => {
   try {
     const hit = await resolveReq(req, res);
-    if (!hit) return;
+    if (!hit || audience.answered(req, res, hit.source)) return;
     const cache = previewCachePath(hit.name, hit.source, 'waveform-v2.peaks', 'json');
     if (!existsSync(cache)) {
       await runDerivative(req, res, cache, async (signal) => {
@@ -266,17 +305,16 @@ async function handleWaveform(req: IncomingMessage, res: ServerResponse, logErro
     if (res.destroyed) return;
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.end(await readCachedPreview(cache));
   } catch (error) {
-    handleDerivativeError(res, logError, 'waveform', error);
+    handleDerivativeError(res, logError, 'waveform', error, audience.errorText);
   }
-}
+};
 
-async function handleFilmstrip(req: IncomingMessage, res: ServerResponse, logError: (message: string) => void) {
+const handleFilmstrip: PreviewHandler = async (req, res, logError, audience = LOCAL) => {
   try {
     const hit = await resolveReq(req, res);
-    if (!hit) return;
+    if (!hit || audience.answered(req, res, hit.source)) return;
     const cache = previewCachePath(hit.name, hit.source, 'strip', 'jpg');
     if (!existsSync(cache)) {
       await runDerivative(req, res, cache, async (signal) => {
@@ -289,14 +327,13 @@ async function handleFilmstrip(req: IncomingMessage, res: ServerResponse, logErr
     if (res.destroyed) return;
     res.statusCode = 200;
     res.setHeader('Content-Type', 'image/jpeg');
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.end(await readCachedPreview(cache));
   } catch (error) {
-    handleDerivativeError(res, logError, 'filmstrip', error);
+    handleDerivativeError(res, logError, 'filmstrip', error, audience.errorText);
   }
-}
+};
 
-async function handleMediaFrame(req: IncomingMessage, res: ServerResponse, logError: (message: string) => void) {
+const handleMediaFrame: PreviewHandler = async (req, res, logError, audience = LOCAL) => {
   try {
     const hit = await resolveReq(req, res);
     if (!hit) return;
@@ -306,6 +343,7 @@ async function handleMediaFrame(req: IncomingMessage, res: ServerResponse, logEr
       sendJson(res, 400, { error: 'time must be a non-negative number' });
       return;
     }
+    if (audience.answered(req, res, hit.source)) return;
     const cache = previewCachePath(hit.name, hit.source, `frame-${Math.round(requested * 1000)}`, 'jpg');
     if (!existsSync(cache)) {
       await runDerivative(req, res, cache, async (signal) => {
@@ -317,17 +355,16 @@ async function handleMediaFrame(req: IncomingMessage, res: ServerResponse, logEr
       });
     }
     if (res.destroyed) return;
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     await serveCachedFile(req, res, cache);
   } catch (error) {
-    handleDerivativeError(res, logError, 'media-frame', error);
+    handleDerivativeError(res, logError, 'media-frame', error, audience.errorText);
   }
-}
+};
 
-async function handleMediaPoster(req: IncomingMessage, res: ServerResponse, logError: (message: string) => void) {
+const handleMediaPoster: PreviewHandler = async (req, res, logError, audience = LOCAL) => {
   try {
     const hit = await resolveReq(req, res);
-    if (!hit) return;
+    if (!hit || audience.answered(req, res, hit.source)) return;
     const cache = previewCachePath(hit.name, hit.source, 'poster', 'jpg');
     if (!existsSync(cache)) {
       await runDerivative(req, res, cache, async (signal) => {
@@ -339,12 +376,18 @@ async function handleMediaPoster(req: IncomingMessage, res: ServerResponse, logE
       });
     }
     if (res.destroyed) return;
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     await serveCachedFile(req, res, cache);
   } catch (error) {
-    handleDerivativeError(res, logError, 'media-poster', error);
+    handleDerivativeError(res, logError, 'media-poster', error, audience.errorText);
   }
-}
+};
+
+export const PREVIEW_HANDLERS: Readonly<Record<string, PreviewHandler>> = {
+  waveform: handleWaveform,
+  filmstrip: handleFilmstrip,
+  'media-frame': handleMediaFrame,
+  'media-poster': handleMediaPoster,
+};
 
 export function mediaPreviewPlugin(): Plugin {
   return {
@@ -364,18 +407,11 @@ export function mediaPreviewPlugin(): Plugin {
       }, PREVIEW_GC_INTERVAL_MS);
       cleanupTimer.unref?.();
       server.httpServer?.once('close', () => clearInterval(cleanupTimer));
-      server.middlewares.use('/api/waveform', (req, res) => {
-        if (requireEditorRead(req, res)) void handleWaveform(req, res, logError);
-      });
-      server.middlewares.use('/api/filmstrip', (req, res) => {
-        if (requireEditorRead(req, res)) void handleFilmstrip(req, res, logError);
-      });
-      server.middlewares.use('/api/media-frame', (req, res) => {
-        if (requireEditorRead(req, res)) void handleMediaFrame(req, res, logError);
-      });
-      server.middlewares.use('/api/media-poster', (req, res) => {
-        if (requireEditorRead(req, res)) void handleMediaPoster(req, res, logError);
-      });
+      for (const [name, handle] of Object.entries(PREVIEW_HANDLERS)) {
+        server.middlewares.use(`/api/${name}`, (req, res) => {
+          if (requireEditorRead(req, res)) void handle(req, res, logError);
+        });
+      }
       server.middlewares.use('/api/preview-proxy-file', (req, res) => {
         if (requireEditorRead(req, res)) void handlePreviewProxyFile(req, res, proxyDeps);
       });

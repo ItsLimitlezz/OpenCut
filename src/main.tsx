@@ -1,3 +1,4 @@
+import './hosted/ownStorage'; // First: every module after it may read a setting.
 import './index.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -6,6 +7,8 @@ import { TranscriptWindowRoot } from './media/TranscriptWindowRoot';
 import { loadProjectFonts } from './fonts/googleFonts';
 import { hydratePlugins } from './plugins/store';
 import { initSkins } from './skins';
+import { hostedPage } from './hosted/hostedMode';
+import { startHostedPage } from './hosted/useHostedProjectSession';
 import { ensureLocaleDict, getLocale, prefetchLocaleDicts } from './i18n/locale';
 
 // Kick the active locale's dictionary off FIRST so its fetch overlaps the setup
@@ -22,6 +25,9 @@ loadProjectFonts();
 // The installed content plugin is registered in the runtime registry (visible to resource library/agent). Timeline rendering does not wait for it —
 // The applied content has been snapshotted into state, see docs/plugin-system-design.md.
 void hydratePlugins().catch(() => {});
+
+const hosted = hostedPage();
+if (hosted) startHostedPage(hosted.user.id);
 
 const root = document.getElementById('root');
 if (!root) throw new Error('no #root');

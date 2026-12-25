@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { PlayerRef } from '@remotion/player';
 import type { TimelineItem, TrackId } from '../editor/types';
 import { emitSelectionRef, transcriptRefFromDomSelection, useSelectionRefMode } from '../agent/selection-refs';
+import { mayUseProviders } from '../hosted/availability';
 import { useTranscript } from './useTranscript';
 import { wordTimelineFrame } from './edit';
 import { preferredTranscriptionProvider } from './provider';
@@ -45,6 +46,7 @@ export function TranscriptPanel({
 }: TranscriptPanelProps) {
   const t = useT();
   const { status, error, progressNote, runMany, reset } = useTranscript();
+  const canTranscribe = mayUseProviders();
   const localProvider = preferredTranscriptionProvider() === 'local';
   const defaultId = useMemo(() => pickDefaultTrack(trackOptions, items), [trackOptions, items]);
   const [track, setTrack] = useState<TrackId | null>(defaultId);
@@ -258,11 +260,11 @@ export function TranscriptPanel({
         </div>
       )}
       <div className="cc-tx-body" ref={bodyRef} onMouseUp={pickFromDomSelection} style={pickMode ? { cursor: 'text' } : undefined}>
-        {!track || selectable.length === 0 ? (
+        {!track || selectable.length === 0 || (!trackHasWords && !canTranscribe) ? (
           <div className="cc-tx-empty-card blank">
             <div className="cc-tx-empty-icon" aria-hidden><Icon name="mic" size={14} /></div>
-            <div className="cc-tx-empty-title">{t('还没有可转写的轨道')}</div>
-            <p className="cc-tx-muted">{t('把口播 / 配音或带人声的视频加到时间线后，再打开文字稿。')}</p>
+            <div className="cc-tx-empty-title">{t(canTranscribe ? '还没有可转写的轨道' : '暂无文字稿')}</div>
+            <p className="cc-tx-muted">{t(canTranscribe ? '把口播 / 配音或带人声的视频加到时间线后，再打开文字稿。' : '此轨道还没有文字稿。请管理员转写，或导入 SRT 字幕。')}</p>
           </div>
         ) : !trackHasWords ? (
           <div className="cc-tx-empty-card">
@@ -343,9 +345,11 @@ export function TranscriptPanel({
                       ›
                     </button>
                   </div>
-                  <button type="button" className="cc-tx-btn sm" disabled={busy} onClick={() => void transcribeTrack()}>
-                    {busy ? '…' : t('重新转写')}
-                  </button>
+                  {canTranscribe && (
+                    <button type="button" className="cc-tx-btn sm" disabled={busy} onClick={() => void transcribeTrack()}>
+                      {busy ? '…' : t('重新转写')}
+                    </button>
+                  )}
                 </div>
                 {clips.length > MANY_CLIPS && (
                   <label className="cc-tx-nav-mode">

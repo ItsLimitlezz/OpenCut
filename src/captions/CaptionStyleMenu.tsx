@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { CAPTION_STYLES } from './styles';
 import { notifyTranslationReview } from './translation-review';
 import { buildTranslation } from './translate';
+import { mayUseProviders } from '../hosted/availability';
 import type { CaptionsData, CaptionTemplate } from './types';
 import { deleteCaptionPreset, listCaptionPresets, saveCaptionPreset, type CaptionPreset } from './presetStore';
 import { captionsOnTrack, type TimelineState, type TrackId } from '../editor/types';
@@ -180,11 +181,11 @@ export function CaptionStyleMenu({ state, commands, trackId, pos, error, onError
           {t('＋ 保存当前样式...')}
         </button>
       )}
-      <div className="cc-caption-translate-wrap">
+      {mayUseProviders() && <div className="cc-caption-translate-wrap">
         <button type="button" className="cc-caption-translate" disabled={busy} onClick={() => setTranslateOpen(true)} aria-expanded={translateOpen}>
           <span>{t('文A')}</span><span>{busy ? t('翻译中...') : t('翻译字幕')}</span><span>›</span>
         </button>
-      </div>
+      </div>}
       {error && <div className="cc-caption-style-error">{error}</div>}
     </div>
   );

@@ -93,10 +93,10 @@ const step = (name) => {
   save();
   process.kill(0, world.signal ?? 'SIGKILL');
 };
-const AGENT = ' -f docker-compose.headless.agent.yml';
-const agent = args.join(' ').includes(AGENT);
-const line = args.join(' ').replace('compose -f docker-compose.headless.yml', 'compose').replace(AGENT, '');
+const agent = args.includes('docker-compose.headless.agent.yml');
+const line = args.join(' ').replace(/^compose( -f \\S+)+/, 'compose');
 appendFileSync(file + '.log', line + '\\n');
+appendFileSync(file + '.files', (args.join(' ').match(/ -f \\S+/g) ?? ['']).join('') + '\\n');
 const [first, second] = args;
 if (first === 'tag') name(args[2], imageOf(second));
 else if (first === 'rmi') delete tags[second];
@@ -105,7 +105,7 @@ else if (first === 'inspect' && args.includes('{{json .Config.Env}}')) console.l
 else if (first === 'inspect') console.log(container.image);
 else if (line.startsWith('image inspect')) console.log(imageOf(args.at(-1)));
 else if (line === 'compose version') console.log('v2.24');
-else if (line === 'compose config --quiet') {}
+else if (line === 'compose config --quiet');
 else if (line === 'compose config --images server') console.log(TAG);
 else if (line === 'compose build server') {
   step('build');
@@ -116,7 +116,12 @@ else if (line === 'compose build server') {
   if (container) Object.assign(container, { running: false, health: '' });
   save();
   step('stop');
-} else if (line.startsWith('compose ps --all')) console.log('openchatcut-headless-server-run-1f\\n' + (container ? 'openchatcut-headless-server-1' : ''));
+} else if (line === 'compose ps --all --format {{.Service}}') console.log(world.web ? 'server\\nweb' : 'server');
+else if (line === 'compose pull web') world.failPull && fail('no network');
+else if (line.startsWith('compose up') && line.endsWith('--no-deps --force-recreate web')) world.web = container.image;
+else if (line.startsWith('compose exec -T server sh -c')) console.log('The web editor is at https://edit.example');
+else if (line === 'compose exec -T server occ user list') console.log('LOGIN  NAME');
+else if (line.startsWith('compose ps --all')) console.log('openchatcut-headless-server-run-1f\\n' + (container ? 'openchatcut-headless-server-1' : ''));
 else if (line.startsWith('compose ps')) console.log(container?.running ? container.health : '');
 else if (line.startsWith('compose run --rm --no-deps -T server')) occ(imageOf(TAG), args.slice(args.indexOf('server') + 1));
 else if (line.startsWith('compose up')) {
@@ -172,6 +177,7 @@ function serverWith(changes = {}) {
     world,
     change,
     edit: (text) => change({ library: { ...world().library, edits: [...world().library.edits, text] } }),
+    files: () => readFileSync(`${file}.files`, 'utf8').split('\n').map((files) => files.trim()).filter(Boolean),
     log: () => readFileSync(`${file}.log`, 'utf8').trim().split('\n'),
     pending: () => existsSync(join(folder, 'docker/.upgrade-state')),
     /** In a process group of its own, so that the pretended Docker can kill all of it. */
@@ -238,6 +244,30 @@ const ON_NEW = [NEW.id, 'healthy', 2, 'first,migrated'];
   assert.equal((await host.run('--rollback')).code, 0);
   assert.deepEqual(outcome(host), [OLD.id, 'healthy', 1, 'first,later']);
   assert(!host.log().some((line) => line.includes('restore')));
+}
+
+// With the web editor: every step uses its file too, and nobody can forget it.
+{
+  const host = serverWith({ web: OLD.id });
+  const forgotten = await host.run();
+  assert.equal(forgotten.code, 1);
+  assert.match(forgotten.output, /Add --web/);
+  assert.deepEqual(outcome(host), ON_OLD);
+
+  const before = host.files().length;
+  const { code, output } = await host.run('--web', '--agent');
+  assert.equal(code, 0, output);
+  assert.match(output, /upgrade-headless\.sh --rollback --agent --web\n/);
+  assert.deepEqual(outcome(host), ON_NEW);
+  assert.equal(host.world().web, NEW.id, 'the proxy starts after the new server');
+  const all = '-f docker-compose.headless.yml -f docker-compose.headless.agent.yml -f docker-compose.web.yml';
+  assert.deepEqual([...new Set(host.files().slice(before))], [all]);
+  assert.equal((await host.run('--rollback', '--web', '--agent')).code, 0);
+  assert.deepEqual([...outcome(host), host.world().web], [...ON_OLD, OLD.id]);
+
+  const offline = serverWith({ web: OLD.id, failPull: true });
+  assert.match((await offline.run('--web')).output, /could not be downloaded[^]*stays as it was/);
+  assert.deepEqual(outcome(offline), ON_OLD);
 }
 
 // ── A new version that never becomes ready ──

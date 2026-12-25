@@ -11,13 +11,14 @@ import { recoverAgentRuns, stopAgentRuns, tidyAgentRuns } from './agent-runs.ts'
 import { openArtifact, recoverArtifacts } from './artifacts.ts';
 import { authenticate } from './auth.ts';
 import { readJsonBody } from './body.ts';
-import { API_PREFIX, ApiError, ERROR_STATUS, type Operation, type Principal } from './contract.ts';
+import { API_PREFIX, ApiError, ERROR_STATUS, type Operation, type Principal, webUserId } from './contract.ts';
 import { createDispatcher, toApiError } from './dispatch.ts';
 import { startFrames, stopFrames } from './frames.ts';
 import { recoverJobs, resumeJobs, stopJobs } from './jobs.ts';
 import { removeStaleRenders } from './kinds/export.ts';
 import { handleHeadlessMcp } from './mcp.ts';
 import { recoverImports, stopImports } from './media-import.ts';
+import { startPreviews, stopPreviews } from './previews.ts';
 import { recoverProposals } from './proposals.ts';
 import { removeRecordsOf, removeUnfinishedRecords } from './records.ts';
 import { OPERATIONS } from './registry.ts';
@@ -27,11 +28,17 @@ import { installServiceLog } from './service-log.ts';
 import { releaseInterruptedEdits } from './transaction.ts';
 import { appendUpload, recoverUploads, removeExpiredUploads } from './uploads.ts';
 
-interface HeadlessApi {
+/** Finds out who sent a request, and once its arguments are known, for which project. */
+export type Identify = (req: IncomingMessage, projectId?: string) => Principal | null | Promise<Principal | null>;
+
+export interface HeadlessApi {
   /** Claim the library, then tidy up after an earlier run and go on with its jobs. Call before answering requests. */
   start(): Promise<void>;
-  /** Answer one request under API_PREFIX. Never rejects. */
-  handle(req: IncomingMessage, res: ServerResponse): Promise<void>;
+  /**
+   * Answer one request under API_PREFIX. Never rejects. The callers of the web editor are not known by
+   * a key, and `onCreated` hears of the projects that they make.
+   */
+  handle(req: IncomingMessage, res: ServerResponse, identify?: Identify, onCreated?: (projectId: string) => void): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -59,8 +66,9 @@ async function tidy(): Promise<void> {
 /** Several upload chunks: enough for a client that reads its reply only after sending everything. */
 const MAX_DISCARDED_BYTES = 64 * 1024 * 1024;
 
-async function identify(req: IncomingMessage, res: ServerResponse): Promise<Principal> {
-  const principal = await authenticate(req);
+async function requirePrincipal(identify: Identify, req: IncomingMessage, res: ServerResponse, args?: unknown): Promise<Principal> {
+  const { projectId } = Object(args) as { projectId?: unknown };
+  const principal = await identify(req, typeof projectId === 'string' ? projectId : undefined);
   if (principal) return principal;
   res.setHeader('WWW-Authenticate', 'Bearer');
   throw new ApiError('unauthenticated', 'The key is missing, wrong, expired or revoked. Create one on the server with "occ key create".');
@@ -113,11 +121,19 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
     endLog = releaseLibrary = undefined;
   };
 
-  async function answer(req: IncomingMessage, res: ServerResponse, signal: AbortSignal): Promise<void> {
+  async function answer(
+    req: IncomingMessage,
+    res: ServerResponse,
+    signal: AbortSignal,
+    identify: Identify,
+    onCreated?: (projectId: string) => void,
+  ): Promise<void> {
     // Pipelined behind another request, which may change what this one works on.
     if (!res.socket) await once(res, 'socket', { signal });
-    const principal = await identify(req, res);
     const [path, ...query] = (req.url ?? '').split('?');
+    const [, uploadProject, uploadId] = UPLOAD_PATH.exec(path) ?? [];
+    const [, artifactProject, artifactId] = ARTIFACT_PATH.exec(path) ?? [];
+    const principal = await requirePrincipal(identify, req, res, { projectId: uploadProject ?? artifactProject });
 
     if (path === `${API_PREFIX}/operations`) {
       requireMethod(req, res, 'GET');
@@ -135,10 +151,9 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
 
     if (path === `${API_PREFIX}/mcp`) {
       requireMethod(req, res, 'POST');
-      return handleHeadlessMcp(req, res, () => identify(req, res), dispatcher);
+      return handleHeadlessMcp(req, res, () => requirePrincipal(identify, req, res), dispatcher);
     }
 
-    const [, uploadProject, uploadId] = UPLOAD_PATH.exec(path) ?? [];
     if (uploadProject && uploadId) {
       requireMethod(req, res, 'PUT');
       await dispatcher.authorize(principal, 'upload', uploadProject);
@@ -155,7 +170,6 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
       return reply(req, res, 200, { ok: true, result: { upload } });
     }
 
-    const [, artifactProject, artifactId] = ARTIFACT_PATH.exec(path) ?? [];
     if (artifactProject && artifactId) {
       requireMethod(req, res, 'GET', 'HEAD');
       await dispatcher.authorize(principal, 'read', artifactProject);
@@ -174,9 +188,11 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
       throw new ApiError('not_found', `Nothing answers at this path. GET ${API_PREFIX}/operations lists what your key may use.`);
     }
     requireMethod(req, res, 'POST');
-    const args = await readJsonBody(req);
+    const args = await readJsonBody(req, webUserId(principal) ? operation.maxBodyBytes : undefined);
     // Again, because the key may have been revoked while the body was on its way.
-    const result = await dispatcher.dispatch(operation.name, args, { principal: await identify(req, res), signal });
+    const caller = await requirePrincipal(identify, req, res, args);
+    const result = await dispatcher.dispatch(operation.name, args, { principal: caller, signal });
+    if (operation.scope === 'create') onCreated?.(String(result.projectId));
     return reply(req, res, 200, { ok: true, result });
   }
 
@@ -187,7 +203,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
       try {
         await removeUnfinishedRecords();
         await Promise.all([
-          recoverUploads(), recoverImports(), recoverArtifacts(), recoverJobs(), recoverProposals(), releaseInterruptedEdits(),
+          recoverUploads(), recoverImports(), recoverArtifacts(), recoverJobs(), recoverProposals(), releaseInterruptedEdits(), startPreviews(),
         ]);
         startFrames();
         await tidy();
@@ -202,10 +218,10 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
         throw error;
       }
     },
-    async handle(req, res) {
+    async handle(req, res, identify = authenticate, onCreated) {
       const { signal } = bindRequestAbort(req, res).controller;
       try {
-        await answer(req, res, signal);
+        await answer(req, res, signal, identify, onCreated);
       } catch (error) {
         if (signal.aborted && isClientStreamAbort(error)) return;
         const { code, message, details } = toApiError(error, 'request');
@@ -217,7 +233,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
       clearInterval(tidying);
       // First, or a run would take the end of what it waits for as an answer.
       await stopAgentRuns();
-      await Promise.all([stopJobs(), stopActions(), stopImports(), stopFrames()]).finally(release);
+      await Promise.all([stopJobs(), stopActions(), stopImports(), stopFrames(), stopPreviews()]).finally(release);
     },
   };
 }

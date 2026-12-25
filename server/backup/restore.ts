@@ -19,7 +19,8 @@ import { assertSupported } from '../storage/library-format.ts';
 import { checkDatabase } from '../storage/sqlite-copy.ts';
 import { SQLITE_BUSY } from '../storage/sqlite-store.ts';
 import { restoreJournal } from '../storage/unfinished-restore.ts';
-import { areaFolder, DATABASE, EXTRAS, isInPlace, PUBLISHED, RUN_RECOVERY, secretFiles } from './library.ts';
+import { accountsPath, hasAccounts } from '../web/accounts.ts';
+import { ACCOUNTS, areaFolder, DATABASE, EXTRAS, isInPlace, PUBLISHED, RUN_RECOVERY, secretFiles } from './library.ts';
 import type { BackupFile, Manifest, StoredObject } from './manifest.ts';
 import { openRepository, type Repository } from './repository.ts';
 import { finishInterruptedSwap, type Move, swapIn } from './swap.ts';
@@ -144,7 +145,7 @@ const IS_CHANGED = new RegExp(`^(?:${PUBLISHED.replace('.', '\\.')}|headless/(?:
 
 async function stageLibrary(repository: Repository, { files, mediaFolders }: Manifest, stage: Stage, now: number): Promise<{ readonly moves: Move[] } & Pick<RestoreReport, 'unfinishedJobs' | 'unfinishedRuns' | 'withdrawnRequests'>> {
   const changed: string[] = [];
-  for (const file of files.filter(({ area }) => area === 'library')) {
+  for (const file of files.filter(({ area, path }) => area === 'library' && path !== ACCOUNTS)) {
     const target = join(stage.folder, file.path);
     if (!IS_CHANGED.test(file.path)) {
       await repository.extract(file, target, file);
@@ -195,6 +196,15 @@ async function stageKeys(repository: Repository, { files }: Manifest, stage: Sta
   await mkdir(join(stage.folder, 'machines'), { recursive: true, mode: 0o700 });
   for (const [name, text] of keys) await atomicWriteFile(join(stage.folder, 'machines', name), text);
   return { moves: [move(stage, 'machines')], revokedKeys };
+}
+
+/** Only where there are none yet: what this library knows about its people is newer. */
+async function stageAccounts(repository: Repository, { files }: Manifest, stage: Stage): Promise<Move[]> {
+  const file = files.find(({ area, path }) => area === 'library' && path === ACCOUNTS);
+  if (!file || hasAccounts()) return [];
+  assertUnused(accountsPath()); // This also puts what lies beside the empty database into it.
+  await repository.extract(file, join(stage.folder, ACCOUNTS), file);
+  return [move(stage, ACCOUNTS)];
 }
 
 /** Only adds media, and replaces what differs: a library that goes back to an older state still has most of it. */
@@ -257,7 +267,7 @@ export async function restoreBackup({ from, id, replace, keepKeys }: RestoreRequ
       const { moves: libraryMoves, ...unfinished } = await stageLibrary(repository, manifest, library, now);
       const { moves: keyMoves, revokedKeys } = await stageKeys(repository, manifest, keys, keepKeys, now);
       const { moves: mediaMoves, brokenOriginals } = await stageMedia(repository, manifest, media);
-      const moves = [...mediaMoves, ...keyMoves, ...libraryMoves];
+      const moves = [...mediaMoves, ...keyMoves, ...await stageAccounts(repository, manifest, keys), ...libraryMoves];
       const present = new Set(secretFiles().map(({ name }) => name));
       const report: RestoreReport = {
         id: manifest.id,

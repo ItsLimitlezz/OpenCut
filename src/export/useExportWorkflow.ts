@@ -1,4 +1,6 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
+import { onOwnMachine } from '../hosted/availability';
+import { startHostedExport } from '../hosted/hostedExport';
 import { useT } from '../i18n/locale';
 import { loadExportAutoQaPreference, saveExportAutoQaPreference } from './autoQa';
 import { createArtifactExporters } from './artifactExportOperations';
@@ -170,6 +172,10 @@ export function useExportWorkflow(options: UseExportWorkflowOptions, exportJobs:
     if (state.busy) return;
     if (state.progress?.phase === 'completed') {
       options.onClose();
+      return;
+    }
+    if (!onOwnMachine() && (options.tab === 'video' || options.tab === 'audio')) {
+      setViewedJobId(startHostedExport(options, exportJobs, t));
       return;
     }
     const retainedRenderId = recoveredServerRenderId(viewedJobId);

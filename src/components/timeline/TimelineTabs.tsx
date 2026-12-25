@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { theme, themeAlpha } from '../../theme';
 import { ratioLabel, type ProjectDoc } from '../../editor/types';
 import type { EditorCommands } from '../../editor/store';
+import { sequenceName } from '../../editor/sequenceName';
 import { useT } from '../../i18n/locale';
 import { Icon } from '../icons';
 
@@ -36,7 +37,7 @@ export function TimelineTabs({ doc, commands }: TimelineTabsProps) {
           <div
             key={tl.id}
             onClick={() => !active && commands.switchTimeline(tl.id)}
-            onDoubleClick={() => { setRenaming(tl.id); setDraft(tl.name); }}
+            onDoubleClick={() => { setRenaming(tl.id); setDraft(sequenceName(tl.name, t)); }}
             title={t('单击切换 · 双击重命名')}
             style={{
       display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', borderRadius: 4, cursor: 'pointer', flexShrink: 0,
@@ -57,7 +58,7 @@ export function TimelineTabs({ doc, commands }: TimelineTabsProps) {
                 style={{ width: 88, background: theme.bg, color: theme.text, border: `0.5px solid ${theme.borderLight}`, borderRadius: 4, padding: '1px 4px', fontSize: 12, fontFamily: 'inherit' }}
               />
             ) : (
-              <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{tl.name}</span>
+              <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{sequenceName(tl.name, t)}</span>
             )}
             <span style={{ fontSize: 10, color: theme.textDim, fontVariantNumeric: 'tabular-nums', background: theme.bg, borderRadius: 4, padding: '0 4px' }}>{ratioLabel(tl.width, tl.height)}</span>
             {timelines.length > 1 && (

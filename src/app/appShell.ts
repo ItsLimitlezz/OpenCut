@@ -1,6 +1,7 @@
 import { startUiLocaleSync } from '../i18n/localeSync';
 import { t } from '../i18n/locale';
 import { useCallback, useEffect, useState } from 'react';
+import { mayUseProviders } from '../hosted/availability';
 import { applyLiveCaps, applyLiveKeyStatus, applyLiveModels, applyLocalTranscriptionReady } from '../agent/capabilities';
 import { fetchCodexModels, fetchCodexStatus } from '../agent/codex/client';
 import { fetchCopilotModels, fetchCopilotStatus } from '../agent/copilot/client';
@@ -17,6 +18,8 @@ import {
 import type { ProjectMeta } from '../persist/projectStoreCoordinators';
 import { kvRemoteMode } from '../persist/sharedKv';
 import { projectStoreWriteCredential } from '../persist/projectStoreTransport';
+import { hostedPage } from '../hosted/hostedMode';
+import { useHostedProjects } from '../hosted/useHostedProjects';
 
 export type AppRoute = { name: 'dashboard' } | { name: 'editor'; id: string };
 
@@ -106,6 +109,7 @@ async function syncClaudeCodeBackend(isActive: () => boolean, savedModel?: strin
 }
 
 export async function syncAgentBackends(isActive: () => boolean): Promise<void> {
+  if (!mayUseProviders()) return;
   const [keyResult, codexResult, localAsrResult] = await Promise.allSettled([
     fetch('/api/keys').then(async (response): Promise<LiveAgentStatus> => {
       if (!response.ok) throw new Error('Agent key status is unavailable.');
@@ -130,10 +134,14 @@ export async function syncAgentBackends(isActive: () => boolean): Promise<void> 
       savedCodexModel = models.CODEX_MODEL;
       savedCodexReasoningEffort = models.CODEX_REASONING_EFFORT;
       savedClaudeCodeModel = models.CLAUDE_CODE_MODEL;
+      // They may have been saved in another browser, or by another admin.
+      if (hostedPage()) (await import('../transcript/savedSettings')).applyTranscriptionSettings(models);
       if (models.COPILOT_MODEL || loadAgentModelPref()?.startsWith('copilot:')) {
         void syncCopilotBackend(isActive, models.COPILOT_MODEL, models.COPILOT_REASONING_EFFORT);
       }
     }
+    // On a server everybody has their own language in the browser. This one is for the messages of the server
+    // about what only admins do, so the last of them decides.
     startUiLocaleSync(models?.UI_LOCALE);
   }
   // Detached like the Copilot probe: `claude --version` plus `claude auth
@@ -203,10 +211,14 @@ export async function loadInitialProjects(
   return [await source.createDemo()];
 }
 
-export function useProjects(): {
+export const useProjects: () => {
   projects: ProjectMeta[] | null;
   refresh: () => Promise<void>;
-} {
+  /** Why a server's list is missing or old. */
+  problem?: string;
+} = hostedPage() ? useHostedProjects : useLocalProjects;
+
+function useLocalProjects() {
   const [projects, setProjects] = useState<ProjectMeta[] | null>(null);
   const refresh = useCallback(async () => { setProjects(await listProjects()); }, []);
   useEffect(() => {

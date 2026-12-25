@@ -7,6 +7,7 @@
 //                  file can be copied to another machine
 //   occ-local.mjs  cli/router.ts: every other command, loaded by occ.mjs on demand
 //   job-worker.mjs server/headless/job-worker.ts: the process in which occ-local.mjs runs a job
+//   document-worker.mjs server/headless/document-worker.ts: its thread for large projects
 //
 // None is split further. A chunk loaded later could come from a newer build than
 // the service that is running. The worker is loaded later, so both carry the id of their build.
@@ -48,5 +49,6 @@ await Promise.all([
   bundle('cli/main.ts', 'occ.mjs', { banner: { js: '#!/usr/bin/env node' }, plugins: [routerInSecondFile] }),
   bundle('cli/router.ts', 'occ-local.mjs'),
   bundle('server/headless/job-worker.ts', 'job-worker.mjs'),
+  bundle('server/headless/document-worker.ts', 'document-worker.mjs'),
 ]);
-process.stdout.write(`[build:cli] ${outdir}/occ.mjs, occ-local.mjs and job-worker.mjs\n`);
+process.stdout.write(`[build:cli] ${outdir}/occ.mjs, occ-local.mjs, job-worker.mjs and document-worker.mjs\n`);

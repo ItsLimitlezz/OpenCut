@@ -1,5 +1,6 @@
 import { diagnoseExport } from './exportDiagnosis';
 import type { ProjectDoc, TimelineState } from '../editor/types';
+import { onOwnMachine } from '../hosted/availability';
 import { useT } from '../i18n/locale';
 import { ExportDestinationBar } from './ExportDestinationBar';
 import { ExportFooter } from './ExportDialogFooter';
@@ -15,10 +16,12 @@ function RenderBadge({ tab, renderEngine, engine, reason }: {
   reason: string | null;
 }) {
   const t = useT();
-  const label = tab !== 'video' ? t('本机渲染')
+  const onServer = !onOwnMachine() && (tab === 'video' || tab === 'audio');
+  const label = onServer ? t('服务器渲染')
+    : tab !== 'video' ? t('本机渲染')
     : engine ? t(engine.label)
       : renderEngine === 'checking' ? t('正在检测本机') : t('本机自适应');
-  const accelerated = tab !== 'video' || engine?.hardware;
+  const accelerated = onServer || tab !== 'video' || engine?.hardware;
   return <span className={`cc-export-local-badge${accelerated ? ' accelerated' : ''}`} title={reason ? t(reason) : undefined}><i />{label}</span>;
 }
 
@@ -83,7 +86,7 @@ function StructuredExportFailure({ model }: { model: ExportDialogModel }) {
   return (
     <div className="cc-export-error" role="alert">
       {advice && <p>{advice}</p>}
-      <strong>{failure.message}</strong>
+      <strong>{t(failure.message)}</strong>
       <div>{failure.stage} · {failure.code} · {failure.retryable ? 'retryable' : 'not retryable'}</div>
       <div>cleanup: {failure.cleanupStatus}</div>
       {failure.targetPath && <div>{failure.targetPath}</div>}
@@ -118,7 +121,8 @@ export function ExportDialogMain({ state, project, model }: { state: TimelineSta
         <StructuredExportFailure model={model} />
       </div>
       <BackgroundExportJobs model={model} />
-      {model.tab !== 'jianying' && (
+      {/* The browser downloads what the server made, to where it downloads everything. */}
+      {model.tab !== 'jianying' && (onOwnMachine() || model.tab === 'subtitles' || model.tab === 'xml') && (
         <ExportDestinationBar busy={!!workflow.busy} choosing={workflow.choosingDestination}
           destination={workflow.destination} onChoose={workflow.chooseDestination} />
       )}

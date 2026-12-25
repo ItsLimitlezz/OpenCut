@@ -32,6 +32,7 @@ import {
 } from './external-bridge-registration';
 import { handleExternalBridgeAttemptError } from './external-bridge-attempt-error';
 import { useT } from '../i18n/locale';
+import { onOwnMachine } from '../hosted/availability';
 import {
   parseExternalCall,
   parseExternalCancellation as parseCancellation,
@@ -380,7 +381,8 @@ function useExternalPolling(
   useEffect(() => {
     const slot = controller.runtimeRef.current;
     const readiness = controller.readiness;
-    if (!readiness || !slot) return undefined;
+    // On a server the bridge belongs to the server's own agents; a tab never takes part.
+    if (!onOwnMachine() || !readiness || !slot) return undefined;
     const transportAvailable = projectStoreRemoteAvailable();
     if (!externalBridgeCanStart(readiness, slot, projectId, transportAvailable)) {
       if (!transportAvailable) setError(null);

@@ -9,7 +9,8 @@ const VALID_UPLOAD_FINALIZE_HASH = /^[a-f0-9]{64}$/;
 const STRICT_PROJECT_SCOPED_KEY = /^(?:agent-runtime|agent-session-generation|external-proposal|offline-edit-session|project-edit-ownership|review):([a-zA-Z0-9_-]{1,160})$/;
 const STRICT_PROJECT_SCOPED_PREFIX = /^(?:agent-runtime|agent-artifact|agent-session-generation|agent-session-chat|agent-session-proposal|agent-session-runtime|agent-session-artifact|external-proposal|offline-edit-session|project-edit-ownership|review|upload-finalize):/;
 const LEGACY_PROJECT_SCOPED_KEY = /^(?:project|chat|creative-mode|thumb|proposal|versions|jobs):(.+)$/;
-const HEADLESS_APPROVAL_KEY = /^headless-approval:([a-zA-Z0-9_-]{1,160}):/;
+/** web-own: what one person of the web editor keeps for a project. */
+const KEY_WITH_OWNER = /^(?:headless-approval|web-own):([a-zA-Z0-9_-]{1,160}):/;
 
 function sessionProjectId(key: string, namespace: string, trailingParts: number): string | undefined {
   if (!key.startsWith(`${namespace}:`)) return undefined;
@@ -55,7 +56,7 @@ export function projectIdFromProjectStoreKey(key: string): string | undefined {
   return sessionProjectId(key, 'agent-session-chat', 0)
     ?? sessionProjectId(key, 'agent-session-proposal', 0)
     ?? sessionProjectId(key, 'agent-session-runtime', 0)
-    ?? (HEADLESS_APPROVAL_KEY.exec(key) ?? LEGACY_PROJECT_SCOPED_KEY.exec(key))?.[1];
+    ?? (KEY_WITH_OWNER.exec(key) ?? LEGACY_PROJECT_SCOPED_KEY.exec(key))?.[1];
 }
 
 function isAgentRuntimeKey(key: string): boolean {
@@ -355,7 +356,7 @@ export function isProjectStoreRequest(value: unknown): value is ProjectStoreRequ
       && !Object.keys(value.entries).some((key) => key.startsWith('export-recovery:'));
   }
   if (value.operation === 'set') {
-    return Object.keys(value).length === 3
+    return Object.keys(value).length === (Object.hasOwn(value, 'base') ? 4 : 3)
       && isProjectStoreKey(value.key)
       && !value.key.startsWith('agent-session-generation:')
       && !value.key.startsWith('export-recovery:')
@@ -366,7 +367,7 @@ export function isProjectStoreRequest(value: unknown): value is ProjectStoreRequ
   if (value.operation === 'agent-run-lease') return isAgentRunLeaseRequest(value);
   if (value.operation === 'export-recovery-lease') return isExportRecoveryLeaseRequest(value);
   if (value.operation === 'semantic-vectors-upsert') {
-    return Object.keys(value).length === 3
+    return Object.keys(value).length === 4
       && typeof value.scopeId === 'string' && VALID_AGENT_PROJECT_ID.test(value.scopeId)
       && typeof value.assetId === 'string' && VALID_AGENT_PROJECT_ID.test(value.assetId)
       && Array.isArray(value.samples)
@@ -383,7 +384,7 @@ export function isProjectStoreRequest(value: unknown): value is ProjectStoreRequ
       ));
   }
   if (value.operation === 'semantic-vectors-search') {
-    return Object.keys(value).length === 3
+    return Object.keys(value).length === 4
       && typeof value.scopeId === 'string' && VALID_AGENT_PROJECT_ID.test(value.scopeId)
       && Array.isArray(value.queryVector)
       && value.queryVector.length === SEMANTIC_EMBEDDING_DIMENSION

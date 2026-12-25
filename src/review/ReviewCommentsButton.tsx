@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from '../components/icons';
 import type { TimelineItem, TimelineState } from '../editor/types';
+import { useSessionState } from '../hosted/useHostedProjectSession';
 import { useT } from '../i18n/locale';
 import { theme, themeAlpha } from '../theme';
 import {
@@ -112,6 +113,7 @@ function useStoredComments(projectId: string) {
 
 function ReviewPanel(props: ReviewPanelProps) {
   const t = useT();
+  const { isViewer } = useSessionState();
   const panelRef = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
@@ -157,7 +159,7 @@ function ReviewPanel(props: ReviewPanelProps) {
     <div ref={panelRef} role="dialog" aria-label={t('审阅评论')}
       style={props.target ? { ...popover, position: 'fixed', left: position.left, top: position.top, right: 'auto' } : popover}>
       <PanelHeader onClose={props.onClose} />
-      <AddCommentForm text={text} setText={setText} busy={props.busy} onAdd={addComment} />
+      {!isViewer && <AddCommentForm text={text} setText={setText} busy={props.busy} onAdd={addComment} />}
       <CommentList {...props} comments={visible} replyingTo={replyingTo} reply={reply}
         setReply={setReply} setReplyingTo={setReplyingTo} addReply={addReply} />
       {props.error && <div role="alert" style={errorRow}>{props.error}</div>}
@@ -222,6 +224,7 @@ function CommentList(props: CommentListProps) {
 
 function CommentCard({ comment, ...props }: CommentListProps & { comment: ReviewComment }) {
   const t = useT();
+  const { isViewer } = useSessionState();
   const startReply = () => { props.setReplyingTo(comment.id); props.setReply(''); };
   return (
     <article style={{ ...commentCard, opacity: comment.resolved ? 0.58 : 1 }}>
@@ -234,7 +237,7 @@ function CommentCard({ comment, ...props }: CommentListProps & { comment: Review
       {props.replyingTo === comment.id && (
         <ReplyForm {...props} commentId={comment.id} />
       )}
-      <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+      {!isViewer && <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
         <button type="button" onClick={startReply} style={smallButton}>{t('回复')}</button>
         <button type="button" disabled={props.busy}
           onClick={() => void props.commit(setReviewResolved(props.comments, comment.id, !comment.resolved))} style={smallButton}>
@@ -245,7 +248,7 @@ function CommentCard({ comment, ...props }: CommentListProps & { comment: Review
           onClick={() => void props.commit(removeReviewComment(props.comments, comment.id))} style={iconButton}>
           <Icon name="trash" size={12} />
         </button>
-      </div>
+      </div>}
     </article>
   );
 }

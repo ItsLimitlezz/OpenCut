@@ -3,6 +3,8 @@ import { normalizeSha256Hash } from '../../shared/content-hash';
 export interface UploadedMediaLocation {
   src: string;
   sourceContentHash?: string;
+  /** Set when the server already made the file playable. Then nothing is left to convert. */
+  ready?: { width?: number; height?: number; durationSeconds?: number };
 }
 
 /** Validate the untrusted upload JSON boundary while tolerating pre-hash servers. */

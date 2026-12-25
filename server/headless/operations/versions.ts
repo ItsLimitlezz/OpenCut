@@ -1,29 +1,18 @@
-// Saved versions of a project. The editor and every offline edit write to the same
-// list, so entries this build cannot read stay in it but are not shown.
+// Saved versions of a project.
 import { randomUUID } from 'node:crypto';
 import { revisionOf } from '../../../src/agent/external-edit-session.ts';
-import type { ProjectDoc } from '../../../src/editor/types.ts';
 import { runProjectMigrations } from '../../../src/persist/migrations/index.ts';
-import { getStoredEntry, withAtomicProjectStore } from '../../plugins/project-store.ts';
+import { withAtomicProjectStore } from '../../plugins/project-store.ts';
 import {
-  actorOf, ApiError, defineOperation, OPERATOR, staleRevision, type Actor, type JsonObject, type Operation,
+  actorOf, ApiError, defineOperation, OPERATOR, staleRevision, type Operation, webUserId,
 } from '../contract.ts';
-import { EXPECTED_REVISION, PAGE, page, type PageArguments, PROJECT_ID } from '../schema.ts';
+import { runDocumentTask } from '../documents.ts';
+import { EXPECTED_REVISION, PAGE, type PageArguments, PROJECT_ID, VERSION_ID } from '../schema.ts';
 import { TIMELINE_PROPERTIES, timelineView, type TimelineArguments } from '../timeline-view.ts';
 import { replaceDocument } from '../transaction.ts';
-
-interface Version {
-  readonly id: string;
-  readonly name: string;
-  readonly createdAt: number;
-  readonly automatic?: boolean;
-  /** Only on versions saved through this API. */
-  readonly createdBy?: Actor;
-  readonly doc: ProjectDoc;
-}
-
-/** Any build of the editor may have written it, so no field is certain. */
-type StoredVersion = Partial<Version> | null;
+import {
+  entriesOf, readVersion, requireVersion, type StoredVersion, type Version, versionsKey, versionView,
+} from '../version-store.ts';
 
 interface OneVersion {
   readonly projectId: string;
@@ -35,35 +24,6 @@ interface OneVersion {
 const MAX_NAMED = 100;
 const MAX_NAMED_LENGTH = 32 * 1024 * 1024;
 
-// Not a UUID pattern: older editors made ids such as v_mabc12_x1y2.
-const VERSION_ID = { type: 'string', minLength: 1, maxLength: 200, description: 'Version id from list_versions.' };
-
-const versionsKey = (projectId: string) => `versions:${projectId}`;
-
-function parseVersion(value: unknown): Version | null {
-  const version = value as Partial<Version> | null;
-  if (typeof version?.id !== 'string' || typeof version.name !== 'string' || typeof version.createdAt !== 'number') return null;
-  const doc = runProjectMigrations(version.doc)?.doc;
-  return doc ? { ...(version as Version), doc } : null;
-}
-
-const entriesOf = (value: unknown): readonly StoredVersion[] => (Array.isArray(value) ? value : []);
-
-/** Newest first. One at a time, because parsing converts the whole document in a version. */
-function* readableVersions(value: unknown): Generator<Version> {
-  const timeOf = (entry: StoredVersion) => (typeof entry?.createdAt === 'number' ? entry.createdAt : 0);
-  for (const entry of [...entriesOf(value)].sort((left, right) => timeOf(right) - timeOf(left))) {
-    const version = parseVersion(entry);
-    if (version) yield version;
-  }
-}
-
-function requireVersion(value: unknown, versionId: string): Version {
-  const version = parseVersion(entriesOf(value).find((entry) => entry?.id === versionId) ?? null);
-  if (!version) throw new ApiError('not_found', `No version ${versionId} in this project. Use list_versions to see what there is.`);
-  return version;
-}
-
 function requireRoom(versions: readonly StoredVersion[]): void {
   const named = versions.filter((entry) => entry?.automatic !== true);
   if (named.length === 1 || (named.length <= MAX_NAMED && JSON.stringify(named).length <= MAX_NAMED_LENGTH)) return;
@@ -71,10 +31,6 @@ function requireRoom(versions: readonly StoredVersion[]): void {
     'conflict',
     `A project can have ${MAX_NAMED} saved versions, or fewer if it is large. Delete some with delete_version first.`,
   );
-}
-
-function versionView({ id, name, createdAt, automatic, createdBy }: Version): JsonObject {
-  return { id, name, createdAt, automatic: automatic === true, ...(createdBy ? { createdBy } : {}) };
 }
 
 export const versionOperations: readonly Operation[] = [
@@ -91,9 +47,7 @@ export const versionOperations: readonly Operation[] = [
       additionalProperties: false,
     },
     async run(args) {
-      const { value } = await getStoredEntry(versionsKey(args.projectId));
-      const { entries, nextOffset } = page(readableVersions(value), args);
-      return { projectId: args.projectId, versions: entries.map(versionView), nextOffset };
+      return { projectId: args.projectId, ...await runDocumentTask('listVersions', args) };
     },
   }),
   defineOperation<OneVersion & TimelineArguments>({
@@ -109,8 +63,7 @@ export const versionOperations: readonly Operation[] = [
       additionalProperties: false,
     },
     async run(args) {
-      const { value } = await getStoredEntry(versionsKey(args.projectId));
-      const version = requireVersion(value, args.versionId);
+      const version = await readVersion(args.projectId, args.versionId);
       return { projectId: args.projectId, version: versionView(version), ...timelineView(version.doc, args) };
     },
   }),
@@ -168,8 +121,7 @@ export const versionOperations: readonly Operation[] = [
       additionalProperties: false,
     },
     async run({ projectId, versionId, expectedRevision }) {
-      const { value } = await getStoredEntry(versionsKey(projectId));
-      const { doc } = requireVersion(value, versionId);
+      const { doc } = await readVersion(projectId, versionId);
       return { projectId, versionId, ...await replaceDocument({ projectId, expectedRevision, doc }) };
     },
   }),
@@ -190,8 +142,12 @@ export const versionOperations: readonly Operation[] = [
         const { value } = store.readEntry(versionsKey(projectId));
         const { createdBy } = requireVersion(value, versionId);
         // The others are what a person falls back on when a key has made bad edits.
-        if (principal.id !== OPERATOR.id && createdBy?.id !== principal.id) {
-          throw new ApiError('forbidden', 'This key did not save this version, so it cannot delete it.');
+        const isPerson = webUserId(principal) !== undefined;
+        const isOwner = principal.id === OPERATOR.id || (isPerson && principal.scopes.includes('review'));
+        if (!isOwner && createdBy?.id !== principal.id) {
+          throw new ApiError('forbidden', isPerson
+            ? 'You did not save this version. Ask an owner of the project to delete it.'
+            : 'This key did not save this version, so it cannot delete it.');
         }
         store.writeEntry(versionsKey(projectId), entriesOf(value).filter((entry) => entry?.id !== versionId));
       });

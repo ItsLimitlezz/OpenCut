@@ -5,6 +5,7 @@
 // export. Requiring both before either could run blocked an installed desktop
 // model behind a browser download it never reads (#168), and blocked every
 // browser-only install once its tier gained a companion.
+import { mayUseProviders } from '../hosted/availability';
 import { asrModelEntry } from '../../shared/asr-models';
 import type {
   CustomGgmlErrorCode,
@@ -127,6 +128,7 @@ export async function fetchLocalAsrCatalog(): Promise<LocalAsrModelStatus[] | nu
 
 /** The catalog rows plus the optional desktop custom GGML selection. */
 export async function fetchLocalAsrCatalogState(): Promise<LocalAsrCatalogState | null> {
+  if (!mayUseProviders()) return null;
   try {
     const response = await fetch('/api/asr-models', { cache: 'no-store' });
     if (!response.ok) return null;

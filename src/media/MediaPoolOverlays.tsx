@@ -4,6 +4,7 @@ import type { MediaAsset, MediaFolder } from '../editor/types';
 import type { MusicAnalysisCardState } from '../audio/intelligence/useMusicAnalysisCards';
 import { useT } from '../i18n/locale';
 import { theme } from '../theme';
+import { mayUseProviders } from '../hosted/availability';
 import { AssetExportButton } from './AssetExportButton';
 import { folderPath } from './mediaPoolFormat';
 import { AssetMenuDestinations } from './AssetMenuDestinations';
@@ -27,7 +28,7 @@ interface AssetMenuPortalProps {
   onRemove: () => void;
   onMove: (folderId?: string) => void;
   onAddTimeline?: () => void;
-  onAddChat: () => void;
+  onAddChat?: () => void;
   /** Transcribe the menu's asset selection (enabled when any is transcribable). */
   onTranscribe?: () => void;
   /** Open the transcript viewer for the menu's anchor asset. */
@@ -43,9 +44,9 @@ interface BlankMediaMenuActionsProps {
   type: MediaTypeFilter;
   onPaste: () => void;
   onSelectAll: () => void;
-  onUpload: () => void;
-  onSemanticSearch: () => void;
-  onMobileUpload: () => void;
+  onUpload?: () => void;
+  onSemanticSearch?: () => void;
+  onMobileUpload?: () => void;
   onCreateFolder: () => void;
   onViewToggle: () => void;
   onSort: (value: MediaSortKey) => void;
@@ -58,9 +59,9 @@ export function BlankMediaMenuActions(props: BlankMediaMenuActionsProps) {
     <button type="button" disabled={!props.clipboardCount} onClick={props.onPaste}>{t('粘贴副本')}{props.clipboardCount > 1 ? ` (${props.clipboardCount})` : ''}</button>
     <button type="button" disabled={!props.visibleCount} onClick={props.onSelectAll}>{t(props.allVisibleSelected ? '取消全选' : '全选')}</button>
     <hr />
-    <button type="button" onClick={props.onSemanticSearch}>{t('本地语义搜索')}</button>
-    <button type="button" onClick={props.onMobileUpload}>{t('手机传素材')}</button>
-    <button type="button" onClick={props.onUpload}>{t('上传素材')}</button>
+    {props.onSemanticSearch && <button type="button" onClick={props.onSemanticSearch}>{t('本地语义搜索')}</button>}
+    {props.onMobileUpload && <button type="button" onClick={props.onMobileUpload}>{t('手机传素材')}</button>}
+    {props.onUpload && <button type="button" onClick={props.onUpload}>{t('上传素材')}</button>}
     <button type="button" onClick={props.onCreateFolder}>{t('新建文件夹')}</button>
     <button type="button" onClick={props.onViewToggle}>{t(props.view === 'grid' ? '切换到列表视图' : '切换到网格视图')}</button>
     <label><span>{t('排序')}</span><select aria-label={t('素材排序')} value={props.sort} onChange={(event) => props.onSort(event.target.value as MediaSortKey)}>
@@ -184,7 +185,7 @@ function AssetMenuActions(props: AssetMenuPortalProps & { asset: MediaAsset }) {
   const t = useT();
   return (
     <>
-      {!props.missing && <AssetExportButton asset={asset} fps={props.fps} onError={props.onError} onComplete={props.onClose} />}
+      {!props.missing && (asset.kind !== 'motion-graphic' || mayUseProviders()) && <AssetExportButton asset={asset} fps={props.fps} onError={props.onError} onComplete={props.onClose} />}
       {props.onTranscribe && <button type="button" onClick={props.onTranscribe}>{asset.transcribeStatus === 'failed' ? t('重新转写') : t('转写')}</button>}
       {props.onViewTranscript && <button type="button" onClick={props.onViewTranscript}>{t('查看文字稿')}</button>}
       <button type="button" onClick={props.onFavorite}>{asset.favorite ? t('取消收藏') : t('收藏')}</button>

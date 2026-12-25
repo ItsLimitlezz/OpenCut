@@ -13,11 +13,19 @@ const USAGE = `occ — OpenChatCut command line
 Usage
   occ doctor [--json]
   occ serve [--port 5199] [--socket <path>] [--json]
+            [--web-origin <https address> [--web-port 5200] [--web-dir dist]]
   occ status [--json]
   occ logs [--lines 100] [--level info|warn|error] [--json]
   occ key create <name> --scopes read,edit|all [--project <project>] [--expires-in 30d] [--json]
   occ key list [--json]
   occ key revoke <id> [--json]
+  occ user add <login> [--name <name>] [--admin] [--web-origin <origin>] [--json]
+  occ user list [--json]
+  occ user disable|enable <login> [--json]
+  occ user reset <login> [--web-origin <origin>] [--json]
+  occ user grant <login> <project> --role owner|editor|viewer [--json]
+  occ user revoke <login> <project> [--json]
+  occ user sessions revoke <login> [--json]
   occ backup create --to <folder> [--with-originals] [--json]
   occ backup list --from <folder> [--json]
   occ backup verify [<id>] --from <folder> [--json]
@@ -76,6 +84,12 @@ Remote
   Keys are made on the server with \`occ key create\`, which shows the token only once.
   \`occ serve --socket <path>\` also listens on a Unix socket, for SSH port forwarding.
 
+Web editor
+  With --web-origin, the service also offers the editor to people who have an account.
+  It listens on 127.0.0.1 and --web-port. A proxy in front of it, such as Caddy, answers
+  at the https address, ends TLS there and passes on the Host header. --web-dir is the
+  folder with the built editor.
+
 Exit codes
   0  done
   1  any other failure
@@ -91,6 +105,11 @@ Service
   The exit code is 1 if it is not ready and 6 if it does not answer. \`occ logs\` prints the
   newest entries of the log in the library of this machine, also when no service runs.
   Credentials are not in the log.
+
+Web editor
+  \`occ user\` decides who may log in to the web editor and open which projects. \`add\`
+  and \`reset\` print a link with which the person chooses a password. The first account
+  needs --admin. An admin can open every project and use what costs money.
 
 Projects
   <project> accepts a full id, a unique id prefix, or a unique name.`;
@@ -136,6 +155,8 @@ async function asCliError(error: unknown): Promise<CliError> {
 
 /** Dynamic, because importing the router freezes the profile that --data-dir selects. */
 async function loadRouter(): Promise<typeof import('./router.ts')> {
+  // What libraries will drop one day is news for developers, not for everyone who types a command.
+  if (!process.noDeprecation) process.noDeprecation = true; // Read-only if the option of Node has set it.
   try {
     return await import('./router.ts');
   } catch (error) {
