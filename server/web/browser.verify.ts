@@ -3,16 +3,11 @@
 // this machine answers. Neither the service nor the browsers reach any other machine.
 import { TEST_ROOT } from '../headless/test-library.ts';
 import assert from 'node:assert/strict';
-import { type ChildProcessByStdio, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { dirname, join } from 'node:path';
-import type { Readable } from 'node:stream';
+import { mkdirSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { ProjectDoc } from '../../src/editor/types.ts';
-import { offlineBrowser, openTestBrowser, pageBuild, until, type BrowserWindow } from '../../src/hosted/testBrowser.ts';
+import { openTestBrowser, until, type BrowserWindow } from '../../src/hosted/testBrowser.ts';
 import { loadOfflineStoredProject } from '../external-agent/offline-project-store.ts';
 import { listExternalProjects } from '../external-agent/projects.ts';
 import { USER_HEADER } from '../../shared/hosted-editor.ts';
@@ -21,83 +16,14 @@ import { probeMediaFile } from '../plugins/probe-media.ts';
 import { openAccounts } from './accounts.ts';
 import { putVideo } from './media-test.ts';
 import { LAST_WORDS, SPOKEN, startProvider } from './test-provider.ts';
+import { startWebService } from './test-service.ts';
 
 const PASSWORD = 'a long enough password';
-const RENDERER = process.env.CC_REMOTION_BUNDLE ?? join(TEST_ROOT, 'renderer');
 const DOWNLOADS = join(TEST_ROOT, 'downloads');
-const BLOCKED = join(TEST_ROOT, 'blocked');
 mkdirSync(DOWNLOADS);
 
-// ── the service ─────────────────────────────────────────────────────────────
-
-const children = new Set<ChildProcessByStdio<null, Readable, Readable>>();
-let log = '';
-process.prependListener('exit', (code) => {
-  if (code) console.error(`The service said:\n${log.slice(-6_000)}`);
-  children.forEach((child) => child.kill('SIGKILL'));
-});
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => process.exit(1));
-
-function startNode(args: readonly string[], env: Record<string, string> = {}) {
-  const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
-  children.add(child);
-  child.once('exit', () => children.delete(child));
-  child.stderr.on('data', (chunk) => { log += chunk; });
-  return child;
-}
-
-/** In its own process, because webpack would block this one. A finished one can be given, like the page. */
-async function buildRenderer(): Promise<void> {
-  if (process.env.CC_REMOTION_BUNDLE) return;
-  const [module, folder] = [import.meta.resolve('../../remotion/serve-bundle.mjs'), RENDERER].map((value) => JSON.stringify(value));
-  const [status] = await once(startNode(['--import', 'tsx', '-e', `import(${module}).then((bundle) => bundle.prebuildServeBundle(${folder}))`]), 'exit');
-  assert.equal(status, 0);
-}
-
-// For the service and everything that it starts. The check of the machine wants models that a checkout lacks.
-const PRELOAD = join(TEST_ROOT, 'preload.mjs');
-writeFileSync(PRELOAD, `
-  import { appendFileSync } from 'node:fs';
-  import { registerHooks } from 'node:module';
-  import { Socket } from 'node:net';
-  registerHooks({ load: (url, context, next) => (url.includes('/cli/commands/doctor.ts')
-    ? { format: 'module', shortCircuit: true, source: 'export const checkRuntime = async () => []; export const runDoctorCommand = 0;' }
-    : next(url, context)) });
-  const { connect } = Socket.prototype;
-  Socket.prototype.connect = function (...args) {
-    const [target, second] = Array.isArray(args[0]) ? args[0] : args;
-    const host = typeof target === 'object' ? target.host : typeof second === 'string' ? second : undefined;
-    if (host === undefined || /^(?:127\\.|localhost$|::1$)/.test(host)) return connect.apply(this, args);
-    appendFileSync(${JSON.stringify(BLOCKED)}, host + '\\n');
-    return this.destroy(Object.assign(new Error('This verify has no internet.'), { code: 'ENETUNREACH' }));
-  };
-`);
-const NO_PROGRAM = join(TEST_ROOT, 'no-program.sh'); // Instead of the agents that a developer has installed.
-writeFileSync(NO_PROGRAM, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-
-async function freePort(): Promise<number> {
-  const probe = createServer().listen(0, '127.0.0.1');
-  await once(probe, 'listening');
-  const { port } = probe.address() as AddressInfo;
-  probe.close();
-  await once(probe, 'close');
-  return port;
-}
-
 const provider = await startProvider();
-const settingsFile = process.env.OPENCHATCUT_SETTINGS_FILE!;
-mkdirSync(dirname(settingsFile), { recursive: true });
-writeFileSync(settingsFile, provider.settings);
-const [dist, launcher, port] = await Promise.all([pageBuild(TEST_ROOT), offlineBrowser(TEST_ROOT), freePort(), buildRenderer()]);
-const ORIGIN = `http://127.0.0.1:${port}`;
-const service = startNode([
-  '--import', 'tsx', join(import.meta.dirname, '../../cli/main.ts'), 'serve', '--port', '0', '--json',
-  '--web-dir', dist, '--web-origin', ORIGIN, '--web-port', String(port),
-], {
-  NODE_OPTIONS: `--import ${PRELOAD}`, CC_REMOTION_BUNDLE: RENDERER, CC_BROWSER_EXECUTABLE: launcher, TMPDIR: TEST_ROOT,
-  OPENCHATCUT_CLAUDE_CODE_PATH: NO_PROGRAM, OPENCHATCUT_CODEX_PATH: NO_PROGRAM, OPENCHATCUT_COPILOT_PATH: NO_PROGRAM,
-});
-await Promise.race([once(service.stdout, 'data'), once(service, 'exit').then(() => assert.fail('the service did not start'))]);
+const { origin: ORIGIN, launcher, stop } = await startWebService(provider);
 
 // ── people ──────────────────────────────────────────────────────────────────
 
@@ -288,11 +214,9 @@ await saved(({ timelines, assets }) => timelines.some(({ name }) => name === 'Ag
   && assets.some(({ kind, src }) => kind === 'image' && src.startsWith('/media/uploads/'))
   && timelines[0]!.items.some(({ transcript }) => transcript?.map(({ text }) => text).join(' ') === SPOKEN.join(' ')), 'What the agent did');
 await admin.close();
-assert.equal(existsSync(BLOCKED) ? readFileSync(BLOCKED, 'utf8') : '', '', 'the service wanted to reach another machine');
 
 await Promise.all([first.close(), second.close()]);
 accounts.close();
 provider.close();
-service.kill('SIGTERM');
-assert.deepEqual(await once(service, 'exit'), [0, null]);
+await stop();
 console.log('browser.verify: ok');

@@ -1,0 +1,9 @@
+.hh-remap { display:flex; flex-direction:column; gap:12px; color:var(--cc-text); font:400 14px/1.45 Geist, system-ui, sans-serif; }
+.hh-remap p { margin:0; color:var(--cc-text-muted); }
+.hh-remap h3 { margin:0 0 4px; color:var(--cc-text-dim); font-size:12px; font-weight:600; }
+.hh-remap-tools { display:flex; gap:10px; }
+.hh-remap button { min-height:44px; padding:0 14px; border:0.5px solid var(--cc-border-light); border-radius:5px; background:var(--cc-panel-alt); color:inherit; font:inherit; }
+.hh-remap button:disabled { opacity:0.45; }
+.hh-remap button[aria-pressed='true'] { border-color:var(--cc-accent); color:var(--cc-accent); }
+.hh-remap .hh-remap-row { display:flex; align-items:center; justify-content:space-between; width:100%; margin-bottom:4px; text-align:left; }
+.hh-remap kbd { font:600 13px Geist, system-ui, sans-serif; }

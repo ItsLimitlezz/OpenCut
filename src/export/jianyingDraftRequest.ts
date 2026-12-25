@@ -18,6 +18,7 @@ import { previewTextEditFields } from '../components/preview/previewTextEdit';
 import { placeRange, timelinePlacements, type TimelinePlacement } from '../editor/sequenceFlatten';
 import { sourceFrameAt, timelineFramesToSourceFrames } from '../editor/sourceLimit';
 import { transcriptSegments } from './fcpxml';
+import { t } from '../i18n/locale';
 
 export type JianyingDraftClipKind = 'video' | 'image' | 'gif' | 'audio' | 'graphic';
 
@@ -168,7 +169,7 @@ function placedCaptions(placement: TimelinePlacement, lanes: Map<TrackId, Export
   const legacy = timeline.captions;
   if (legacy?.enabled && !captionTrackEntries(timeline).some(({ captions }) => captions === legacy)) {
     cues.push(...captionPages(legacy, timeline.items, timeline.fps)
-      .map((page) => ({ startMs: page.start, endMs: page.end, text: joinCaptionWords(page.words), trackName: `字幕 ${index + 1}` })));
+      .map((page) => ({ startMs: page.start, endMs: page.end, text: joinCaptionWords(page.words), trackName: t('字幕 {n}', { n: index + 1 }) })));
   }
   for (const item of timeline.items) {
     const lane = lanes.get(item.track);

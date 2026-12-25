@@ -1,4 +1,4 @@
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import type { MediaAsset, MediaFolder } from '../editor/types';
 import type { AssetMenuPosition } from './useAssetMenu';
 import type { MediaSortKey, MediaTypeFilter } from './mediaPoolFilter';
@@ -66,7 +66,7 @@ interface BlankMenuContext {
   setSelected: Dispatch<SetStateAction<Set<string>>>;
   openSemanticSearch: () => void;
   openMobileUpload: () => void;
-  inputRef: RefObject<HTMLInputElement | null>;
+  browseFiles: () => void;
   createFolder: () => void;
   setView: Dispatch<SetStateAction<'grid' | 'list'>>;
   setSort: (sort: MediaSortKey) => void;
@@ -139,7 +139,7 @@ function MediaBlankMenu({ blank: context }: Pick<MediaPoolMenusProps, 'blank'>) 
     onSelectAll={() => { context.setSelected((selected) => toggleVisibleAssetSelection(selected, context.visibleIds)); close(); }}
     onSemanticSearch={mayUseProviders() ? () => { context.openSemanticSearch(); close(); } : undefined}
     onMobileUpload={onOwnMachine() ? () => { context.openMobileUpload(); close(); } : undefined}
-    onUpload={mayChangeProject() ? () => { context.inputRef.current?.click(); close(); } : undefined}
+    onUpload={mayChangeProject() ? () => { context.browseFiles(); close(); } : undefined}
     onCreateFolder={() => { context.createFolder(); close(); }}
     onViewToggle={() => { context.setView(toggleMediaView); close(); }}
     onSort={(value) => { context.setSort(value); close(); }}

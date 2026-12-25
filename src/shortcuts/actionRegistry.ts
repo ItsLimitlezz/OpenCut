@@ -1,4 +1,4 @@
-export type ActionTrigger = 'shortcut' | 'toolbar' | 'menu' | 'system';
+export type ActionTrigger = 'shortcut' | 'toolbar' | 'menu' | 'gamepad' | 'touch' | 'system';
 
 export interface ActionContext {
   shift: boolean;

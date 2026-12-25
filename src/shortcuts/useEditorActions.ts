@@ -9,6 +9,7 @@ import type { TimelineShortcutApi } from './timelineApi';
 import type { ActionBindings } from './useActionBindings';
 import { useActionBindings } from './useActionBindings';
 import { useShortcutDispatcher } from './useShortcutDispatcher';
+import { getLocale, t } from '../i18n/locale';
 
 interface EditorActionDeps {
   commands: EditorCommands;
@@ -33,6 +34,7 @@ function previewCanvasHasKeyboardFocus(): boolean {
   return active instanceof HTMLElement && !!active.closest('.cc-preview-transform-overlay');
 }
 
+/** The arrow keys move the picture while the preview has focus. A frame step from a controller or a button never means that. */
 function nudgeSelectedPreview(deps: EditorActionDeps, direction: PreviewNudgeDirection): boolean {
   if (!previewCanvasHasKeyboardFocus()) return false;
   const state = activeEditorState(deps.docRef.current);
@@ -53,13 +55,13 @@ function playbackActions(deps: EditorActionDeps): ActionBindings {
   const tl = () => timeline(deps.timelineRef);
   return {
     'play-pause': () => tl()?.playPause(),
-    'seek-back': () => {
-      if (nudgeSelectedPreview(deps, 'left')) return;
+    'seek-back': (_, trigger) => {
+      if (trigger === 'shortcut' && nudgeSelectedPreview(deps, 'left')) return;
       const api = tl();
       if (api) api.seekTo(api.getPlayhead() - 1);
     },
-    'seek-fwd': () => {
-      if (nudgeSelectedPreview(deps, 'right')) return;
+    'seek-fwd': (_, trigger) => {
+      if (trigger === 'shortcut' && nudgeSelectedPreview(deps, 'right')) return;
       const api = tl();
       if (api) api.seekTo(api.getPlayhead() + 1);
     },
@@ -152,7 +154,7 @@ export function useEditorActions(deps: EditorActionDeps): void {
     ...navigationActions(deps),
     ...viewActions(deps),
     'save-version': () => {
-      const name = `版本 ${new Date().toLocaleString('zh-CN', {
+      const name = `${t('版本')} ${new Date().toLocaleString(getLocale() === 'zh' ? 'zh-CN' : getLocale(), {
         month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
       })}`;
       void reported(saveVersion(deps.projectId, name, deps.docRef.current).then(deps.openHistory));

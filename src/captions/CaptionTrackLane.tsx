@@ -5,10 +5,11 @@ import { timelineTrackIds, trackKind, type TimelineState, type TrackId } from '.
 import type { CaptionPage, CaptionsData } from './types';
 import { theme, themeAlpha } from '../theme';
 import { useT } from '../i18n/locale';
+import { errorText } from '../i18n/message';
 import { resizedManualCueTiming, type ManualCueEdge } from './manualCaptions';
-import { findCaptionPreviewTarget } from './captionPreviewTarget';
+import { captionPageSelection, manualCueForPage } from './captionPageSelection';
 import {
-  captionSelectionKey, captionSelectionRef, resolveCaptionSelection,
+  captionSelectionKey, resolveCaptionSelection,
   type CaptionSelectOptions, type CaptionSelectionRef,
 } from './captionSelection';
 import { captionContextMenuIntent, updateCaptionSelections } from './captionSelectionInteraction';
@@ -273,7 +274,7 @@ export function CaptionTrackLane({
       closeMenu();
     } catch (cause) {
       setMenuBusy(false);
-      setMenuError(cause instanceof Error ? cause.message : t('字幕翻译失败'));
+      setMenuError(cause instanceof Error ? errorText(cause) : t('字幕翻译失败'));
     }
   };
   return (
@@ -304,15 +305,10 @@ export function CaptionTrackLane({
       }}>
       {!pages.length && <span className="cc-caption-track-empty">{t('字幕轨道为空')}</span>}
       {pages.map((page, index) => {
-        const target = page.words.length === 1 && page.words[0]?.id ? targets.get(page.words[0].id) : undefined;
+        const target = manualCueForPage(page, targets);
         const cueId = target ? page.words[0]?.id : undefined;
         const key = target ? `${target.laneId}:${cueId ?? 'unresolved'}` : `${page.start}:${index}`;
-        const previewTarget = !target && captions
-          ? findCaptionPreviewTarget(captions, state.items, state.fps, (page.start + page.end) / 2)
-          : null;
-        const selectionRef = target && cueId
-          ? { trackId, kind: 'manual' as const, laneId: target.laneId, cueId }
-          : previewTarget ? captionSelectionRef(trackId, previewTarget) : null;
+        const selectionRef = captionPageSelection(page, trackId, captions, state.items, state.fps, targets);
         const selected = selectedCaptions.some(
           (selection) => captionSelectionKey(selection) === captionSelectionKey(selectionRef),
         );

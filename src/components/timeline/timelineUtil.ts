@@ -1,6 +1,7 @@
 // Timeline shared base: layout constants, timecode/ruler formatting, drag type, audio waveform.
 // The main Timeline component and the removed component components (Toolbar/Ruler/TrackLane/useTimelinePointer) are taken from here.
 // Ensure that geometry and copy have only one true source. All copied verbatim from the top of Timeline.tsx.
+import { uiSize } from '../../handheld/uiMode';
 import { theme } from '../../theme';
 import type { TimelineItem, TimelineState, TrackId, TransitionItem } from '../../editor/types';
 import {
@@ -8,13 +9,13 @@ import {
   TIMELINE_RULER_HEIGHT,
 } from '../../../shared/timeline-geometry';
 
-/** sticky track-head: pad 16 + compact label + track actions + 4px gaps */
-export const HEADER_W = 212;
-export const MIN_ROW = 34;
-export const RULER_H = TIMELINE_RULER_HEIGHT;
+/** sticky track-head: pad 16 + compact label + track actions + 4px gaps. Handheld: five actions a thumb can hit. */
+export const HEADER_W = uiSize(212, 276);
+export const MIN_ROW = uiSize(34, 48);
+export const RULER_H = uiSize(TIMELINE_RULER_HEIGHT, 32);
 /** Equal-height tracks without per-row duck controls. */
-export const TRACK_ROW = TIMELINE_DEFAULT_TRACK_HEIGHT;
-export const MAX_ROW = 72;
+export const TRACK_ROW = uiSize(TIMELINE_DEFAULT_TRACK_HEIGHT, 48);
+export const MAX_ROW = uiSize(72, 72);
 // Clip fill by item kind: video/image=blue, audio=green,
 // motion-graphic=pink, text=amber). Video/image also render a media thumbnail on top.
 export const CLIP_COLOR: Record<TimelineItem['kind'], string> = {
@@ -28,7 +29,7 @@ export const CLIP_COLOR: Record<TimelineItem['kind'], string> = {
 export const PX_PER_FRAME = 1.2;
 export const MIN_TIME_ZOOM = 0.02; // long timelines (3–8 min) must still fit in one viewport
 /** Target minimum pixels between major ruler labels. */
-export const RULER_LABEL_MIN_PX = 52;
+export const RULER_LABEL_MIN_PX = uiSize(52, 64);
 
 export const TIMELINE_OVERSCAN_PX = 480;
 export const MAX_RULER_TICKS = 190;
@@ -89,7 +90,7 @@ function trackItemWindowIndex(items: readonly TimelineItem[]): TimelineTrackItem
   return { items: sorted, maxEndFrames };
 }
 
-export function buildTimelineIndexes(state: TimelineState): TimelineIndexes {
+export function buildTimelineIndexes(state: Pick<TimelineState, 'items' | 'transitions'>): TimelineIndexes {
   const itemsByTrack = new Map<TrackId, TimelineItem[]>();
   const itemById = new Map<string, TimelineItem>();
   const itemOrderById = new Map<string, number>();

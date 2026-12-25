@@ -7,6 +7,7 @@ import { useT } from '../i18n/locale';
 import {
   backdrop, card, emptyState, fmtSize, folderBtn, ghostBtn, iconBtn, relTime, row,
 } from './exportHistoryView';
+import { tMessage } from '../i18n/message';
 
 // Export history. Self-contained: renders its own topbar trigger
 // button AND the popover. GLOBAL history (single-user app) — loads straight from
@@ -41,7 +42,7 @@ export function ExportHistory() {
       <TopBarIconButton icon="download" label={t('导出历史')} onClick={() => setOpen(true)} />
 
       {open && (
-        <div onClick={() => setOpen(false)} style={backdrop}>
+        <div className="cc-float" onClick={() => setOpen(false)} style={backdrop}>
           <div onClick={(e) => e.stopPropagation()} style={card}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '13px 16px', borderBottom: `0.5px solid ${theme.border}` }}>
               <span style={{ color: theme.accent, lineHeight: 0 }}><Icon name="download" size={17} /></span>
@@ -59,7 +60,7 @@ export function ExportHistory() {
                   <div key={r.id} style={row}>
                     <span style={{ color: theme.textDim, lineHeight: 0 }}><Icon name="clock" size={14} /></span>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</div>
+                      <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tMessage(r.name)}</div>
                       <div style={{ fontSize: 11, color: theme.textDim }}>{meta(r)} · {relTime(r.createdAt)}</div>
                     </div>
                     {r.destinationId && window.openChatCutDesktop?.revealExport && (

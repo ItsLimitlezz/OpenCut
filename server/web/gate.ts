@@ -6,6 +6,7 @@ import { externalMcpAuthorized } from '../editor-auth.ts';
 import { API_PREFIX, ApiError, ERROR_STATUS } from '../headless/contract.ts';
 import { toApiError } from '../headless/dispatch.ts';
 import type { Accounts, RoutePolicy, WebUser } from './contract.ts';
+import { layoutQuery } from './layout.ts';
 import { watchAccess } from './live.ts';
 import { isOwnCall } from './own-calls.ts';
 import { readJsonObject, replay } from './replay.ts';
@@ -134,7 +135,7 @@ export function createGate(options: GateOptions): (req: IncomingMessage, res: Se
       if (res.headersSent) return void res.destroy();
       const { code, message, details } = toApiError(error, 'web request');
       if (code === 'unauthenticated' && isRead(req) && req.headers.accept?.includes('text/html')) {
-        return void res.writeHead(302, { Location: '/login' }).end();
+        return void res.writeHead(302, { Location: `/login${layoutQuery(req)}` }).end();
       }
       req.resume();
       res.writeHead(ERROR_STATUS[code], {

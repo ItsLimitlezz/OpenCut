@@ -10,25 +10,30 @@ import { useSessionState } from './useHostedProjectSession';
 
 const percent = (ratio: number): string => `${Math.floor(ratio * 100)}%`;
 
-/** What is on its way to the server, and what an earlier visit left unfinished there. */
-function UploadStatus({ onChooseFile }: { onChooseFile: () => void }) {
+interface UploadStatusProps {
+  /** Goes on with a file that an earlier visit left unfinished. Without it, only what is on its way is shown. */
+  onChooseFile?: () => void;
+}
+
+function UploadStatus({ onChooseFile }: UploadStatusProps) {
   const t = useT();
   const { isViewer } = useSessionState();
   const active = useSyncExternalStore(subscribeUploads, activeUploads, activeUploads);
+  const showsInterrupted = !!onChooseFile;
   const [interrupted, setInterrupted] = useState<readonly StoredUpload[]>([]);
   const [discarded, setDiscarded] = useState(0);
   // Again whenever a file begins or ends here, because that may have been one of these.
   useEffect(() => {
-    if (isViewer) return; // May not ask, and has none.
+    if (isViewer || !showsInterrupted) return; // A viewer may not ask, and has none.
     const leaving = new AbortController();
     void interruptedUploads(openProjectId(), leaving.signal)
       .then((uploads) => { if (!leaving.signal.aborted) setInterrupted(uploads); })
       .catch(() => undefined); // Only a reminder: choosing the file goes on all the same.
     return () => leaving.abort();
-  }, [active.length, discarded, isViewer]);
+  }, [active.length, discarded, isViewer, showsInterrupted]);
   if (!active.length && !interrupted.length) return null;
   return (
-    <div className="cc-hosted-touch" style={list}>
+    <div className="cc-hosted-uploads cc-hosted-touch" style={list}>
       {active.map(({ key, name, ratio, waiting, finishing, cancel }) => (
         <div key={key} style={row}>
           <span title={name} style={nameStyle}>{name}</span>
@@ -54,7 +59,7 @@ function UploadStatus({ onChooseFile }: { onChooseFile: () => void }) {
   );
 }
 
-export function HostedUploadStatus(props: { onChooseFile: () => void }) {
+export function HostedUploadStatus(props: UploadStatusProps) {
   return hostedPage() ? <UploadStatus {...props} /> : null;
 }
 

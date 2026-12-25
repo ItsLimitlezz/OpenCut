@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import type { MusicAnalysisCardState } from '../audio/intelligence/useMusicAnalysisCards';
 import { Icon } from '../components/icons';
 import type { MediaAsset, MediaFolder } from '../editor/types';
+import { uiSize } from '../handheld/uiMode';
 import { useFixedVirtualGrid } from '../hooks/useFixedVirtualGrid';
 import { useT } from '../i18n/locale';
 import { MediaAssetCard, MediaFolderCard, MediaParentFolderCard } from './MediaPoolCard';
@@ -69,8 +70,8 @@ function useMediaGridWindow(props: Pick<MediaPoolGridProps, 'entries' | 'view' |
   }, [activePreviewId, draggedId, focusedFolderId, props.assetMenu, props.entries, props.selected]);
   const grid = useFixedVirtualGrid({
     itemCount: props.entries.length,
-    cardWidth: props.view === 'grid' ? 104 : 1,
-    rowHeight: props.view === 'grid' ? 104 : 28,
+    cardWidth: props.view === 'grid' ? uiSize(104, 150) : 1,
+    rowHeight: props.view === 'grid' ? uiSize(104, 136) : uiSize(28, 48),
     columnGap: props.view === 'grid' ? 12 : 0,
     rowGap: props.view === 'grid' ? 12 : 0,
     overscanRows: 2,

@@ -4,6 +4,7 @@ import type { EditorCommands } from '../editor/store';
 import type { TimelineItem, TimelineState } from '../editor/types';
 import { Icon } from '../components/icons';
 import { useT } from '../i18n/locale';
+import { tMessage, tName } from '../i18n/message';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { analyzeMotion } from './analyzeMotion';
 import { buildTrackingKeyframeActions, trackingTargets, type TrackingApplyMode } from './keyframeActions';
@@ -63,7 +64,7 @@ function useTrackingAnalysis(state: TimelineState, item: TimelineItem, region: T
 function TrackingHeader({ item, close }: { item: TimelineItem; close: () => void }) {
   const t = useT();
   return <header className="cc-tracking-header">
-    <div><h2 id="cc-tracking-title">{t('运动跟踪')} <em>{t('实验功能')}</em></h2><p>{item.name} · {t('本机分析，不上传素材')}</p></div>
+    <div><h2 id="cc-tracking-title">{t('运动跟踪')} <em>{t('实验功能')}</em></h2><p>{tName(item.name)} · {t('本机分析，不上传素材')}</p></div>
     <button type="button" autoFocus onClick={close} aria-label={t('关闭')}><Icon name="x" size={17} /></button>
   </header>;
 }
@@ -79,7 +80,7 @@ function TrackingSettings(props: TrackingSettingsProps) {
   return <aside>
     <label><span>{t('应用方式')}</span><select value={props.targetId} disabled={props.running} onChange={(event) => props.onTarget(event.target.value)}>
       <option value={STABILIZE}>{t('稳定所选视频画面')}</option>
-      {props.targets.map((target) => <option key={target.id} value={target.id}>{t('让「{name}」跟随目标', { name: target.name })}</option>)}
+      {props.targets.map((target) => <option key={target.id} value={target.id}>{t('让「{name}」跟随目标', { name: tName(target.name) })}</option>)}
     </select></label>
     <label><span>{t('最低置信度')}</span><strong>{props.minConfidence.toFixed(2)}</strong><input type="range" min={0.5} max={0.9} step={0.01} value={props.minConfidence} disabled={props.running} onChange={(event) => props.onConfidence(Number(event.target.value))} /></label>
     <div className="cc-tracking-progress"><div><span>{props.running ? t('正在跟踪画面…') : props.result ? t('跟踪分析完成') : t('等待框选目标')}</span><strong>{props.percent}%</strong></div><i><b style={{ transform: `scaleX(${props.percent / 100})` }} /></i></div>
@@ -89,7 +90,7 @@ function TrackingSettings(props: TrackingSettingsProps) {
       {props.result.stoppedBecauseLost && <small>{t('目标连续丢失，已提前停止；低置信度帧不会写入关键帧。')}</small>}
     </div>}
     {props.locked && <p className="cc-tracking-error">{t('目标轨道已锁定')}</p>}
-    {props.error && <p className="cc-tracking-error">{props.error}</p>}
+    {props.error && <p className="cc-tracking-error">{tMessage(props.error)}</p>}
     <p className="cc-tracking-note">{t('应用后会替换目标现有的 X/Y 关键帧；可在“变换”中继续手动修正。')}</p>
   </aside>;
 }

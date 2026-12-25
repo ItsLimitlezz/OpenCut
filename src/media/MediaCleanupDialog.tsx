@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { theme, themeAlpha } from '../theme';
 import { useT } from '../i18n/locale';
+import { errorText } from '../i18n/message';
 import { Icon } from '../components/icons';
 import { scanUnreferenced, deleteUploadFile, type UploadFileInfo } from '../persist/mediaCleanup';
 
@@ -37,7 +38,7 @@ export function MediaCleanupDialog({ onClose }: MediaCleanupDialogProps) {
       if (scan.orphanDocsPurged > 0) setNote(t('已顺手清掉 {n} 份孤儿工程文档(测试残留)', { n: scan.orphanDocsPurged }));
     } catch (err) {
       setFiles([]);
-      setNote(t('扫描失败:{msg}', { msg: err instanceof Error ? err.message : String(err) }));
+      setNote(t('扫描失败:{msg}', { msg: errorText(err) }));
     }
   }, [t]);
   useEffect(() => { void rescan(); }, [rescan]);
@@ -72,7 +73,7 @@ export function MediaCleanupDialog({ onClose }: MediaCleanupDialogProps) {
   };
 
   return (
-    <div style={overlay} onClick={onClose}>
+    <div className="cc-float" style={overlay} onClick={onClose}>
       <div style={panel} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 16px', borderBottom: `0.5px solid ${theme.border}` }}>
           <span style={{ color: theme.accent, display: 'inline-flex' }}><Icon name="trash" size={15} /></span>

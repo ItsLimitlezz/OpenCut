@@ -93,6 +93,7 @@ const page = { accept: 'text/html,*/*' };
 assert.equal((await call('/login')).text, 'the login page');
 const redirect = await call('/', { headers: page });
 assert.deepEqual([redirect.status, redirect.headers.location, redirect.text], [302, '/login', '']);
+assert.equal((await call('/?ui=handheld&next=//evil.example', { headers: page })).headers.location, '/login?ui=handheld');
 for (const path of ['/', '/assets/index-abcd1234.js', '/api/keys', '/api/project-store', `${API_PREFIX}/list_projects`, '/nothing']) {
   assert.equal(await status(path), 401, path);
   assert.equal(await status(path, { token: 'token-of-nobody' }), 401, path);

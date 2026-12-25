@@ -202,6 +202,8 @@ OpenChatCut 是 **开源 ChatCut 替代方案**：把 **对话式 Agent** 和 **
 
 [协作剪辑、工程迁移与素材工具操作指南](STUDIO-TOOLS.md#中文操作速查)
 
+[在 ROG Ally 或 Steam Deck 上使用 OpenChatCut](HANDHELD.md#中文说明)
+
 | 领域 | 已实现能力 |
 |---|---|
 | 时间线 | 多轨、移动、裁剪、切分、波纹编辑、吸附、关键帧、标记、撤销与重做 |

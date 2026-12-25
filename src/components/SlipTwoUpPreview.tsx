@@ -10,7 +10,7 @@ interface SourceFrameProps {
   audio: boolean;
 }
 
-function SourceFrame({ src, frame, fps, label, audio }: SourceFrameProps) {
+export function SourceFrame({ src, frame, fps, label, audio }: SourceFrameProps) {
   const ref = useRef<HTMLVideoElement>(null);
   const seek = useCallback(() => {
     const media = ref.current;

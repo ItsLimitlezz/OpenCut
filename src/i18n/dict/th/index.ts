@@ -1,5 +1,6 @@
 // TH dictionary assembly (single source of truth): files are divided into fields, key=Chinese original text, value=Thai.
 // Each field file is filled exclusively by the corresponding scanning and swapping work line and does not touch each other to avoid merge conflicts.
+import agentRuns from './agentRuns';
 import audio from './audio';
 import captions from './captions';
 import chat from './chat';
@@ -9,6 +10,7 @@ import exportPanel from './exportPanel';
 import fx from './fx';
 import generate from './generate';
 import hostedSession from './hostedSession';
+import handheld from './handheld';
 import library from './library';
 import localModels from './localModels';
 import mcpGuide from './mcpGuide';
@@ -19,12 +21,13 @@ import script from './script';
 import settings from './settings';
 import timeline from './timeline';
 import hostedTransfer from './hostedTransfer';
+import serverConnection from './serverConnection';
 import topbar from './topbar';
 import transcript from './transcript';
 
 export const TH: Record<string, string> = Object.assign(
   {}, hostedSession,
-  audio, captions, chat, components, editor, exportPanel, fx, generate,
-  library, media, progress, review, script, settings, timeline, topbar, transcript,
-  localModels, mcpGuide, hostedTransfer,
+  agentRuns, audio, captions, chat, components, editor, exportPanel, fx, generate,
+  handheld, library, media, progress, review, script, settings, timeline, topbar, transcript,
+  localModels, mcpGuide, hostedTransfer, serverConnection,
 );

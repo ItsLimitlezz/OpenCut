@@ -20,6 +20,7 @@ import type { DisplayMessage } from '../../agent/agent-session';
 import { readStoredServerRun } from '../../agent/serverRunSessionStorage';
 import type { ChatPanelController } from './chatPanelController';
 import { CapabilityBanner } from './CapabilityGapBanner';
+import { useHandheldChatFollow } from './useChatScrollController';
 
 const MESSAGE_WINDOW_SIZE = 40;
 
@@ -120,7 +121,7 @@ function EarlierMessagesButton({ controller }: { controller: ChatPanelController
       }));
     }}
     style={{ display: 'block', margin: '4px auto 12px', padding: '5px 10px', border: `0.5px solid ${theme.border}`, borderRadius: 6, background: 'transparent', color: theme.textDim, cursor: 'pointer', fontSize: 12 }}>
-    {t('加载更早消息')}（{visibleFrom}）
+    {t('加载更早消息')}{t('（{value}）', { value: visibleFrom })}
   </button>;
 }
 
@@ -205,6 +206,7 @@ function ScrollNavigation({ controller }: { controller: ChatPanelController }) {
 
 function MessageWorkspace({ controller }: { controller: ChatPanelController }) {
   const { agent, scroll } = controller;
+  useHandheldChatFollow(scroll);
   return <div className="cc-chat-messages-shell">
     <div ref={scroll.scrollRef} onScroll={scroll.onScroll}
       className={`cc-chat-messages${agent.messages.length === 0 ? ' empty' : ''}`}>

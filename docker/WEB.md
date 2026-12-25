@@ -101,13 +101,13 @@ occ_server() {
 occ_server user add anna --admin
 ```
 
-This prints a link. If you are at home or in a private network, do step 5 on your device before you open it. The page asks you for a password, and then you are in the editor.
+This prints a link. If you are at home or in a private network, do step 5 on your device before you open it. The page asks you for a password, and then you are in the editor. Do this on a computer, where you can copy the link. On a handheld you only need the name and the password after that.
 
 The first three lines give the terminal the command `occ_server`. Repeat them whenever you open a new terminal.
 
 ## 5. Trust the server
 
-Only if `.env` has `OCC_WEB_TLS=internal`. Until you do this, the browser warns that the connection is not private.
+Only if `.env` has `OCC_WEB_TLS=internal`. For the desktop app, also on a handheld such as the ROG Ally, go straight to [In the desktop app](#in-the-desktop-app). The rest of this step is for browsers: until you do it, they warn that the connection is not private.
 
 Get the certificate of your server as a file:
 
@@ -118,7 +118,7 @@ docker compose -f docker-compose.headless.yml -f docker-compose.web.yml \
 
 Bring `openchatcut.crt` to each device in a way that nobody can change it on: a USB stick, AirDrop, or a message to yourself. It is no secret. Then, once per device:
 
-- **Windows, also on a handheld such as the ROG Ally:** open the file, then *Install Certificate*, *Current User*, *Place all certificates in the following store*, *Browse*, *Trusted Root Certification Authorities*, and confirm.
+- **Windows:** open the file, then *Install Certificate*, *Current User*, *Place all certificates in the following store*, *Browse*, *Trusted Root Certification Authorities*, and confirm.
 - **Mac:** open the file, so that it is added to *Keychain Access*. Find "Caddy Local Authority" there, open it, and under *Trust* choose *Always Trust*.
 - **iPhone and iPad:** open the file. In *Settings*, *General*, *VPN & Device Management*, install the profile. Then switch it on in *Settings*, *General*, *About*, *Certificate Trust Settings*.
 - **Android:** in *Settings*, search for "CA certificate", choose *Install anyway* and the file. The names differ a little between makers.
@@ -129,6 +129,16 @@ Close the browser and open the address again. There is no warning now.
 
 Install this file only on devices of people who trust you. Whoever controls your server could use its certificate to pretend to be other websites to these devices. The private part never leaves the server.
 
+### In the desktop app
+
+The desktop app needs no file. Choose *Connect to a server* above its project list and enter the address, or paste the link for the password. [On a handheld](../HANDHELD.md#connect-to-a-server) you can do all of this with the controller. The app shows the fingerprint of the server and asks whether you trust it. Print the same on the server:
+
+```sh
+./docker/web-fingerprint.sh
+```
+
+If both are equal, letter by letter, choose *Trust this server*. The app remembers this one certificate for this one address, and asks again only if the server has a new one. That happens after a move to another server, or if you deleted the volumes of Docker. Without such a reason, do not go on: somebody may be pretending to be your server.
+
 ## Work in the editor
 
 - **Change machines whenever you like.** Your changes are saved while you work. On the next machine, open the project: it is as you left it, with the playhead in the same place.
@@ -136,6 +146,7 @@ Install this file only on devices of people who trust you. Whoever controls your
 - **Without a network** you can go on editing in a window that is open. Your changes stay in that browser and are saved when the connection is back. Uploads go on by themselves too.
 - **Exports are made on the server.** You can close the window. The file waits for you, and for everybody else in the project, under *Export History*.
 - **Deleted projects** go to the *Trash* above the project list, where you can restore them. They stay there and keep their space on the disk.
+- **On a handheld or a phone** the editor has a layout for small screens, for touch or a controller. The desktop app of a handheld opens it when you [connect to the server](../HANDHELD.md#connect-to-a-server). In a browser it opens by itself on small touch screens; elsewhere add `/?ui=handheld` to the address. A controller is enough, also to log in: press A on a field, and a keyboard appears. Hold a phone sideways to edit. More in [OpenChatCut on a handheld](../HANDHELD.md#this-device-or-a-server).
 - **Language, colours and shortcuts** are yours alone, and each browser keeps its own.
 
 Drafts for JianYing and exports of single motion graphics are only in the desktop app.
@@ -239,6 +250,7 @@ The address is then `https://192.168.1.20:8443`. On a public domain this does no
 | The browser says that the connection is not private | At home and in a private network: step 5. On a public domain, see the next line. |
 | No connection on a public domain | `occ_compose logs --tail 50 web` says why there is no certificate. Usually the name does not lead to this server yet, or port 80 or 443 is closed. |
 | No connection at home | Is the device in the same network, and not in one for guests? Does `hostname -I` still show the number in `.env`? |
+| The desktop app says that the certificate has expired or belongs to another address | Use the address in `.env`, and check the clock of the device. |
 | `502` | The service is starting or has stopped. `occ_server status` says what is wrong, and `occ_compose logs --tail 50 server` shows its last messages. |
 | The link to choose a password has expired or was used | `occ_server user reset <login>` prints a new one. |
 | An empty page, or an error about SSL, at another address of the server | The editor answers only at the address in `.env`. Use that one. |

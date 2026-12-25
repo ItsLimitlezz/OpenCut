@@ -8,6 +8,7 @@ import { recountAssetDuration } from '../editor/timelineFrameRate';
 import type { MediaAsset, TimelineState } from '../editor/types';
 import { onOwnMachine } from '../hosted/availability';
 import { activeUploads } from '../hosted/hostedUpload';
+import { confirmDialog } from '../handheld/dialogs/dialogs';
 import type { t as translate } from '../i18n/locale';
 import { shouldAutoTranscribeIngest } from '../transcript/provider';
 import { createImportContentIdentityHooks } from './importContentIdentity';
@@ -88,7 +89,7 @@ export async function importAssetToPool(file: File, onProgress: ((ratio: number)
   // A reload left this placeholder of an upload behind, perhaps already in the timeline. The file goes on with it.
   const isLeftover = !onOwnMachine() && !!existing?.src.startsWith('blob:')
     && !activeUploads().some((upload) => upload.name === existing.name);
-  if (existing && !isLeftover && !window.confirm(context.t(
+  if (existing && !isLeftover && !await confirmDialog(context.t(
     '素材「{name}」已存在。覆盖会同步替换已在时间线中使用的该素材。',
     { name: existing.name },
   ))) throw new MediaImportCancelledError();

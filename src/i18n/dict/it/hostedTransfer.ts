@@ -27,4 +27,6 @@ export default {
   '还没有导出记录': 'Nessuna esportazione',
   '选择文件': 'Scegli file',
   '此轨道还没有文字稿。请管理员转写，或导入 SRT 字幕。': 'Questa traccia non ha una trascrizione. Chiedi a un amministratore di trascriverla oppure importa sottotitoli SRT.',
+  '请把手机横过来编辑。': 'Ruota il telefono in orizzontale per modificare.',
+  '要退出 {name} 的登录吗？': 'Vuoi disconnettere {name}?',
 };

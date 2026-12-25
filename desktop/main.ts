@@ -1,5 +1,5 @@
 import './chdir-first.ts';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -7,13 +7,12 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
-  Menu,
   screen,
   shell,
   type OpenDialogOptions,
   type SaveDialogOptions,
 } from 'electron';
-import { buildTextContextMenuTemplate } from './context-menu.ts';
+import { installTextContextMenu } from './text-context-menu.ts';
 import { startEmbeddedServer } from './embedded-server.ts';
 import type { ConfirmSkillExecution } from '../server/plugins/skill-exec.ts';
 import { createTransparentMovProxy, importLocalMedia } from '../server/local-media-import.ts';
@@ -22,30 +21,20 @@ import {
   LOCAL_MEDIA_IMPORT_CHANNEL,
 } from './local-media-bridge.ts';
 import { installProjectStoreIpc } from './project-store-ipc.ts';
+import { trustedDesktopHandler } from './trusted-ipc.ts';
 import { installEditorAuthIpc } from './editor-auth-ipc.ts';
 import { installDesktopUpdateIpc } from './update-ipc.ts';
 import { supportsDirectDesktopUpdates } from './update-service.ts';
 import { installDesktopInferenceIpc } from './native-inference-ipc.ts';
 import { detectDesktopHardwareProfile } from './native-hardware-profile.ts';
 import { installDirectoryWatchIpc } from './directory-watch-ipc.ts';
-import {
-  AGENT_IMPORT_ROOTS_KEY,
-  importAgentPathsWithGrant,
-} from '../server/local-path-import.ts';
 import { getKey, setKeys } from '../server/keystore.ts';
-import { AGENT_PATH_IMPORT_CHANNEL } from '../shared/directory-import.ts';
-import { AGENT_LOCAL_MEDIA_CHANNEL } from '../shared/agent-local-media.ts';
-import { AGENT_LOCAL_TEXT_CHANNEL } from '../shared/agent-local-text.ts';
-import { readLocalTextFile } from '../server/agent-local-text.ts';
-import { browseLocalMedia } from '../server/agent-local-media.ts';
+import { installAgentImportIpc } from './agent-import-ipc.ts';
 import { modelCachePath } from '../shared/model-cache-path.ts';
 import { isTranscriptWindowPayload, TRANSCRIPT_WINDOW_CHANNELS, type TranscriptWindowPayload } from '../shared/transcript-window.ts';
-import {
-  assertTrustedDesktopSenderUrl,
-  resolveDesktopDevOrigin,
-  resolveDesktopPageUrlDecision,
-} from './page-origin.ts';
-import type { DesktopPageUrlDecision, DesktopPageUrlSurface } from './page-origin.ts';
+import { resolveDesktopDevOrigin } from './page-origin.ts';
+import { installDesktopPageGuards } from './page-guards.ts';
+import { focusHandheldServer, installServerConnection } from './server-window.ts';
 import { preparePackagedRuntime } from './packaged-runtime.ts';
 import {
   describeMissingRuntimeAssets,
@@ -55,11 +44,12 @@ import {
 } from './runtime-preflight.ts';
 import { ffmpegBin } from '../server/media-binaries.ts';
 import { focusExistingWindow } from './single-instance.ts';
+import { handheldPageUrl, resolveHandheldLaunch } from './handheld-launch.ts';
 import { requestProfileScopedSingleInstanceLock } from './runtime-profile.ts';
 import { applyDesktopWindowFrame, desktopWindowFrameOptions } from './window-frame.ts';
-import { applyResponsiveWindowScale, DESKTOP_UI_SCALE_MAX, DESKTOP_UI_SCALE_MIN, installResponsiveWindowScale, parseUserUiScale } from './window-scale.ts';
+import { applyResponsiveWindowScale, DESKTOP_UI_SCALE_MAX, DESKTOP_UI_SCALE_MIN, installResponsiveWindowScale, isHandheldWindow, resolveInitialDesktopWindowBounds, setHandheldWindow, userUiScaleFor } from './window-scale.ts';
+import { dialogTitle } from './dialog-title.ts';
 import { migrateUiScaleBase } from './ui-scale-migration.ts';
-import { resolveInitialDesktopWindowBounds } from './window-scale.ts';
 import {
   createExportDirectoryGrant,
   type ExportDirectoryGrantDescriptor,
@@ -98,56 +88,10 @@ const SMOKE = process.env.CC_SMOKE === '1';
 const SMOKE_RENDER = process.env.CC_SMOKE_RENDER === '1';
 const SMOKE_TIMEOUT_MS = SMOKE_RENDER ? 240_000 : 90_000;
 let mainWindow: BrowserWindow | null = null;
+let firstLoad: Promise<void> | undefined;
+let handheldSwitch: Promise<void> | undefined;
+let handheldLaunch = resolveHandheldLaunch(process.argv, process.env).handheld;
 let directoryWatchForRestart: ReturnType<typeof installDirectoryWatchIpc> | undefined;
-
-type DesktopIpcHandler = Parameters<typeof ipcMain.handle>[1];
-
-function trustedDesktopHandler(
-  trustedOrigin: string,
-  handler: DesktopIpcHandler,
-): DesktopIpcHandler {
-  return (event, ...args) => {
-    assertTrustedDesktopSenderUrl(event.senderFrame?.url ?? '', trustedOrigin);
-    return handler(event, ...args);
-  };
-}
-
-function handOffExternalUrl(decision: DesktopPageUrlDecision): void {
-  if (decision.action !== 'open-external') return;
-  void shell.openExternal(decision.url).catch((error: unknown) => {
-    console.error('[desktop] failed to open external URL:', error);
-  });
-}
-
-function agentImportPickerDefaultPath(requestedPath: string): string {
-  try {
-    return existsSync(requestedPath) && statSync(requestedPath).isDirectory()
-      ? requestedPath
-      : dirname(requestedPath);
-  } catch {
-    return dirname(requestedPath);
-  }
-}
-
-function installDesktopPageGuards(win: BrowserWindow, trustedOrigin: string): void {
-  const guardNavigation = (surface: Extract<DesktopPageUrlSurface, 'navigation' | 'redirect'>) => (
-    event: { preventDefault(): void },
-    requestedUrl: string,
-  ): void => {
-    const decision = resolveDesktopPageUrlDecision(requestedUrl, trustedOrigin, surface);
-    if (decision.action === 'allow') return;
-    event.preventDefault();
-    handOffExternalUrl(decision);
-  };
-
-  win.webContents.on('will-navigate', guardNavigation('navigation'));
-  win.webContents.on('will-redirect', guardNavigation('redirect'));
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    const decision = resolveDesktopPageUrlDecision(url, trustedOrigin, 'popup');
-    handOffExternalUrl(decision);
-    return { action: 'deny' };
-  });
-}
 
 function registerDesktopHandlers(trustedOrigin: string): void {
   ipcMain.handle('openchatcut:select-directory', trustedDesktopHandler(trustedOrigin, async (event, requestedPath: unknown) => {
@@ -156,7 +100,7 @@ function registerDesktopHandlers(trustedOrigin: string): void {
       ? requestedPath
       : app.getPath('videos');
     const options: OpenDialogOptions = {
-      title: '选择素材保存目录',
+      title: dialogTitle('选择素材保存目录', 'Choose the media folder'),
       defaultPath: requested,
       properties: ['openDirectory', 'createDirectory'],
     };
@@ -173,7 +117,7 @@ function registerDesktopHandlers(trustedOrigin: string): void {
   ipcMain.handle('openchatcut:select-export-directory', trustedDesktopHandler(trustedOrigin, async (event) => {
     const parent = BrowserWindow.fromWebContents(event.sender);
     const options: OpenDialogOptions = {
-      title: '选择导出目录',
+      title: dialogTitle('选择导出目录', 'Choose the export folder'),
       defaultPath: app.getPath('videos'),
       properties: ['openDirectory', 'createDirectory'],
     };
@@ -197,7 +141,7 @@ function registerDesktopHandlers(trustedOrigin: string): void {
     }
     const parent = BrowserWindow.fromWebContents(event.sender);
     const options: SaveDialogOptions = {
-      title: '选择导出文件',
+      title: dialogTitle('选择导出文件', 'Choose the export file'),
       defaultPath: join(app.getPath('videos'), suggestedFilename),
     };
     const result = parent
@@ -248,7 +192,7 @@ function registerDesktopHandlers(trustedOrigin: string): void {
       minWidth: 300,
       minHeight: 220,
       backgroundColor: '#16161a',
-      title: '文字稿',
+      title: dialogTitle('文字稿', 'Transcript'),
       show: false,
       webPreferences: {
         preload: PRELOAD_PATH,
@@ -299,6 +243,8 @@ function registerDesktopHandlers(trustedOrigin: string): void {
       else win.maximize();
     } else if (action === 'apply-ui-scale') {
       applyResponsiveWindowScale(win);
+    } else if (action === 'enter-handheld' || action === 'leave-handheld') {
+      setHandheldWindow(win, action === 'enter-handheld');
     }
   }));
   // Zoom accelerators (issue #85): step the saved UI scale and re-apply.
@@ -306,7 +252,7 @@ function registerDesktopHandlers(trustedOrigin: string): void {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win) return;
     if (step !== 'reset' && (typeof step !== 'number' || step === 0)) throw new Error('invalid zoom step');
-    const current = parseUserUiScale(getKey('UI_SCALE' as never));
+    const current = userUiScaleFor(win);
     const next = step === 'reset'
       ? 1
       : Math.min(DESKTOP_UI_SCALE_MAX, Math.max(DESKTOP_UI_SCALE_MIN, Math.round((current + step) * 100) / 100));
@@ -389,39 +335,8 @@ async function boot(): Promise<void> {
     }),
   });
   directoryWatchForRestart = installDirectoryWatchIpc(origin);
-  ipcMain.handle(AGENT_LOCAL_MEDIA_CHANNEL, trustedDesktopHandler(origin,
-    async (_event, request: unknown) => browseLocalMedia(request)));
-  ipcMain.handle(AGENT_LOCAL_TEXT_CHANNEL, trustedDesktopHandler(origin,
-    async (_event, request: unknown) => readLocalTextFile(request)));
-  ipcMain.handle(AGENT_PATH_IMPORT_CHANNEL, trustedDesktopHandler(origin, async (event, request: unknown) => {
-    const value = request as { paths?: unknown; projectId?: unknown; knownHashes?: unknown };
-    const paths = Array.isArray(value?.paths)
-      ? value.paths.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0 && entry.length < 4096)
-      : [];
-    const knownHashes = Array.isArray(value?.knownHashes)
-      ? value.knownHashes.filter((entry): entry is string => typeof entry === 'string' && entry.length <= 128)
-      : [];
-    if (!paths.length || paths.length > 100 || paths.length !== (value.paths as unknown[]).length
-      || typeof value?.projectId !== 'string') {
-      throw new Error('invalid agent path import request');
-    }
-    return importAgentPathsWithGrant({ paths, projectId: value.projectId, knownHashes }, {
-      chooseRoot: async (requestedPath) => {
-        const parent = BrowserWindow.fromWebContents(event.sender);
-        const options: OpenDialogOptions = {
-          title: '选择允许 Agent 访问的素材文件夹',
-          defaultPath: agentImportPickerDefaultPath(requestedPath),
-          properties: ['openDirectory'],
-        };
-        const selected = parent
-          ? await dialog.showOpenDialog(parent, options)
-          : await dialog.showOpenDialog(options);
-        return selected.canceled ? null : (selected.filePaths[0] ?? null);
-      },
-      readRoots: () => getKey(AGENT_IMPORT_ROOTS_KEY as never),
-      writeRoots: (roots) => setKeys({ [AGENT_IMPORT_ROOTS_KEY]: roots }),
-    });
-  }));
+  installAgentImportIpc(origin);
+  installServerConnection(origin);
   const hardware = await detectDesktopHardwareProfile(app);
   const desktopInference = installDesktopInferenceIpc(
     origin,
@@ -465,12 +380,10 @@ async function boot(): Promise<void> {
     mainWindow = null;
   });
   installDesktopPageGuards(win, origin);
-  win.webContents.on('context-menu', (_event, params) => {
-    const template = buildTextContextMenuTemplate(params);
-    if (!template.length) return;
-    Menu.buildFromTemplate(template).popup({ window: win });
-  });
-  await win.loadURL(`${origin}/`);
+  installTextContextMenu(win);
+  if (handheldLaunch) setHandheldWindow(win, true);
+  firstLoad = win.loadURL(handheldLaunch ? handheldPageUrl(`${origin}/`) : `${origin}/`);
+  await firstLoad;
 
   if (SMOKE) {
     await runDesktopSmokeProbe(origin, win, SMOKE_RENDER);
@@ -479,17 +392,41 @@ async function boot(): Promise<void> {
   }
 }
 
+/** A handheld launch while the desktop editor is open reloads the open project in handheld mode. */
+async function switchToHandheld(win: BrowserWindow): Promise<void> {
+  if (!isHandheldWindow(win)) {
+    try {
+      // Replacing the first load would reject it, and boot() treats that as a failed start.
+      await firstLoad;
+      await win.loadURL(handheldPageUrl(win.webContents.getURL()));
+    } catch (error) {
+      // The page refuses to unload while a save is pending. Leave it as it is.
+      console.warn('[desktop] handheld switch skipped:', error);
+      return;
+    }
+  }
+  setHandheldWindow(win, true);
+}
+
 app.on('window-all-closed', () => app.quit());
 
 onAcceptedShutdown(app, closeSqliteProjectStore, (error) => console.error('[desktop] project store shutdown failed:', error));
-const hasSingleInstanceLock = app.hasSingleInstanceLock() || requestProfileScopedSingleInstanceLock(app, runtimeProfile());
+const hasSingleInstanceLock = app.hasSingleInstanceLock() || requestProfileScopedSingleInstanceLock(app, runtimeProfile(), { handheld: handheldLaunch });
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   applyWindowsGpuCrashFallback(app);
   installWindowsGpuCrashRecovery(app, () => BrowserWindow.getAllWindows());
-  app.on('second-instance', () => {
-    if (mainWindow) focusExistingWindow(mainWindow);
+  // The second process decides its own mode: only it sees the variables Steam set for it.
+  app.on('second-instance', (_event, _argv, _cwd, launch) => {
+    const handheld = (launch as { handheld?: boolean } | null)?.handheld === true;
+    // Still booting: the window about to open picks the mode up.
+    if (!mainWindow) handheldLaunch ||= handheld;
+    else if (!focusHandheldServer()) {
+      focusExistingWindow(mainWindow);
+      // A double tap on the launcher must not start a second load that aborts the first.
+      if (handheld) handheldSwitch ??= switchToHandheld(mainWindow).finally(() => { handheldSwitch = undefined; });
+    }
   });
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { navigateTo } from '../app/appShell';
+import { getUiMode } from '../handheld/uiMode';
 import { useT } from '../i18n/locale';
 import { AppToastHost } from '../ui/AppToastHost';
 import { ConflictDialog } from './ConflictDialog';
@@ -13,7 +14,8 @@ export function HostedProjectNotes({ projectName, refresh }: { projectName: stri
   const { notice, conflict } = useSessionState();
   return (
     <>
-      {notice && <ReadOnlyBanner notice={notice} />}
+      {/* The handheld layout has it above the picture, where the controller gets to its button. */}
+      {notice && getUiMode() === 'desktop' && <ReadOnlyBanner notice={notice} />}
       {conflict && <ConflictDialog conflict={conflict} projectName={projectName} refresh={refresh} />}
     </>
   );

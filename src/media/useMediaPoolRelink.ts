@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import type { MediaAsset, MediaAssetRelinkPatch } from '../editor/types';
 import type { t as translate } from '../i18n/locale';
+import { errorText } from '../i18n/message';
 import { matchRelinkFile } from './mediaRelinkMatch';
 import { importMedia } from './upload';
 
@@ -60,10 +61,10 @@ function relinkResultMessage(
   if (relinked > 0) {
     return t('已重链 {n} 个素材；未找到匹配的文件：{list}', {
       n: relinked,
-      list: unmatched.join('、'),
+      list: unmatched.join(t('、')),
     });
   }
-  return t('未找到与丢失素材匹配的文件：{list}', { list: unmatched.join('、') });
+  return t('未找到与丢失素材匹配的文件：{list}', { list: unmatched.join(t('、')) });
 }
 
 async function relinkMatches(
@@ -138,7 +139,7 @@ function useSingleRelink(
       onRelinkAsset(id, relinkPatch(await importMedia(file, fps), fps));
       clearMissing(id);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorText(reason));
     } finally {
       setBusy(false);
     }
@@ -167,7 +168,7 @@ function useBatchRelink(
       );
       setRelinkMessage(relinkResultMessage(result.relinked, result.unmatched, t));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorText(reason));
     } finally {
       setRelinkBusy(false);
       if (directoryInputRef.current) directoryInputRef.current.value = '';

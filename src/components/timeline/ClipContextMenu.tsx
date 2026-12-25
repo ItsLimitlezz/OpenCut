@@ -9,6 +9,7 @@ import { TRANSITION_LABELS, ZOOM_SHAPE_LABELS, type TimelineItem, type TimelineS
 import { ALL_FX, LUT_EFFECTS } from '../../gl/fx/effects';
 import { Icon, type IconName } from '../icons';
 import { useT } from '../../i18n/locale';
+import { errorText, tMessage } from '../../i18n/message';
 import { contextReferenceItems } from './clipContextSelection';
 import { mayUseProviders } from '../../hosted/availability';
 
@@ -122,7 +123,7 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
       commands.applyState(result.state);
       setSyncMsg(result.beatMatched ? t('已按节拍衔接配乐') : t('已按画面时长裁切或循环并淡出'));
     } catch (error) {
-      setSyncMsg(error instanceof Error ? error.message : t('配乐适配失败'));
+      setSyncMsg(error instanceof Error ? errorText(error) : t('配乐适配失败'));
     } finally {
       setSyncBusy(false);
     }
@@ -155,14 +156,14 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
         : result.status === 'already_synced'
           ? t('已经对齐（偏移小于 1 帧）')
           : result.status === 'failed'
-            ? result.message
+            ? tMessage(result.message)
             : t('无法对齐所选片段（缺少时间码且音频置信度过低）'));
       if (result.changed) {
         // brief toast then close
         window.setTimeout(() => onClose(), 900);
       }
     } catch (e) {
-      setSyncMsg(e instanceof Error ? e.message : t('多机位同步失败'));
+      setSyncMsg(e instanceof Error ? errorText(e) : t('多机位同步失败'));
     } finally {
       setSyncBusy(false);
     }
@@ -239,7 +240,7 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
   };
 
   return (
-    <div ref={ref} style={style}>
+    <div ref={ref} className="cc-float" style={style}>
       <Item label={t('添加评论')} icon="clipboard" onClick={run(() => onAddComment(item, reviewFrame, x, y))} />
       <Sep />
       <Item

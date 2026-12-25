@@ -3,6 +3,7 @@
 // Repair the root cause of needle freezing); resume playback at breakpoint (throttle persistence + one-time recovery after project attachment).
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { CallbackListener, PlayerRef } from '@remotion/player';
+import type { TimelineState } from '../../editor/types';
 import { loadTimelineView, saveTimelineView } from '../../persist/sessionPrefs';
 import { HEADER_W, fmt, fmtClock } from './timelineUtil';
 
@@ -15,6 +16,22 @@ export interface AudibleAudioItem {
   srcInFrame: number;
   /** Media URL of the item, used to pick the matching media element. */
   src: string;
+}
+
+/** The audio item heard at a frame, or null when the playhead should follow the Player clock. */
+export function audibleAudioItemAt(state: TimelineState, playheadFrame: number): AudibleAudioItem | null {
+  const audible = state.items.find((it) =>
+    it.kind === 'audio' && !!it.src && (it.volume ?? 1) > 0
+    && playheadFrame >= it.startFrame && playheadFrame < it.startFrame + it.durationInFrames
+    && !state.tracks?.[it.track]?.muted && !state.tracks?.[it.track]?.hidden,
+  );
+  if (!audible) return null;
+  return {
+    startFrame: audible.startFrame,
+    playbackRate: audible.playbackRate ?? 1,
+    srcInFrame: audible.srcInFrame ?? 0,
+    src: audible.src!,
+  };
 }
 
 interface PlayheadDeps {
@@ -34,6 +51,8 @@ interface PlayheadDeps {
    * marker creation), which Remotion only re-syncs beyond ~0.1–0.45s of drift.
    */
   getAudibleItem?: (playheadFrame: number) => AudibleAudioItem | null;
+  /** Runs with every painted frame; the handheld timeline moves its content instead of the line. */
+  onPaint?: (frame: number) => void;
 }
 
 /**
@@ -102,7 +121,7 @@ export function attachPlayheadMediaSync(
   };
 }
 
-export function usePlayheadPaint({ playerRef, projectId, timelineId, fps, total, px, getAudibleItem }: PlayheadDeps) {
+export function usePlayheadPaint({ playerRef, projectId, timelineId, fps, total, px, getAudibleItem, onPaint }: PlayheadDeps) {
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
   const timelineIdRef = useRef(timelineId);
@@ -141,6 +160,7 @@ export function usePlayheadPaint({ playerRef, projectId, timelineId, fps, total,
     if (playheadLineRef.current) {
       playheadLineRef.current.style.transform = `translate3d(${x}px,0,0)`;
     }
+    onPaint?.(current);
     // timecode text is expensive; refresh ~12fps while playing
     const now = performance.now();
     if (forceTc || now - lastTcPaintRef.current > 80) {

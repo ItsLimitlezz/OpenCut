@@ -19,15 +19,12 @@ import {
 import {
   moveTimelineSelectionByDelta, type TimelineSelectionMovePreview,
 } from '../../captions/captionGroupMove';
-import {
-  createCaptionTimelineClipboard, createCaptionTrackFromClipboard,
-  type CaptionTimelineClipboard,
-} from '../../captions/captionTimelineClipboard';
+import { useCaptionClipboard } from './useCaptionClipboard';
 import { newManualCaptions } from '../../captions/manualCaptions';
 import { createFrameCoalescer, type FrameCoalescer } from './frameCoalescer';
 import { useTimelineShortcuts } from './useTimelineShortcuts';
 import { useTimelinePointer } from './useTimelinePointer';
-import { usePlayheadPaint, type AudibleAudioItem } from './usePlayheadPaint';
+import { audibleAudioItemAt, usePlayheadPaint, type AudibleAudioItem } from './usePlayheadPaint';
 import { useTimelineZoomController } from './useTimelineZoomController';
 import { timelineFitTotalFrames } from './timelineFitRange';
 import {
@@ -77,7 +74,6 @@ export function useTimelineController({
   const [hoverPreviewFrame, setHoverPreviewFrame] = useState<number | null>(null);
   const hoverPreviewFrameRef = useRef<number | null>(null);
   const [captionSelectionMovePreview, setCaptionSelectionMovePreview] = useState<TimelineSelectionMovePreview | null>(null);
-  const captionClipboardRef = useRef<CaptionTimelineClipboard | null>(null);
   const timelineId = (state as { id?: string }).id;
   const commitTimelineSelectionMove = useCallback((
     itemIds: readonly string[],
@@ -107,21 +103,8 @@ export function useTimelineController({
   // playhead / marker placement can follow the media element's own clock during
   // playback (see usePlayheadPaint). Audio items are the source of truth for
   // beat marking; video timelines keep the wall-clock behavior.
-  const getAudibleItem = useCallback((playheadFrame: number): AudibleAudioItem | null => {
-    const s = liveStateRef.current;
-    const audible = s.items.find((it) =>
-      it.kind === 'audio' && !!it.src && (it.volume ?? 1) > 0
-      && playheadFrame >= it.startFrame && playheadFrame < it.startFrame + it.durationInFrames
-      && !s.tracks?.[it.track]?.muted && !s.tracks?.[it.track]?.hidden,
-    );
-    if (!audible) return null;
-    return {
-      startFrame: audible.startFrame,
-      playbackRate: audible.playbackRate ?? 1,
-      srcInFrame: audible.srcInFrame ?? 0,
-      src: audible.src!,
-    };
-  }, []);
+  const getAudibleItem = useCallback((playheadFrame: number): AudibleAudioItem | null =>
+    audibleAudioItemAt(liveStateRef.current, playheadFrame), []);
   const {
     playheadRef, playheadLineRef, toolbarTimecodeRef, rulerTimecodeRef,
     paintPlayhead, setTimecodePreviewFrame, playing,
@@ -265,28 +248,9 @@ export function useTimelineController({
     return trackIds[trackIds.length - 1] ?? '';
   };
 
-  const copyCaptionSelections = (selections = selectedCaptions): boolean => {
-    const clipboard = createCaptionTimelineClipboard(selections.flatMap((selection) => {
-      const cue = resolveCaptionSelection(state, selection)?.target.cue;
-      return cue ? [{ text: cue.text, start: cue.start, end: cue.end }] : [];
-    }));
-    if (!clipboard) return false;
-    captionClipboardRef.current = clipboard;
-    return true;
-  };
-  const pasteCaptionClipboard = (): boolean => {
-    const captions = createCaptionTrackFromClipboard(
-      captionClipboardRef.current,
-      playheadRef.current * 1000 / state.fps,
-    );
-    if (!captions) return false;
-    const trackId = `track_${crypto.randomUUID()}`;
-    commands.batch([
-      { type: 'track.create', track: { id: trackId, kind: 'caption', name: t('复制字幕') } },
-      { type: 'setCaptions', captions, track: trackId },
-    ], t('粘贴字幕'));
-    return true;
-  };
+  const { copyCaptionSelections, pasteCaptionClipboard } = useCaptionClipboard({
+    state, commands, selectedCaptions, playheadRef, t,
+  });
 
   // Pointer state machine: fragment drag/crop, blank frame selection, pen point drag, reference picking (useTimelinePointer)
   const pointer = useTimelinePointer({

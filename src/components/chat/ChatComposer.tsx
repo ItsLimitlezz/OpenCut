@@ -22,7 +22,7 @@ import { hasEditorDrag, parseEditorDrag } from '../../editor/editorDrag';
 import { droppedFiles, hasExternalFiles } from '../../media/externalFileDrop';
 import { AgentComposerSettings } from './AgentComposerSettings';
 import { ComposerSlashPopover, ComposerStatus } from './ChatComposerOverlays';
-import { REF_ICON, type ChatComposerProps, type ChatMode, type RefItem } from './ChatComposerContract';
+import { REF_ICON, shownName, type ChatComposerProps, type ChatMode, type RefItem } from './ChatComposerContract';
 
 export type { ChatMode, RefItem } from './ChatComposerContract';
 
@@ -184,7 +184,7 @@ export function ChatComposer(props: ChatComposerProps) {
       onMouseEnter={(e) => { e.currentTarget.style.background = theme.panel; }}
       onMouseLeave={(e) => { e.currentTarget.style.background = 'none'; }}>
       <span style={{ color: theme.textDim, lineHeight: 0 }}><Icon name={REF_ICON[r.kind]} size={15} /></span>
-      <span style={{ fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
+      <span style={{ fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shownName(r)}</span>
     </button>
   );
 
@@ -201,7 +201,7 @@ export function ChatComposer(props: ChatComposerProps) {
     const tracks = [...new Set(timelineItems.map(trackOf))].filter(Boolean);
     const go = (drill: RefDrill) => () => { setRefDrill(drill); setRefIndex(0); };
     if (refDrill === 'assets') {
-      return assets.map((r) => ({ key: r.id, icon: REF_ICON[r.kind], label: r.name, action: () => insert(r) }));
+      return assets.map((r) => ({ key: r.id, icon: REF_ICON[r.kind], label: shownName(r), action: () => insert(r) }));
     }
     if (refDrill === 'timeline') {
       return tracks.map((alias) => ({
@@ -211,12 +211,12 @@ export function ChatComposer(props: ChatComposerProps) {
       }));
     }
     if (refDrill === 'templates') {
-      return refList('template').map((r) => ({ key: r.id, icon: REF_ICON[r.kind], label: r.name, action: () => insert(r) }));
+      return refList('template').map((r) => ({ key: r.id, icon: REF_ICON[r.kind], label: shownName(r), action: () => insert(r) }));
     }
     if (refDrill.startsWith('track:')) {
       const alias = refDrill.slice('track:'.length);
       return timelineItems.filter((r) => trackOf(r) === alias)
-        .map((r) => ({ key: r.id, icon: REF_ICON[r.kind], label: r.name, action: () => insert(r) }));
+        .map((r) => ({ key: r.id, icon: REF_ICON[r.kind], label: shownName(r), action: () => insert(r) }));
     }
     return [
       { key: 'assets', icon: 'filePlay', label: t('引用媒体池素材'), sub: `${assets.length}`, action: go('assets') },
@@ -345,6 +345,7 @@ export function ChatComposer(props: ChatComposerProps) {
       <textarea
         ref={taRef}
         data-cc-chat-composer
+        data-hh-autofocus
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onCompositionStart={() => { composing.current = true; }}

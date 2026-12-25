@@ -4,6 +4,7 @@ import type { EditorCommands } from '../../editor/store';
 import type { TimelineItem, TimelineState } from '../../editor/types';
 import { sourceSpanForSpeed } from '../../editor/sourceLimit';
 import { getLocale, useT } from '../../i18n/locale';
+import { tName } from '../../i18n/message';
 import { importMedia } from '../../media/upload';
 import { ScreenPanel } from './ScreenPanel';
 import { assertCurrent, type ScreenSession } from './render';
@@ -39,7 +40,7 @@ export function ScreenDialog({ item, state, commands, onClose }: Props) {
   return <section className="cc-tracking-dialog" style={{ width: 'min(760px, calc(100vw - 48px))' }}>
     <header className="cc-tracking-header">
       <div><h2 id="cc-tracking-title">{t('四角平面跟踪与屏幕替换')}</h2>
-        <p>{item.name}</p></div>
+        <p>{tName(item.name)}</p></div>
       <button type="button" autoFocus onClick={onClose} aria-label={t('关闭')}><Icon name="x" size={17} /></button>
     </header>
     <ScreenPanel session={session} onClose={onClose} />

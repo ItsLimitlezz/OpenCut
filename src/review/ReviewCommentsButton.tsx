@@ -3,6 +3,7 @@ import { Icon } from '../components/icons';
 import type { TimelineItem, TimelineState } from '../editor/types';
 import { useSessionState } from '../hosted/useHostedProjectSession';
 import { useT } from '../i18n/locale';
+import { tMessage } from '../i18n/message';
 import { theme, themeAlpha } from '../theme';
 import {
   appendReviewReply,
@@ -162,7 +163,7 @@ function ReviewPanel(props: ReviewPanelProps) {
       {!isViewer && <AddCommentForm text={text} setText={setText} busy={props.busy} onAdd={addComment} />}
       <CommentList {...props} comments={visible} replyingTo={replyingTo} reply={reply}
         setReply={setReply} setReplyingTo={setReplyingTo} addReply={addReply} />
-      {props.error && <div role="alert" style={errorRow}>{props.error}</div>}
+      {props.error && <div role="alert" style={errorRow}>{tMessage(props.error)}</div>}
     </div>
   );
 }

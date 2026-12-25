@@ -35,6 +35,8 @@ import {
   acquireServerRunOwnership,
   releaseServerRunOwnership,
 } from './serverRunOwnership';
+import { t } from '../i18n/locale';
+import { errorText } from '../i18n/message';
 interface MutableRef<T> {
   current: T;
 }
@@ -119,7 +121,7 @@ async function prepareServerRunPayload(
       && choice.backend !== 'codex'
       && choice.backend !== 'copilot'
       && choice.backend !== 'claude-code')) {
-    environment.appendMessage({ role: 'error', text: '服务端运行仅支持已配置的 API / Codex / Copilot / Claude Code 模型。' });
+    environment.appendMessage({ role: 'error', text: t('服务端运行仅支持已配置的 API / Codex / Copilot / Claude Code 模型。') });
     return null;
   }
   return buildPreparedServerRun({
@@ -370,7 +372,7 @@ async function confirmUncertainAdmission(
       if (!active.abort.signal.aborted) {
         surfaceAdmissionFailure(
           environment,
-          `服务端任务未能启动：${error instanceof Error ? error.message : String(error)}`,
+          t('服务端任务未能启动：{message}', { message: errorText(error) }),
         );
       }
       settleUnacceptedFailure(environment, active, true);
@@ -452,7 +454,7 @@ export async function sendServerRun(
   if (!await acquireServerRunOwnership(environment.projectId, prepared.payload.runId)) {
     environment.appendMessage({
       role: 'error',
-      text: '服务端任务已由另一个页面接管，本页不会重复执行。',
+      text: t('服务端任务已由另一个页面接管，本页不会重复执行。'),
     });
     return;
   }

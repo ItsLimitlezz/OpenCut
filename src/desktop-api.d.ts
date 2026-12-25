@@ -31,6 +31,7 @@ import type {
   DirectoryWatchProgressEvent,
 } from '../shared/directory-import';
 import type { TranscriptWindowPayload } from '../shared/transcript-window';
+import type { LostServer, ServerAnswer } from '../shared/server-connection';
 interface DesktopExportDirectoryGrant {
   readonly grantId: string;
   readonly label: string;
@@ -85,7 +86,7 @@ declare global {
       importAgentPaths(request: AgentPathImportRequest): Promise<AgentPathImportResult>;
       readLocalTextFile(request: AgentLocalTextRequest): Promise<AgentLocalTextResult>;
       subscribeImportDirectory(listener: (event: DirectoryImportEvent) => void): () => void;
-      windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale' | 'restart-storage'): Promise<void>;
+      windowAction(action: 'close' | 'minimize' | 'toggle-maximize' | 'apply-ui-scale' | 'enter-handheld' | 'leave-handheld' | 'restart-storage'): Promise<void>;
       zoomStep(step: number | 'reset'): Promise<void>;
       subscribeUiScale(listener: (scale: number) => void): () => void;
       openTranscriptWindow(payload: TranscriptWindowPayload): Promise<void>;
@@ -94,6 +95,9 @@ declare global {
       revealExport(destinationId: string, filename: string): Promise<void>;
       projectStore(request: ProjectStoreRequest): Promise<ProjectStoreResponse>;
       editorCredentials(): Promise<EditorBootstrapInfo>;
+      connectToServer(address: string, acceptedFingerprint?: string): Promise<ServerAnswer>;
+      giveUpServer(): Promise<void>;
+      subscribeLostServer(listener: (lost: LostServer) => void): () => void;
       updates: DesktopUpdateApi;
       inference: DesktopInferenceApi;
     };

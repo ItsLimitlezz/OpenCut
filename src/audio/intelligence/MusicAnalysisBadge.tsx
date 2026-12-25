@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from '../../components/icons';
 import type { MediaAsset } from '../../editor/types';
 import { tData, useT } from '../../i18n/locale';
+import { tMessage } from '../../i18n/message';
 import { enqueueMusicAnalysis, refreshMusicAnalysis } from './jobs';
 import {
   getAutoMusicAnalysisEnabled,
@@ -306,7 +307,7 @@ function AnalysisContent({ state }: { state: MusicAnalysisCardState }) {
   if (state.state === 'ready') return <ReadyAnalysis analysis={state.analysis} />;
   if (state.state === 'running') return <p className="cc-music-analysis-state">{phaseLabel(state.phase, t)} · {Math.round(state.progress * 100)}%<progress className="cc-music-analysis-progress" max={1} value={state.progress} /></p>;
   if (state.state === 'queued') return <p className="cc-music-analysis-state">{t('已加入本地分析队列。')}</p>;
-  if (state.state === 'error') return <p className="cc-music-analysis-state error">{t('分析失败：{message}', { message: state.message })}</p>;
+  if (state.state === 'error') return <p className="cc-music-analysis-state error">{t('分析失败：{message}', { message: tMessage(state.message) })}</p>;
   if (state.state === 'unavailable') return <p className="cc-music-analysis-state">{t('尚未安装所需模型包。请在本地 AI 设置中分别下载节拍与音乐语义模型；这里不会自动下载。')}</p>;
   if (state.state === 'checking') return <p className="cc-music-analysis-state">{t('正在检查本地模型…')}</p>;
   return <p className="cc-music-analysis-state">{t('在本机分析节拍、结构和音乐语义。音频不会上传。')}</p>;

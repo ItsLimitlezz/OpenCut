@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AbsoluteFill, Sequence, getRemotionEnvironment, useCurrentFrame } from 'remotion';
 import { CaptionsLayer } from '../captions/CaptionsLayer';
 import { GlTransition } from '../gl/GlTransition';
@@ -26,6 +26,12 @@ import { ItemLayer, SolidLayer, TextLayer, WatermarkLayer } from './TimelineGrap
 import { isServerVideoDecoder, ServerVideoDecoderContext, type ServerVideoDecoder } from './serverVideoDecoder';
 
 const GRID = 'repeating-conic-gradient(#242424 0% 25%, #1c1c1c 0% 50%) 50% / 40px 40px';
+
+/** In the player every clip of the project would render on every frame, only to draw nothing. Away from the playhead this one check does. */
+function NearPlayhead({ from, until, children }: { from: number; until: number; children: ReactNode }) {
+  const frame = useCurrentFrame();
+  return !getRemotionEnvironment().isPlayer || (frame >= from && frame < until) ? children : null;
+}
 
 function NestedSequenceLayer({ item, project, parentWidth, parentHeight, fit, frameOffset, browserRenderer, sequenceLimits, muted }: {
   item: TimelineItem;
@@ -353,15 +359,19 @@ function TimelineContent({ state, project, transparent, browserRenderer = false,
             {foreground}
           </>
         );
+        const from = item.startFrame - eb;
+        const duration = item.durationInFrames + eb + ea;
         return (
-          <Sequence key={item.id} from={item.startFrame - eb} durationInFrames={item.durationInFrames + eb + ea} premountFor={premountFrames} name={item.name}>
-            <GlTransitionVisibility itemId={item.id} sequenceFrom={item.startFrame - eb}
-              windows={glVisibilityWindows} readyWindows={readyGlWindows}>
-              {entrance
-                ? <PreviewTransitionIn type={entrance.type} frames={entrance.frames} dir={entrance.dir} line={entrance.line} isolated={entrance.isolated}>{content}</PreviewTransitionIn>
-                : content}
-            </GlTransitionVisibility>
-          </Sequence>
+          <NearPlayhead key={item.id} from={from - premountFrames} until={from + duration}>
+            <Sequence from={from} durationInFrames={duration} premountFor={premountFrames} name={item.name}>
+              <GlTransitionVisibility itemId={item.id} sequenceFrom={from}
+                windows={glVisibilityWindows} readyWindows={readyGlWindows}>
+                {entrance
+                  ? <PreviewTransitionIn type={entrance.type} frames={entrance.frames} dir={entrance.dir} line={entrance.line} isolated={entrance.isolated}>{content}</PreviewTransitionIn>
+                  : content}
+              </GlTransitionVisibility>
+            </Sequence>
+          </NearPlayhead>
         );
       })}
       {/* GLSL transition windows: painted over both clips, beneath captions */}
@@ -380,17 +390,18 @@ function TimelineContent({ state, project, transparent, browserRenderer = false,
         </Sequence>
       ))}
       {audio.map((item) => (
-        <AudioClip
-          key={item.id}
-          item={item}
-          fps={state.fps}
-          muted={isMuted(item.track)}
-          gainAt={(frame) => duckGain(item.track, frame)}
-          transitions={state.transitions}
-          premountFor={premountFrames}
-          browserRenderer={browserRenderer}
-          sourceDurationInFrames={sourceDurationOf(item)}
-        />
+        <NearPlayhead key={item.id} from={item.startFrame - premountFrames} until={item.startFrame + item.durationInFrames}>
+          <AudioClip
+            item={item}
+            fps={state.fps}
+            muted={isMuted(item.track)}
+            gainAt={(frame) => duckGain(item.track, frame)}
+            transitions={state.transitions}
+            premountFor={premountFrames}
+            browserRenderer={browserRenderer}
+            sourceDurationInFrames={sourceDurationOf(item)}
+          />
+        </NearPlayhead>
       ))}
       {videoAudioGroups.map((group) => (
         <ContinuousVideoAudio

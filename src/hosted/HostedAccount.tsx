@@ -1,11 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useT } from '../i18n/locale';
-import { flushBeforeStorageRelocation } from '../persist/storageRelocation';
 import { theme, themeAlpha } from '../theme';
 import type { HostedPage } from '../../shared/hosted-editor';
+import { backToApp } from './appWindow';
 import { useDialogKeyboard } from './dialogKeyboard';
-
-const SAVE_WAIT_MS = 5000;
+import { logOut } from './leaving';
 
 /** Who is logged in, and the way out. Takes the place of the round picture at the end of the top bar. */
 export function HostedAccount({ user }: { user: HostedPage['user'] }) {
@@ -14,16 +13,9 @@ export function HostedAccount({ user }: { user: HostedPage['user'] }) {
   const [leaving, setLeaving] = useState(false);
   const close = () => setOpen(false);
   const menuRef = useDialogKeyboard(close, open);
-  const logOut = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = event.currentTarget;
+  const leave = async () => {
     setLeaving(true);
-    // Without a connection the browser keeps the changes, and asks before it leaves this page.
-    await Promise.race([
-      flushBeforeStorageRelocation().catch(() => undefined),
-      new Promise((resolve) => { setTimeout(resolve, SAVE_WAIT_MS); }),
-    ]);
-    form.submit();
+    await logOut();
     setLeaving(false);
   };
   return (
@@ -40,9 +32,8 @@ export function HostedAccount({ user }: { user: HostedPage['user'] }) {
             <span style={{ ...line, color: theme.textDim }}>
               {user.login}{user.isAdmin ? ` · ${t('管理员')}` : ''}
             </span>
-            <form method="post" action="/logout" onSubmit={(event) => void logOut(event)}>
-              <button type="submit" disabled={leaving} style={logOutButton}>{leaving ? t('正在保存…') : t('退出登录')}</button>
-            </form>
+            {backToApp && <button type="button" onClick={backToApp} style={menuButton}>{t('返回应用')}</button>}
+            <button type="button" disabled={leaving} onClick={() => void leave()} style={menuButton}>{leaving ? t('正在保存…') : t('退出登录')}</button>
           </div>
         </>
       )}
@@ -62,7 +53,7 @@ const menu: React.CSSProperties = {
   boxShadow: `0 12px 36px ${themeAlpha.shadow(0.45)}`,
 };
 const line: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
-const logOutButton: React.CSSProperties = {
+const menuButton: React.CSSProperties = {
   font: 'inherit', width: '100%', minHeight: 30, marginTop: 6, cursor: 'pointer', color: theme.text,
   background: theme.panel, border: `0.5px solid ${theme.border}`, borderRadius: 4,
 };

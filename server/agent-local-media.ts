@@ -1,5 +1,4 @@
 import { opendir, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import {
   AGENT_LOCAL_MEDIA_MAX_ENTRIES,
@@ -8,12 +7,12 @@ import {
   type AgentLocalMediaRequest,
   type AgentLocalMediaResult,
 } from '../shared/agent-local-media.ts';
-import { resolveAgentMediaPath } from './local-path-import.ts';
+import { defaultMediaDirectory, resolveAgentMediaPath } from './local-path-import.ts';
 import { directoryMediaKind } from './directory-watch-import.ts';
 
 export async function browseLocalMedia(request: unknown): Promise<AgentLocalMediaResult> {
   if (!isAgentLocalMediaRequest(request)) throw new Error('invalid local media browse request');
-  return listLocalMedia({ ...request, path: request.path ?? homedir() });
+  return listLocalMedia({ ...request, path: request.path ?? defaultMediaDirectory() });
 }
 
 /** Media files and folders under `path`, which must be inside `roots` (default: AGENT_IMPORT_ROOTS). */

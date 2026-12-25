@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../../i18n/locale';
+import { tMessage } from '../../i18n/message';
 import {
   loadAgentRuntimeSidecar,
   subscribeAgentRuntime,
@@ -247,7 +248,7 @@ function ToolOutcomeSection({ events, t }: { events: unknown; t: Translate }) {
         <span style={{ ...statusDot, background: statusColor(event.outcome?.kind === 'success' ? 'completed' : 'failed') }} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={rowTitle}><code style={mono}>{textValue(event.toolName) ?? t('未知工具')}</code><span>{outcomeLabel(event, t)}</span></div>
-          {detail && <div style={subtle}>{detail}</div>}
+          {detail && <div style={subtle}>{tMessage(detail)}</div>}
         </div>
       </div>;
     })}
@@ -271,7 +272,7 @@ function ApprovalSection({ approvals, t }: { approvals: readonly AgentApprovalRe
         <span style={{ ...statusDot, background: statusColor(approval.status === 'allowed' ? 'completed' : approval.status === 'pending' ? 'waiting_approval' : 'failed') }} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={rowTitle}><code style={mono}>{textValue(approval.toolName) ?? t('未知工具')}</code><span>{approvalLabel(approval.status, t)}</span></div>
-          {detail && <div style={subtle}>{detail}</div>}
+          {detail && <div style={subtle}>{tMessage(detail)}</div>}
           <code title={approval.argsDigest} style={digest}>{t('参数摘要')} {approval.argsDigest}</code>
         </div>
       </div>;
@@ -332,8 +333,8 @@ function InspectorContent({ sidecar, loading, failed, t }: {
       <div style={subtle}>{t('全部对话：{runs} 轮 · 累计 {requests} 次模型请求', { runs: numberText(runCount) ?? '0', requests: numberText(totalModelRequests) ?? '0' })}</div>
       <div style={{ ...subtle, marginTop: 4 }}>{run.userInputPreview || t('未记录请求摘要')}</div>
     </div>
-    {run.status === 'interrupted' && <div role="note" style={interrupted}>{t('这次运行被意外中断，系统不会自动继续或重放副作用。请先检查外部任务状态，再决定是否重试。')}{terminalReason && <div style={reason}>{terminalReason}</div>}</div>}
-    {serverRun && run.status !== 'interrupted' && terminalReason && <div role="note" style={serverReason}>{terminalReason}</div>}
+    {run.status === 'interrupted' && <div role="note" style={interrupted}>{t('这次运行被意外中断，系统不会自动继续或重放副作用。请先检查外部任务状态，再决定是否重试。')}{terminalReason && <div style={reason}>{tMessage(terminalReason)}</div>}</div>}
+    {serverRun && run.status !== 'interrupted' && terminalReason && <div role="note" style={serverReason}>{tMessage(terminalReason)}</div>}
     {acceptance && <div role="status" style={serverReason}>{t('自主验收：{status} · 第 {iteration}/{max} 轮', {
       status: t({ checking: '检查中', paused: '等待补充信息', passed: '已通过', failed: '未通过' }[acceptance.status]),
       iteration: acceptance.iteration,

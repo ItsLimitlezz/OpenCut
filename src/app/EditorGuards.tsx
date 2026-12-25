@@ -1,5 +1,6 @@
 import { Component, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
 import { theme } from '../theme';
+import { tMessage } from '../i18n/message';
 
 type Translate = (zh: string, params?: Record<string, string | number>) => string;
 
@@ -99,7 +100,7 @@ export class EditorErrorBoundary extends Component<EditorErrorBoundaryProps, Edi
           </>
         )}
       >
-        <span style={{ ...BODY_TEXT, wordBreak: 'break-word' }}>{error.message}</span>
+        <span style={{ ...BODY_TEXT, wordBreak: 'break-word' }}>{tMessage(error.message)}</span>
       </GuardScreen>
     );
   }

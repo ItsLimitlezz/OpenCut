@@ -3,6 +3,7 @@ import { useMusicAnalysisCards } from '../audio/intelligence/useMusicAnalysisCar
 import { HostedUploadStatus } from '../hosted/HostedUploadStatus';
 import { mayUseProviders } from '../hosted/availability';
 import { useT } from '../i18n/locale';
+import { tMessage } from '../i18n/message';
 import type { MediaAsset, MediaAssetRelinkPatch, MediaFolder } from '../editor/types';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useMediaPoolRelink } from './useMediaPoolRelink';
@@ -15,11 +16,8 @@ import { MobileUploadDialog } from './MobileUploadDialog';
 import type { MobileUploadRecord } from './mobileUploadApi';
 import { MissingMediaBanner, MusicModelsNotice, RelinkAllDialog } from './MediaPoolOverlays';
 import {
-  MediaPoolDialogs,
-  useMediaListDialogFocus,
-  type MediaAssetDeleteState,
-  type MediaFolderDeleteState,
-  type MediaPromptState,
+  MediaPoolDialogs, useMediaListDialogFocus,
+  type MediaAssetDeleteState, type MediaFolderDeleteState, type MediaPromptState,
 } from './MediaPoolDialogs';
 import { MediaPoolGrid, type MediaGridEntry } from './MediaPoolGrid';
 import { useAssetMenu, type AssetMenuPosition } from './useAssetMenu';
@@ -40,6 +38,8 @@ interface MediaPoolPanelProps {
   offlineAssetIds: ReadonlySet<string>;
   onAssetLoadError: (asset: MediaAsset) => void;
   onImport: ImportMedia;
+  /** Opens the handheld file browser where the desktop opens the system's file picker. */
+  onBrowseFiles?: () => void;
   onImportMobile: (record: MobileUploadRecord) => Promise<void>;
   directoryImport: UseDirectoryImportState;
   directoryImportError: string | null;
@@ -68,7 +68,7 @@ interface MediaPoolPanelProps {
 
 export function MediaPoolPanel({
   semanticScopeId, assets, folders, fps, usedAssetIds, offlineAssetIds, onAssetLoadError,
-  onImport, onImportMobile, directoryImport, directoryImportError, onAddAsset, onAddAssetsToTimeline, onAddAssetsToChat, onCreateFolder, onRenameFolder,
+  onImport, onBrowseFiles, onImportMobile, directoryImport, directoryImportError, onAddAsset, onAddAssetsToTimeline, onAddAssetsToChat, onCreateFolder, onRenameFolder,
   onDeleteFolder, onMoveAssets, onRenameAsset, onRenameAssets, onSetFavorite, onSetAssetsFavorite, onRemoveAsset, onRemoveAssets, onPasteAssets, onRelinkAsset, onAddSolid, onTranscribe,
 }: MediaPoolPanelProps) {
   const t = useT();
@@ -79,6 +79,7 @@ export function MediaPoolPanel({
     inputRef, busy, setBusy, uploadRatio, scanProgress, normalizationStatus, cancelImport, canPickDirectory,
     pickFiles, pickDirectory, handleDrop,
   } = fileImport;
+  const browseFiles = onBrowseFiles ?? (() => inputRef.current?.click());
   const { available: canWatchDirectory, busy: watchBusy, activeWatch, start: startWatch, stop: stopWatch } = directoryImport;
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<MediaSortKey>('newest');
@@ -343,8 +344,8 @@ export function MediaPoolPanel({
         });
       }}
     >
-      <input ref={inputRef} type="file" multiple hidden onChange={(event) => void pickFiles(event.target.files, currentFolderId)} />
-      <input ref={relinkInputRef} type="file" hidden onChange={(event) => void pickRelinkFile(event.target.files)} />
+      <input ref={inputRef} type="file" data-media-upload disabled={busy} multiple hidden onChange={(event) => void pickFiles(event.target.files, currentFolderId)} />
+      <input ref={relinkInputRef} type="file" data-media-import hidden onChange={(event) => void pickRelinkFile(event.target.files)} />
       <MediaPoolToolbar
         scopeId={semanticScopeId}
         assets={assets}
@@ -360,7 +361,7 @@ export function MediaPoolPanel({
         semanticOpenRequest={semanticOpenRequest}
         onQueryChange={setQuery}
         onSemanticResults={onSemanticResults}
-        onUpload={() => inputRef.current?.click()}
+        onUpload={browseFiles}
         onPickFolder={canPickDirectory ? () => void pickDirectory(currentFolderId) : undefined}
         onWatchFolder={canWatchDirectory ? () => void startWatch() : undefined} onStopWatch={() => void stopWatch()}
         watchingFolder={activeWatch?.directoryName ?? null} watchBusy={watchBusy}
@@ -388,7 +389,7 @@ export function MediaPoolPanel({
         {currentFolder && <button aria-label={t('重命名文件夹')} onClick={renameFolder}>{t('重命名')}</button>}
         {currentFolder && <button aria-label={t('删除空文件夹')} disabled={assets.some((asset) => asset.folderId === currentFolder.id) || folders.some((folder) => folder.parentId === currentFolder.id)} onClick={deleteFolder}>{t('删除')}</button>}
       </div>}
-      {(error ?? directoryImportError) && <div className="cc-media-error">{error ?? directoryImportError}</div>}
+      {(error ?? directoryImportError) && <div className="cc-media-error">{tMessage(error ?? directoryImportError ?? '')}</div>}
       {busy && <div className="cc-media-status">{t('正在导入素材…')}</div>}
       {assets.length > 0 && <div className="cc-media-export-guide">{t('点击素材右上角“⋯”：图片、视频和音频可下载原文件，MG 可导出透明 MOV。')}</div>}
 
@@ -452,7 +453,7 @@ export function MediaPoolPanel({
           paste: onPasteAssets, setSelected,
           openSemanticSearch: () => setSemanticOpenRequest((value) => value + 1),
           openMobileUpload: () => setPhoneScope(semanticScopeId),
-          inputRef, createFolder: () => createFolder(() => undefined),
+          browseFiles, createFolder: () => createFolder(() => undefined),
           setView, setSort, setType,
         }}
       />

@@ -107,7 +107,7 @@ async function follow(
 function showCompleted({ setters }: Parameters<StartBackgroundExport['execute']>[0], detail: string): void {
   setters.setBusy(null);
   setters.setProgress((current) => current && {
-    ...current, phase: 'completed', percent: 100, finishedAt: Date.now(), detail,
+    ...current, phase: 'completed', percent: 100, processedFrames: current.totalFrames, finishedAt: Date.now(), detail,
   });
 }
 

@@ -125,6 +125,8 @@ try {
     'only supported media and directories are listed',
   );
   assert.equal(listing.truncated, false);
+  const start = await json(await post(LOCAL_MEDIA_BROWSE_PATH, {}));
+  assert.equal(start.path, root, 'without a path, browsing starts in the allowed folder when home is not one');
   const search = await json(await post(
     LOCAL_MEDIA_BROWSE_PATH, { path: root, recursive: true, query: 'take', kind: 'audio' },
   ));
@@ -134,7 +136,9 @@ try {
   assert.equal(response.status, 400, 'an invalid browse body is refused');
   response = await post(LOCAL_MEDIA_BROWSE_PATH, { path: join(root, '..') });
   assert.equal(response.status, 400, 'a path outside the allowlist is refused');
-  assert.match(String((await json(response)).error), /已添加的目录/);
+  const refusal = await json(response);
+  assert.match(String(refusal.error), /已添加的目录/);
+  assert.equal(refusal.code, 'PATH_OUTSIDE_IMPORT_ROOTS', 'the client words this itself, in the language on screen');
 
   // ── Import runs the canonical probe/hash chain, then dedupes ──
   const imported = await json(await post(
