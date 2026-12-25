@@ -24,8 +24,15 @@ You need a Linux computer with a processor from Intel or AMD that stays switched
 2. Get OpenChatCut:
 
    ```sh
-   git clone https://github.com/0xsline/OpenChatCut.git
-   cd OpenChatCut
+   git clone https://github.com/ItsLimitlezz/OpenCut.git
+   cd OpenCut
+   ```
+
+   Until [pull request 11](https://github.com/ItsLimitlezz/OpenCut/pull/11) is merged, the web editor is only on its branch. Get that one instead:
+
+   ```sh
+   git clone -b feat/handheld-server https://github.com/ItsLimitlezz/OpenCut.git
+   cd OpenCut
    ```
 
 Run every command in this guide in that folder. The settings of the server go into a file with the name `.env` in it. If there is one already, add the lines to it.
