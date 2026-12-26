@@ -26,6 +26,7 @@ public/whisper-cli
 assets/fonts/google
 
 docker/.upgrade-state*
+docker/.update-*
 
 # Private/editor workspace files
 .claude

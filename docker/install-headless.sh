@@ -3,15 +3,18 @@
 set -eu
 cd "$(dirname "$0")/.."
 image=--build
+download=
 agent=
 web=
 for option; do
   case "$option" in
     --reuse-image) image='--no-build --pull never' ;;
+    # The image that GitHub built from this commit, instead of building it here.
+    --download) download=yes ;;
     # Every run decides anew: without this option the container has no network.
     --agent) agent='-f docker-compose.headless.agent.yml' ;;
     --web) web='-f docker-compose.web.yml' ;;
-    *) echo "Usage: $0 [--reuse-image] [--agent] [--web]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--reuse-image | --download] [--agent] [--web]" >&2; exit 2 ;;
   esac
 done
 # shellcheck disable=SC2086 # $agent, $web and $image are several words, or none.
@@ -24,6 +27,10 @@ if [ -z "$web" ] && compose ps --all --format '{{.Service}}' | grep -qx web; the
   printf '%s\n' 'This server has the web editor. Add --web to keep it, or remove it first:' \
     'docker compose -f docker-compose.headless.yml -f docker-compose.web.yml rm --stop --force web' >&2
   exit 1
+fi
+if [ -n "$download" ]; then
+  ./docker/server-image.sh --download "$(compose config --images server)"
+  image='--no-build --pull never'
 fi
 # shellcheck disable=SC2086
 set -- $image

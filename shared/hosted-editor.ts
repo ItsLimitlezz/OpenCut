@@ -8,6 +8,40 @@ export interface HostedPage {
   readonly user: { readonly id: string; readonly login: string; readonly name: string; readonly isAdmin: boolean };
 }
 
+/** For an admin: GET says how it stands, POST with { action } asks the helper on the machine to do something. */
+export const SERVER_UPDATE_PATH = '/api/server-update';
+export type ServerUpdateAction = 'check' | 'update';
+
+export interface ServerVersion {
+  readonly commit: string;
+  readonly date: string;
+}
+
+/**
+ * offline: the repository did not answer. own-changes: the checkout on the machine was changed by hand.
+ * no-branch: it follows no branch that still exists. failed: the last update, and the version from before runs.
+ */
+export const SERVER_UPDATE_ERRORS = ['offline', 'own-changes', 'no-branch', 'failed'] as const;
+
+export interface ServerUpdate {
+  /** Whether docker/update-helper.sh runs. Only then the rest is known, and the button works. */
+  readonly helper: boolean;
+  readonly phase: 'idle' | 'checking' | 'updating';
+  readonly installed: ServerVersion | null;
+  /** Newer than the installed one and ready to download. */
+  readonly latest: ServerVersion | null;
+  /** How many changes it brings, and what the newest of them are called. */
+  readonly count: number;
+  readonly titles: readonly string[];
+  /** There is a newer one, but its image is not finished. */
+  readonly building: boolean;
+  readonly error: typeof SERVER_UPDATE_ERRORS[number] | null;
+  /** The last lines of the update that failed. */
+  readonly detail: readonly string[];
+  /** Exports and other jobs that an update interrupts. They go on afterwards. */
+  readonly jobs: number;
+}
+
 /** Header that names the project of a request whose address does not. */
 export const PROJECT_HEADER = 'x-openchatcut-project';
 

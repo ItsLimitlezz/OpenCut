@@ -1,13 +1,14 @@
 // What the web listener answers, and to whom. Every other path gets 403, also when the editor's own
 // server has a route there, so a new route stays closed until somebody puts it into this table.
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { EditorOperations } from '../../shared/hosted-editor.ts';
+import { type EditorOperations, SERVER_UPDATE_PATH } from '../../shared/hosted-editor.ts';
 import { API_PREFIX, ApiError } from '../headless/contract.ts';
 import type { HeadlessApi } from '../headless/http.ts';
 import { isProviderSetting } from '../headless/provider-keys.ts';
 import type { RoutePolicy, WebCall } from './contract.ts';
 import { watchAccess } from './live.ts';
 import { principalFor } from './principal.ts';
+import { handleServerUpdate } from './updates.ts';
 
 export interface RouteParts {
   readonly api: HeadlessApi;
@@ -123,6 +124,7 @@ export function routeTable(parts: RouteParts): readonly RoutePolicy[] {
       handle: parts.handleProjectStore,
     },
     { methods: READ, path: /^\/api\/system-fonts$/, authorize: () => [] },
+    { methods: ['GET', 'POST'], path: new RegExp(`^${SERVER_UPDATE_PATH}$`), json: true, authorize: requireAdmin, handle: handleServerUpdate },
     ...ADMIN_ROUTES,
   ];
 }

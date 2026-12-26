@@ -3,6 +3,7 @@
 #   OCC_WEB_HOST       the name or number at which people reach this server, without https://
 #   OCC_WEB_TLS        "internal" for a certificate of its own, needed unless the name is a public domain
 #   OCC_WEB_PORT       only if it is not 443, and OCC_WEB_HTTP_PORT if port 80 is taken
+#   OCC_WEB_BIND       only if one address of this machine shall answer and not all of them, such as 192.168.1.20
 x-origin: &origin https://${OCC_WEB_HOST:?Set OCC_WEB_HOST in .env to the name or number of this server, such as edit.example. See docker/WEB.md}${OCC_WEB_PORT:+:${OCC_WEB_PORT:-}}
 services:
   server:
@@ -29,9 +30,9 @@ services:
       OCC_WEB_PORT: ${OCC_WEB_PORT:-443}
       OCC_WEB_TLS: ${OCC_WEB_TLS:+tls ${OCC_WEB_TLS:-}}
     ports:
-      - ${OCC_WEB_HTTP_PORT:-80}:80
-      - ${OCC_WEB_PORT:-443}:${OCC_WEB_PORT:-443}
-      - ${OCC_WEB_PORT:-443}:${OCC_WEB_PORT:-443}/udp
+      - ${OCC_WEB_BIND:+${OCC_WEB_BIND}:}${OCC_WEB_HTTP_PORT:-80}:80
+      - ${OCC_WEB_BIND:+${OCC_WEB_BIND}:}${OCC_WEB_PORT:-443}:${OCC_WEB_PORT:-443}
+      - ${OCC_WEB_BIND:+${OCC_WEB_BIND}:}${OCC_WEB_PORT:-443}:${OCC_WEB_PORT:-443}/udp
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       # Its certificates. Without them, every device would have to trust a new one.

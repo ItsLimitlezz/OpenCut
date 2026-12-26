@@ -107,7 +107,11 @@ else if (line.startsWith('image inspect')) console.log(imageOf(args.at(-1)));
 else if (line === 'compose version') console.log('v2.24');
 else if (line === 'compose config --quiet');
 else if (line === 'compose config --images server') console.log(TAG);
-else if (line === 'compose build server') {
+else if (first === 'pull') {
+  if (world.failBuild) fail('no such image');
+  images[world.checkout.id] = world.checkout;
+  name(second, world.checkout.id);
+} else if (line === 'compose build server') {
   step('build');
   if (world.failBuild) fail('npm ci failed');
   images[world.checkout.id] = world.checkout;
@@ -153,14 +157,15 @@ function serverWith(changes = {}) {
   const bin = join(folder, 'bin');
   mkdirSync(join(folder, 'docker'), { recursive: true });
   mkdirSync(bin);
-  for (const name of ['upgrade-headless.sh', 'install-headless.sh']) {
+  for (const name of ['upgrade-headless.sh', 'install-headless.sh', 'server-image.sh']) {
     copyFileSync(join(import.meta.dirname, name), join(folder, 'docker', name));
   }
   writeFileSync(join(folder, 'docker-compose.headless.yml'), '');
   writeFileSync(join(bin, 'docker'), DOCKER);
   // Time passes, and a container that was starting is ready.
   writeFileSync(join(bin, 'sleep'), `#!/bin/sh\nsed -i 's/"starting"/"healthy"/' "$FAKE_DOCKER"\n`);
-  for (const name of ['docker', 'sleep']) chmodSync(join(bin, name), 0o755);
+  writeFileSync(join(bin, 'git'), '#!/bin/sh\ncase "$1" in config) echo https://github.com/Some/App.git ;; *) echo 1234 ;; esac\n');
+  for (const name of ['docker', 'sleep', 'git']) chmodSync(join(bin, name), 0o755);
   const file = join(folder, 'world.json');
   const world = () => JSON.parse(readFileSync(file, 'utf8'));
   const change = (values) => writeFileSync(file, JSON.stringify({ ...world(), ...values }));
@@ -268,6 +273,22 @@ const ON_NEW = [NEW.id, 'healthy', 2, 'first,migrated'];
   const offline = serverWith({ web: OLD.id, failPull: true });
   assert.match((await offline.run('--web')).output, /could not be downloaded[^]*stays as it was/);
   assert.deepEqual(outcome(offline), ON_OLD);
+}
+
+// The finished image from GitHub instead of a build. Its own name does not stay, or it would keep every version.
+{
+  const host = serverWith();
+  const { code, output } = await host.run('--download');
+  assert.equal(code, 0, output);
+  assert.deepEqual(outcome(host), ON_NEW);
+  assert(host.log().includes('pull ghcr.io/some/app-server:1234') && !host.log().includes('compose build server'));
+  assert.deepEqual(Object.keys(host.world().tags).sort(), ['openchatcut-headless:0.2.18', 'openchatcut-headless:previous']);
+  assert.equal((await host.run('--rollback')).code, 0);
+  assert.deepEqual(outcome(host), ON_OLD);
+
+  const missing = serverWith({ failBuild: true });
+  assert.match((await missing.run('--download')).output, /could not be downloaded[^]*stays as it was/);
+  assert.deepEqual(outcome(missing), ON_OLD);
 }
 
 // ── A new version that never becomes ready ──

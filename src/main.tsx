@@ -8,6 +8,7 @@ import { loadProjectFonts } from './fonts/googleFonts';
 import { hydratePlugins } from './plugins/store';
 import { initSkins } from './skins';
 import { hostedPage } from './hosted/hostedMode';
+import { reloadForNewBuild } from './hosted/newBuild';
 import { startHostedPage } from './hosted/useHostedProjectSession';
 import { installUiMode } from './handheld/uiMode';
 import { ensureLocaleDict, getLocale, prefetchLocaleDicts } from './i18n/locale';
@@ -30,7 +31,10 @@ loadProjectFonts();
 void hydratePlugins().catch(() => {});
 
 const hosted = hostedPage();
-if (hosted) startHostedPage(hosted.user.id);
+if (hosted) {
+  startHostedPage(hosted.user.id);
+  reloadForNewBuild();
+}
 
 const root = document.getElementById('root');
 if (!root) throw new Error('no #root');

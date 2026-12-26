@@ -14,6 +14,8 @@ const LOG = join(DIR, 'calls');
 writeFileSync(join(DIR, 'docker'), `#!/bin/sh
 echo "$*" >> '${LOG}'
 case " $* " in
+  *" --images "*) echo openchatcut-web:0.2.18 ;;
+  " pull "*) exit "\${PULL-0}" ;;
   *" config "*) [ -z "\${BROKEN-}" ] || { echo 'OCC_PROVIDER_KEYS_FILE is missing' >&2; exit 1; } ;;
   *"{{.Service}}"*) echo "\${SERVICES-server}" ;;
   *" user list "*) echo "\${PEOPLE-Nobody yet.}" ;;
@@ -21,6 +23,11 @@ case " $* " in
 esac
 `);
 chmodSync(join(DIR, 'docker'), 0o755);
+// A checkout whose commit and origin are known.
+writeFileSync(join(DIR, 'git'), `#!/bin/sh
+case "$1" in config) echo https://github.com/Some/App.git ;; *) echo 1234 ;; esac
+`);
+chmodSync(join(DIR, 'git'), 0o755);
 
 function install(options, env = {}) {
   writeFileSync(LOG, '');
@@ -65,6 +72,24 @@ const forgotten = install([], { SERVICES: 'server\nweb' });
 assert.equal(forgotten.status, 1);
 assert.match(forgotten.stderr, /Add --web/);
 assert(!forgotten.calls.some((call) => call.includes(' up ')), 'nothing has changed');
+
+// The finished image gets the name that the Compose files use, and nothing is built.
+{
+  const { status, stderr, calls } = install(['--web', '--download'], { SERVICES: 'web' });
+  assert.equal(status, 0, stderr);
+  const ref = 'ghcr.io/some/app-server:1234';
+  const at = calls.indexOf(`pull ${ref}`);
+  assert.deepEqual(calls.slice(at, at + 3), [`pull ${ref}`, `tag ${ref} openchatcut-web:0.2.18`, `rmi ${ref}`]);
+  assert.deepEqual(calls.filter((call) => call.includes(' up ')), [
+    `${web} up --no-build --pull never ${rest}`,
+    `${web} up --no-build --pull never --detach --wait --wait-timeout 60 --no-deps --force-recreate web`,
+  ]);
+  for (const env of [{ PULL: '1' }, { ASR_MODEL: 'tiny' }]) {
+    const failed = install(['--web', '--download'], env);
+    assert.equal(failed.status, 1);
+    assert(!failed.calls.some((call) => call.includes(' up ')), 'nothing has changed');
+  }
+}
 
 const unknown = install(['--agent', '--network']);
 assert.equal(unknown.status, 2);

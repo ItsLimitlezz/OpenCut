@@ -87,10 +87,10 @@ Everybody on the internet can see the login page. Use long passwords, and [updat
 ## 4. Start it and make your account
 
 ```sh
-./docker/install-headless.sh --web
+./docker/install-headless.sh --web --download
 ```
 
-The first time this can take half an hour or more, because it downloads and builds everything. It ends with the address of the editor. If it stops with an error, see [If something does not work](#if-something-does-not-work).
+This downloads about 2 GB, which GitHub built from this version. Without `--download` the server builds everything itself, which can take half an hour or more. It ends with the address of the editor. If it stops with an error, see [If something does not work](#if-something-does-not-work).
 
 Then make an account for yourself. Use your own name in place of `anna`:
 
@@ -202,14 +202,30 @@ So this is made for you, your friends or your team. It is not made for strangers
 
 ## Update
 
+### With a button in the editor
+
+Run this once on the server:
+
 ```sh
-git pull
-./docker/upgrade-headless.sh --web
+./docker/update-helper.sh install
 ```
 
-This makes a backup, builds the new version and puts it in place. If the new version does not start, the old one comes back. Tell the others first: for a few minutes the editor does not answer. To go back later, use `./docker/upgrade-headless.sh --rollback --web`. [More about upgrades](HEADLESS.md#upgrade-and-go-back)
+From then on, an admin can open the account menu at the top right and choose *Update server*. A dot at the menu says that there is a new version. *Update now* makes a backup, downloads the new version and puts it in place. If it does not start, the old one comes back, and the window shows why. Exports that are running go on afterwards.
 
-Always add `--web`, also when another guide says to run `install-headless.sh` or `upgrade-headless.sh`. If you installed with `--agent`, add that as well.
+The editor itself cannot update anything, because that would give it control over the whole machine. The command above starts a small helper outside of it, as you and without root, which also starts with the machine. All that the editor can tell the helper is "look for a new version" and "update". The helper only takes the newest version of the branch that you downloaded, and only once GitHub has finished building it. To see what it did, look into `docker/.update-log`. To stop it for good, run `./docker/update-helper.sh remove`.
+
+If you changed a file of the program on the server and the new version changes it too, the button refuses. Settings in `.env` never get in the way.
+
+### On the server
+
+```sh
+git pull
+./docker/upgrade-headless.sh --web --download
+```
+
+Without `--download` it builds the new version there. This makes a backup, builds the new version and puts it in place. If the new version does not start, the old one comes back. Tell the others first: for a few minutes the editor does not answer. To go back later, use `./docker/upgrade-headless.sh --rollback --web`. [More about upgrades](HEADLESS.md#upgrade-and-go-back)
+
+Always add `--web`, also when another guide says to run `install-headless.sh` or `upgrade-headless.sh`. If you installed with `--agent`, add that as well, also to `update-helper.sh install`.
 
 ## Backups
 
@@ -239,7 +255,7 @@ OCC_WEB_PORT=8443
 OCC_WEB_HTTP_PORT=8080
 ```
 
-The address is then `https://192.168.1.20:8443`. On a public domain this does not work, because Let's Encrypt asks at the usual ports.
+The address is then `https://192.168.1.20:8443`. If the machine has several addresses and only one of them shall answer, name it with `OCC_WEB_BIND=192.168.1.20`. On a public domain this does not work, because Let's Encrypt asks at the usual ports.
 
 ## If something does not work
 
@@ -251,6 +267,7 @@ The address is then `https://192.168.1.20:8443`. On a public domain this does no
 | No connection on a public domain | `occ_compose logs --tail 50 web` says why there is no certificate. Usually the name does not lead to this server yet, or port 80 or 443 is closed. |
 | No connection at home | Is the device in the same network, and not in one for guests? Does `hostname -I` still show the number in `.env`? |
 | The desktop app says that the certificate has expired or belongs to another address | Use the address in `.env`, and check the clock of the device. |
+| *Update server* says that I have to run something first | The helper does not run: `systemctl --user status openchatcut-update`, or [start it](#with-a-button-in-the-editor). |
 | `502` | The service is starting or has stopped. `occ_server status` says what is wrong, and `occ_compose logs --tail 50 server` shows its last messages. |
 | The link to choose a password has expired or was used | `occ_server user reset <login>` prints a new one. |
 | An empty page, or an error about SSL, at another address of the server | The editor answers only at the address in `.env`. Use that one. |

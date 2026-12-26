@@ -1,0 +1,253 @@
+// docker/update-helper.sh with real repositories and a pretended Docker, whose container is a folder: what the
+// web editor is told, what gets installed, and that nothing is lost when an update fails or is interrupted.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const root = mkdtempSync(join(tmpdir(), 'occ-update-'));
+const running = new Set();
+process.on('exit', () => {
+  for (const { pid } of running) try { process.kill(-pid, 'SIGKILL'); } catch { /* It has ended. */ }
+  rmSync(root, { recursive: true, force: true });
+});
+
+const DOCKER = `#!/bin/sh
+echo "$*" >> "$HOST/docker.log"
+case "$*" in
+  'manifest inspect '*) grep -qxF "$3" "$HOST/published" ;;
+  *' exec -T server sh -c '*)
+    [ -d "$HOST/container" ] || exit 1
+    while [ "$1" != -c ]; do shift; done
+    script=$(printf '%s' "$2" | sed "s#/tmp/occ-update#$HOST/container/occ-update#g")
+    shift 2
+    exec sh -c "$script" "$@" ;;
+  *) echo "unexpected docker $*" >&2; exit 1 ;;
+esac
+`;
+/** Stands in for the real one, which has a verify of its own. Its commit says how it ends. */
+const upgrade = (ending) => `#!/bin/sh
+echo "$(git rev-parse HEAD) $*" >> "$HOST/upgrades"
+rm -rf "$HOST/container"
+[ ! -f "$HOST/pause" ] || { rm "$HOST/pause"; sleep 60; }
+mkdir "$HOST/container"
+echo 'last words'
+${ending}
+`;
+
+const env = {
+  ...process.env, GIT_CONFIG_GLOBAL: join(root, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+  GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@example.com',
+};
+writeFileSync(env.GIT_CONFIG_GLOBAL, '');
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+let count = 0;
+function machine() {
+  const host = join(root, String(count += 1));
+  const [origin, work, checkout, bin] = ['origin.git', 'work', 'checkout', 'bin'].map((name) => join(host, name));
+  for (const folder of [work, bin, join(work, 'docker'), join(host, 'container')]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(bin, 'docker'), DOCKER);
+  chmodSync(join(bin, 'docker'), 0o755);
+  writeFileSync(join(host, 'published'), '');
+  git(host, 'init', '--quiet', '--bare', '-b', 'main', origin);
+  git(work, 'init', '--quiet', '-b', 'main');
+  git(work, 'remote', 'add', 'origin', origin);
+  for (const name of ['update-helper.sh', 'server-image.sh']) copyFileSync(join(import.meta.dirname, name), join(work, 'docker', name));
+  writeFileSync(join(work, '.gitignore'), 'docker/.update-*\n');
+  /** A new commit in the repository. Returns it. */
+  const commit = (title, { ending = 'exit 0', isPublished = true, files = {} } = {}) => {
+    for (const [name, text] of Object.entries({ 'docker/upgrade-headless.sh': upgrade(ending), 'title.txt': title, 'settings.yml': 'a\n', ...files })) writeFileSync(join(work, name), text);
+    chmodSync(join(work, 'docker/upgrade-headless.sh'), 0o755);
+    git(work, 'add', '-A');
+    git(work, 'commit', '--quiet', '-m', title);
+    git(work, 'push', '--quiet', 'origin', 'main');
+    const id = git(work, 'rev-parse', 'HEAD');
+    if (isPublished) publish(id);
+    return id;
+  };
+  const publish = (id) => writeFileSync(join(host, 'published'), `ghcr.io/some/app-server:${id}\n`, { flag: 'a' });
+  const first = commit('first');
+  git(host, 'clone', '--quiet', origin, checkout);
+  // As on GitHub, for the name of the image, but without a network.
+  git(checkout, 'config', 'remote.origin.url', 'https://github.com/Some/App.git');
+  git(checkout, 'config', `url.${origin}.insteadOf`, 'https://github.com/Some/App.git');
+  const folder = join(host, 'container/occ-update');
+  const read = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
+  const state = () => {
+    const values = {};
+    for (const line of read(join(folder, 'state')).split('\n').filter(Boolean)) {
+      const [, name, value] = /^(\S+) (.*)$/.exec(line);
+      (values[name] ??= []).push(value);
+    }
+    return values;
+  };
+  return {
+    host, checkout, origin, first, commit, publish, state,
+    head: () => git(checkout, 'rev-parse', 'HEAD'),
+    upgrades: () => read(join(host, 'upgrades')).trim().split('\n').filter(Boolean),
+    ask: (word) => writeFileSync(join(folder, 'request'), word),
+    start(...options) {
+      const helper = spawn(join(checkout, 'docker/update-helper.sh'), ['run', ...options], {
+        env: { ...env, HOST: host, PATH: `${bin}:${process.env.PATH}`, OCC_UPDATE_BUILDING_SECONDS: '2' }, detached: true, stdio: 'ignore',
+      });
+      running.add(helper);
+      return async () => {
+        running.delete(helper);
+        process.kill(-helper.pid, 'SIGKILL');
+        await once(helper, 'exit');
+      };
+    },
+    async until(what, condition) {
+      for (const end = Date.now() + 40_000; Date.now() < end; await sleep(50)) if (condition(state())) return state();
+      assert.fail(`${what}: ${JSON.stringify(state())}\n${read(join(host, 'docker.log'))}`);
+    },
+  };
+}
+const isIdle = ({ phase }) => phase?.[0] === 'idle';
+
+const cases = {
+  async 'shows a new version, and installs it when asked'() {
+    const server = machine();
+    const stop = server.start('--agent');
+    const before = await server.until('up to date', isIdle);
+    assert.equal(before.installed[0].split(' ')[0], server.first);
+    assert.deepEqual([before.latest, before.building, before.error], [undefined, undefined, undefined]);
+
+    // Not offered before its image is there, and then without being asked.
+    const second = server.commit('second', { isPublished: false });
+    server.ask('check');
+    await server.until('is being built', ({ building }) => building?.[0] === second);
+    server.ask('update');
+    await sleep(3000);
+    assert.deepEqual([server.head(), server.upgrades()], [server.first, []]);
+    server.publish(second);
+    const offered = await server.until('is offered', ({ latest }) => latest);
+    assert.equal(offered.latest[0].split(' ')[0], second);
+    assert.deepEqual([offered.count, offered.title], [['1'], ['second']]);
+
+    // A word that it does not know installs nothing.
+    server.ask('update; touch /tmp/no');
+    await sleep(3000);
+    assert.deepEqual(server.upgrades(), []);
+    server.ask('update');
+    const after = await server.until('installed', (state) => isIdle(state) && state.installed[0].startsWith(second));
+    assert.deepEqual([after.latest, after.error, server.head()], [undefined, undefined, second]);
+    assert.deepEqual(server.upgrades(), [`${second} --web --download --agent`]);
+    await stop();
+  },
+
+  async 'goes back when the new version does not start, and keeps what was changed by hand'() {
+    const server = machine();
+    writeFileSync(join(server.checkout, 'settings.yml'), 'mine\n');
+    const broken = server.commit('broken', { ending: 'exit 1' });
+    const stop = server.start();
+    await server.until('is offered', ({ latest }) => latest);
+    server.ask('update');
+    const failed = await server.until('failed', ({ error }) => error);
+    assert.deepEqual([failed.error, failed.detail, failed.phase], [['failed'], ['last words'], ['idle']]);
+    assert(failed.installed[0].startsWith(server.first) && failed.latest[0].startsWith(broken));
+    assert.equal(server.head(), server.first);
+    assert.equal(readFileSync(join(server.checkout, 'settings.yml'), 'utf8'), 'mine\n');
+
+    const fixed = server.commit('fixed');
+    server.ask('update');
+    await server.until('the next one works', (state) => isIdle(state) && state.installed[0].startsWith(fixed) && !state.error);
+    assert.equal(readFileSync(join(server.checkout, 'settings.yml'), 'utf8'), 'mine\n');
+    await stop();
+  },
+
+  async 'goes on after the machine stopped in the middle'() {
+    const server = machine();
+    const second = server.commit('second');
+    writeFileSync(join(server.host, 'pause'), '');
+    const stop = server.start();
+    await server.until('is offered', ({ latest }) => latest);
+    server.ask('update');
+    for (let left = 200; !server.upgrades().length && left; left -= 1) await sleep(50);
+    await stop();
+    mkdirSync(join(server.host, 'container'), { recursive: true });
+    const stopAgain = server.start();
+    await server.until('installed', (state) => isIdle(state) && state.installed[0].startsWith(second));
+    assert.equal(server.upgrades().length, 2);
+    await stopAgain();
+  },
+
+  async 'leaves a checkout alone that somebody changed'() {
+    const server = machine();
+    writeFileSync(join(server.checkout, 'settings.yml'), 'mine\n');
+    server.commit('touches the same file', { files: { 'settings.yml': 'theirs\n' } });
+    const stop = server.start();
+    await server.until('is offered', ({ latest }) => latest);
+    server.ask('update');
+    await server.until('refuses', (state) => isIdle(state) && state.error?.[0] === 'own-changes');
+    assert.deepEqual([server.head(), server.upgrades()], [server.first, []]);
+    git(server.checkout, 'commit', '--quiet', '-am', 'mine');
+    const mine = server.head();
+    server.ask('update');
+    await sleep(3000);
+    await server.until('still refuses', (state) => isIdle(state) && state.error?.[0] === 'own-changes');
+    assert.deepEqual([server.head(), server.upgrades()], [mine, []]);
+    await stop();
+  },
+
+  async 'says why it cannot look, and starts again with the service'() {
+    const server = machine();
+    const stop = server.start();
+    await server.until('up to date', isIdle);
+    git(server.checkout, 'config', '--unset', `url.${server.origin}.insteadOf`);
+    git(server.checkout, 'config', 'url./nowhere.insteadOf', 'https://github.com/Some/App.git');
+    server.ask('check');
+    await server.until('offline', ({ error }) => error?.[0] === 'offline');
+    git(server.checkout, 'config', '--unset', 'url./nowhere.insteadOf');
+    git(server.checkout, 'config', `url.${server.origin}.insteadOf`, 'https://github.com/Some/App.git');
+    git(server.checkout, 'checkout', '--quiet', '--detach');
+    server.ask('check');
+    await server.until('no branch', ({ error }) => error?.[0] === 'no-branch');
+    git(server.checkout, 'checkout', '--quiet', 'main');
+
+    // A new container has an empty folder.
+    rmSync(join(server.host, 'container'), { recursive: true });
+    await sleep(2500);
+    mkdirSync(join(server.host, 'container'));
+    await server.until('is told again', isIdle);
+    await stop();
+
+    // What the first one left running in the container takes nothing away from the second.
+    const stopSecond = server.start();
+    await sleep(3000);
+    const second = server.commit('second');
+    server.ask('update');
+    await server.until('installed', (state) => isIdle(state) && state.installed[0].startsWith(second));
+    await stopSecond();
+  },
+};
+await Promise.all(Object.entries(cases).map(async ([name, run]) => {
+  await run().catch((error) => { throw new Error(name, { cause: error }); });
+}));
+
+// ── The name of the image, and wrong arguments ──
+{
+  const { checkout, first } = machine();
+  const name = (url) => {
+    git(checkout, 'config', 'remote.origin.url', url);
+    return spawnSync(join(checkout, 'docker/server-image.sh'), [], { env, encoding: 'utf8' });
+  };
+  for (const url of ['https://github.com/Some/App.git', 'https://github.com/Some/App', 'git@github.com:Some/App.git', 'ssh://git@github.com/Some/App.git']) {
+    assert.equal(name(url).stdout, `ghcr.io/some/app-server:${first}\n`, url);
+  }
+  for (const url of ['https://example.com/Some/App.git', 'https://github.com.example.com/Some/App.git', '/srv/app.git']) {
+    assert.deepEqual([name(url).status, name(url).stdout], [1, ''], url);
+  }
+  for (const args of [[], ['now'], ['install', '--other']]) {
+    assert.equal(spawnSync(join(checkout, 'docker/update-helper.sh'), args, { env }).status, 2, args.join());
+  }
+}
+if (spawnSync('shellcheck', ['--version']).status === 0) {
+  const scripts = ['update-helper.sh', 'server-image.sh'].map((name) => join(import.meta.dirname, name));
+  assert.equal(spawnSync('shellcheck', scripts, { encoding: 'utf8' }).stdout, '');
+}
+console.log('update-helper.verify: ok');

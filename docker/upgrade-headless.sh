@@ -2,7 +2,8 @@
 # Put the version in this checkout in place of the installed one, after a backup. If it does not
 # become ready, the previous image comes back, with the library as it was if the new one changed it.
 # After an interruption at any point, run this again: it first settles what was left.
-# Takes the options with which the service was installed, such as --agent or --web.
+# Takes the options with which the service was installed, such as --agent or --web, and --download to take
+# the image that GitHub built from this commit instead of building it here.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -110,12 +111,14 @@ keep_installed() {
 has_agent=
 has_web=
 rollback=
+download=
 for option; do
   case "$option" in
     --rollback) rollback=yes ;;
+    --download) download=yes ;;
     --agent) has_agent=yes ;;
     --web) has_web=yes ;;
-    *) say "Usage: $0 [--rollback] [--agent] [--web]"; exit 2 ;;
+    *) say "Usage: $0 [--rollback | --download] [--agent] [--web]"; exit 2 ;;
   esac
 done
 # In this order, as the installer does: the network of the second file replaces that of the first.
@@ -163,7 +166,11 @@ container=$(installed_container)
 previous=$(image_of "$container")
 
 hold
-compose build server || keep_installed 'The build failed.'
+if [ -n "$download" ]; then
+  ./docker/server-image.sh --download "$image" || keep_installed 'The new version could not be downloaded.'
+else
+  compose build server || keep_installed 'The build failed.'
+fi
 [ -z "$has_web" ] || compose pull web || keep_installed 'The proxy could not be downloaded.'
 if [ "$(docker image inspect --format '{{.Id}}' "$image")" = "$previous" ]; then
   let_go
