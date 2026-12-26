@@ -15,6 +15,7 @@ import media from './media';
 import review from './review';
 import settings from './settings';
 import timeline from './timeline';
+import hostedExports from './hostedExports';
 import hostedFolders from './hostedFolders';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
@@ -24,5 +25,5 @@ import transcript from './transcript';
 export const KO: Record<string, string> = Object.assign(
   {}, hostedSession,
   agentRuns, audio, captions, chat, components, editor, exportPanel, fx,
-  handheld, library, media, review, settings, timeline, topbar, transcript, hostedFolders, hostedTransfer, serverConnection,
+  handheld, library, media, review, settings, timeline, topbar, transcript, hostedExports, hostedFolders, hostedTransfer, serverConnection,
 );

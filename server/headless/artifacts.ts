@@ -1,13 +1,14 @@
 // Finished files that clients download. Each lives beside its record as
-// `<artifact id>.<extension>`. The record is written last and removed first, so
+// `<artifact id>.<extension>`, some with a `.check`. The record is written last and removed first, so
 // a listed artifact always has its complete file.
 import { randomUUID } from 'node:crypto';
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { sha256File } from '../../shared/node-content-hash.ts';
 import { exportFilename } from '../plugins/export-plan.ts';
 import { linkOrCopyFile } from '../plugins/project-store-durable.ts';
 import { ApiError, type JsonObject } from './contract.ts';
+import type { ExportCheck } from './kinds/export-check.ts';
 import { recordStore, removeLeftover, removeUnrecordedFiles, type StoredRecord } from './records.ts';
 
 /** A finished file a client can download. */
@@ -20,6 +21,8 @@ export interface Artifact extends StoredRecord {
   readonly jobId: string;
   /** Project revision it was made from. */
   readonly revision: string;
+  /** Set when somebody asked to look at the finished file. get_export_check has the details. */
+  readonly check?: ExportCheck['status'];
 }
 
 /** Leaves room for an extension and a client's `.part` within the usual 255 bytes. */
@@ -39,6 +42,11 @@ export function artifactFile({ projectId, id, name }: Pick<Artifact, 'projectId'
   return join(artifactStore.directory(projectId), `${id}${extname(name)}`);
 }
 
+/** What the check of an export found. Not `.json`, which only records are. */
+export function artifactCheckFile({ projectId, id }: Pick<Artifact, 'projectId' | 'id'>): string {
+  return join(artifactStore.directory(projectId), `${id}.check`);
+}
+
 /** `name` without what does not belong in a file name. */
 export function downloadName(name: string, extension: string): string {
   const visible = name.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '_').replace(/^[.\s]+/, '');
@@ -49,13 +57,14 @@ export function downloadName(name: string, extension: string): string {
 }
 
 /** Takes over `sourcePath`: after this resolves the file belongs to the artifact. */
-export async function storeArtifact({ sourcePath, media, ...input }: {
+export async function storeArtifact({ sourcePath, media, check, ...input }: {
   readonly projectId: string;
   readonly jobId: string;
   readonly revision: string;
   readonly sourcePath: string;
   readonly name: string;
   readonly media: { readonly mime: string; readonly ext: string };
+  readonly check?: { readonly status: ExportCheck['status']; readonly sourcePath: string };
 }): Promise<Artifact> {
   const sha256 = await sha256File(sourcePath);
   const draft = {
@@ -70,7 +79,8 @@ export async function storeArtifact({ sourcePath, media, ...input }: {
   try {
     // Not a rename: the source stays until the record exists.
     await linkOrCopyFile(sourcePath, path);
-    const artifact: Artifact = { ...draft, sizeBytes: (await stat(path)).size, createdAt: Date.now() };
+    if (check) await linkOrCopyFile(check.sourcePath, artifactCheckFile(draft));
+    const artifact: Artifact = { ...draft, ...(check ? { check: check.status } : {}), sizeBytes: (await stat(path)).size, createdAt: Date.now() };
     await artifactStore.write(artifact);
     // Missing if another service started before the record was there: recovery removes such files.
     await stat(path);
@@ -85,6 +95,7 @@ export async function storeArtifact({ sourcePath, media, ...input }: {
 async function removeArtifact(artifact: Pick<Artifact, 'projectId' | 'id' | 'name'>): Promise<void> {
   await artifactStore.remove(artifact.projectId, artifact.id);
   await removeLeftover(artifactFile(artifact));
+  await removeLeftover(artifactCheckFile(artifact));
 }
 
 function notFound(artifactId: string): ApiError {
@@ -106,6 +117,18 @@ export async function openArtifact(
     throw error;
   }
   return { artifact, path };
+}
+
+/** Rejects with not_found when nobody asked for one. */
+export async function readArtifactCheck(projectId: string, artifactId: string): Promise<ExportCheck> {
+  const artifact = await artifactStore.read(projectId, artifactId);
+  if (!artifact) throw notFound(artifactId);
+  try {
+    return JSON.parse(await readFile(artifactCheckFile(artifact), 'utf8')) as ExportCheck;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new ApiError('not_found', `Artifact ${artifactId} was exported without a check.`);
+    throw error;
+  }
 }
 
 /** A download that is already running keeps its open file. */

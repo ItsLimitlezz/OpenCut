@@ -12,6 +12,7 @@ import { useT } from '../../i18n/locale';
 import { errorText, tMessage } from '../../i18n/message';
 import { contextReferenceItems } from './clipContextSelection';
 import { mayUseProviders } from '../../hosted/availability';
+import { useSessionState } from '../../hosted/useHostedProjectSession';
 
 // speed presets for the variable speed submenu
 const SPEED_PRESETS = [0.25, 0.5, 1, 1.5, 2, 4] as const;
@@ -66,6 +67,7 @@ const PASTE_HINT = '⌘⌥V';
 
 export function ClipContextMenu({ item, transitions, x, y, playhead, commands, timeline, selectedIds, fxClip, onCopyFx, onClose, onExportMg, onConvertToVideo, onAddComment, onAddToChat, onRelinkFile }: ClipContextMenuProps) {
   const t = useT();
+  const { isViewer } = useSessionState();
   const ref = useRef<HTMLDivElement>(null);
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
@@ -331,8 +333,9 @@ export function ClipContextMenu({ item, transitions, x, y, playhead, commands, t
         onClick={run(() => onAddToChat(referenceItems))}
       />}
       <Item label={t('重新链接文件')} icon="folder" disabled={!canRelink} onClick={run(() => onRelinkFile(item))} />
-      {mayUseProviders() && <><Sep />
-      <Item label={t('导出 MG 动画')} icon="download" disabled={!isDom} onClick={run(() => onExportMg(item))} />
+      {!isViewer && <><Sep />
+      <Item label={t('导出 MG 动画')} icon="download" disabled={!isDom} onClick={run(() => onExportMg(item))} /></>}
+      {mayUseProviders() && <>
       <Item label={t('转为视频')} icon="film" disabled={item.kind === 'audio'} onClick={run(() => onConvertToVideo(item))} /></>}
       <Sep />
       <Item

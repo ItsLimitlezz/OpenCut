@@ -1,5 +1,5 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
-import { onOwnMachine } from '../hosted/availability';
+import { exportsOnServer } from '../hosted/exportRequest';
 import { startHostedExport } from '../hosted/hostedExport';
 import { useT } from '../i18n/locale';
 import { loadExportAutoQaPreference, saveExportAutoQaPreference } from './autoQa';
@@ -174,8 +174,8 @@ export function useExportWorkflow(options: UseExportWorkflowOptions, exportJobs:
       options.onClose();
       return;
     }
-    if (!onOwnMachine() && (options.tab === 'video' || options.tab === 'audio')) {
-      setViewedJobId(startHostedExport(options, exportJobs, t));
+    if (exportsOnServer(options.tab, options.includeMg)) {
+      setViewedJobId(startHostedExport({ ...options, autoCheck: autoQaEnabled }, exportJobs, t));
       return;
     }
     const retainedRenderId = recoveredServerRenderId(viewedJobId);

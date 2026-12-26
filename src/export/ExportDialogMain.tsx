@@ -1,6 +1,5 @@
 import { diagnoseExport } from './exportDiagnosis';
 import type { ProjectDoc, TimelineState } from '../editor/types';
-import { onOwnMachine } from '../hosted/availability';
 import { useT } from '../i18n/locale';
 import { tMessage, tName } from '../i18n/message';
 import { ExportDestinationBar } from './ExportDestinationBar';
@@ -10,14 +9,14 @@ import { EXPORT_TABS, type ExportDialogModel } from './useExportDialogModel';
 import type { ExportTab, RenderEngine } from './useExportWorkflow';
 import type { ExportEngineInfo } from './exportWorkflowTypes';
 
-function RenderBadge({ tab, renderEngine, engine, reason }: {
+function RenderBadge({ tab, onServer, renderEngine, engine, reason }: {
   tab: ExportTab;
+  onServer: boolean;
   renderEngine: RenderEngine;
   engine: ExportEngineInfo | null;
   reason: string | null;
 }) {
   const t = useT();
-  const onServer = !onOwnMachine() && (tab === 'video' || tab === 'audio');
   const label = onServer ? t('服务器渲染')
     : tab !== 'video' ? t('本机渲染')
     : engine ? t(engine.label)
@@ -32,7 +31,7 @@ function ExportMainHeader({ model }: { model: ExportDialogModel }) {
   return (
     <div className="cc-export-main-header">
       <div><h3>{t(activeTab.label)}</h3><p>{t(activeTab.summary)}</p></div>
-      <RenderBadge tab={model.tab} renderEngine={model.workflow.renderEngine}
+      <RenderBadge tab={model.tab} onServer={model.onServer} renderEngine={model.workflow.renderEngine}
         engine={model.workflow.engineInfo} reason={model.workflow.engineReason} />
     </div>
   );
@@ -117,13 +116,13 @@ export function ExportDialogMain({ state, project, model }: { state: TimelineSta
           qualityMode={model.qualityMode} setQualityMode={model.setQualityMode}
           onToggle={workflow.toggleAutoQa} nleFormat={model.nleFormat}
           setNleFormat={model.setNleFormat} includeMg={model.includeMg}
-          setIncludeMg={model.setIncludeMg} mgCount={model.mgItems.length} base={model.base}
+          setIncludeMg={model.setIncludeMg} mgCodec={model.mgCodec} setMgCodec={model.setMgCodec} mgCount={model.mgItems.length} base={model.base}
         />
         <StructuredExportFailure model={model} />
       </div>
       <BackgroundExportJobs model={model} />
       {/* The browser downloads what the server made, to where it downloads everything. */}
-      {model.tab !== 'jianying' && (onOwnMachine() || model.tab === 'subtitles' || model.tab === 'xml') && (
+      {model.tab !== 'jianying' && !model.onServer && (
         <ExportDestinationBar busy={!!workflow.busy} choosing={workflow.choosingDestination}
           destination={workflow.destination} onChoose={workflow.chooseDestination} />
       )}

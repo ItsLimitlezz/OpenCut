@@ -6,6 +6,7 @@ import { JOB_KINDS } from '../job-kinds.ts';
 import { type Job, JOB_STATUSES, jobView } from '../job-record.ts';
 import { cancelJob, getJob, listJobs, startJob } from '../jobs.ts';
 import type { ExportArguments } from '../kinds/export.ts';
+import { PACKAGE_FORMATS } from '../kinds/export-package.ts';
 import { EXPECTED_REVISION, PAGE, page, type PageArguments, PROJECT_ID, recordId, REQUEST_ID } from '../schema.ts';
 
 interface OneJob {
@@ -18,7 +19,7 @@ const JOB_ID = recordId('Job id from the operation that started it, or from list
 export const jobOperations: readonly Operation[] = [
   defineOperation<ExportArguments & { readonly requestId?: string }>({
     name: 'start_export',
-    description: 'Export a timeline as it is now to a video or audio file. Returns a job at once: follow it with get_job, then download its artifact. Later edits do not change a running export. An export that is interrupted starts again by itself, as the same job.',
+    description: 'Export a timeline as it is now: to a video or audio file, its motion graphics with transparency, an editing project (FCPXML) with them, or a draft for JianYing and CapCut. Returns a job at once: follow it with get_job, then download its artifact. Later edits do not change a running export. An export that is interrupted starts again by itself, as the same job.',
     scope: 'export',
     access: 'project',
     mutates: true,
@@ -31,9 +32,19 @@ export const jobOperations: readonly Operation[] = [
           description: 'Export only this revision; fails with stale_revision when the project has moved on. Default: the current one.',
         },
         timelineId: { type: 'string', minLength: 1, maxLength: 200, description: 'Timeline to export. Default: the active one.' },
-        format: { enum: ['video', 'audio'], description: 'Default video.' },
-        codec: { enum: Object.keys(EXPORT_MEDIA), description: 'h264 (default), vp8 or prores for video; mp3 (default) or wav for audio.' },
-        name: { type: 'string', minLength: 1, maxLength: 200, description: 'File name of the result; its extension follows the codec. Default "export".' },
+        format: {
+          enum: ['video', 'audio', ...PACKAGE_FORMATS],
+          description: 'Default video. motion_graphics: every motion graphic on its own, as one file or as a ZIP of several. fcpxml: a ZIP of an FCPXML and the motion graphics it names; other media is not in it. jianying: a ZIP of a draft folder with its media, to unpack into the draft folder of JianYing or CapCut.',
+        },
+        codec: { enum: Object.keys(EXPORT_MEDIA), description: 'h264 (default), vp8 or prores for video; mp3 (default) or wav for audio; prores (default, ProRes 4444) or vp8 (WebM) for motion_graphics, both with transparency.' },
+        name: { type: 'string', minLength: 1, maxLength: 200, description: 'File name of the result; its extension follows the format. Default "export", or the name of the graphic when it is only one.' },
+        itemIds: {
+          type: 'array', minItems: 1, maxItems: 500, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 200 },
+          description: 'Only for motion_graphics: these motion graphics and texts of the timeline. Default: all motion graphics.',
+        },
+        assetId: { type: 'string', minLength: 1, maxLength: 200, description: 'Only for motion_graphics: one from the media pool, in place of those on the timeline.' },
+        nle: { enum: ['premiere', 'resolve'], description: 'Only for fcpxml: the program that will open it. Default premiere.' },
+        check: { type: 'boolean', description: 'Video only: look for black or frozen pictures, silence, a wrong size or length and captions near the edge in the finished file. get_export_check has the result. Default false.' },
         resolution: { enum: Object.keys(EXPORT_RESOLUTIONS), description: 'Video only: about this many lines on the shorter side; the exact size keeps the aspect ratio. Default: the size of the timeline.' },
         fps: { enum: EXPORT_FPS_OPTIONS, description: 'Video only. Default: the frame rate of the timeline.' },
         startFrame: { type: 'integer', minimum: 0, description: 'First timeline frame to export. Default 0.' },
@@ -55,7 +66,7 @@ export const jobOperations: readonly Operation[] = [
   }),
   defineOperation<OneJob & { readonly waitSeconds?: number }>({
     name: 'get_job',
-    description: 'Read the status and progress of a job. When an export is completed, artifactId names the file; another kind reports in output, a generated video as the uploadId for import_upload. When a job failed, error says why. attempt counts how often the work was started, interruptions how often a crash made that necessary.',
+    description: 'Read the status and progress of a job. When an export is completed, artifactId names the file, and output says what is missing in an archive; another kind reports in output, a generated video as the uploadId for import_upload. When a job failed, error says why. attempt counts how often the work was started, interruptions how often a crash made that necessary.',
     scope: 'read',
     access: 'project',
     mutates: false,

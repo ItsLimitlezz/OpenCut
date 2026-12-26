@@ -1,6 +1,6 @@
 // Exports as jobs of the server: a lost answer, a cancel, a window that closes and opens again. Everything
 // is real except the renderer, which finishes or fails when it is told to.
-import { downloads, lost, openTestProject, sent, serve, until, setNetwork } from './hostedTest';
+import { downloads, goTo, lost, openTestProject, sent, serve, until, setNetwork } from './hostedTest';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { artifactOperations } from '../../server/headless/operations/artifacts';
@@ -8,17 +8,21 @@ import { jobOperations } from '../../server/headless/operations/jobs';
 import { type Job, type TaskError, writeResult } from '../../server/headless/job-record';
 import type { Attempt } from '../../server/headless/job-runner';
 import { replaceAttemptRunner, stopJobs } from '../../server/headless/jobs';
-import { outputFile } from '../../server/headless/kinds/export';
+import type { ExportCheck } from '../../server/headless/kinds/export-check';
+import { checkFile, type ExportResult, outputFile } from '../../server/headless/kinds/export';
 import { createExportFailure } from '../export/exportFailure';
 import { createExportJobStore } from '../export/backgroundExportStore';
 import type { UseExportWorkflowOptions } from '../export/exportWorkflowTypes';
+import type { ProjectDoc, TimelineItem } from '../editor/types';
+import { getStoredEntry, setStoredEntry } from '../../server/plugins/project-store';
 import { t } from '../i18n/locale';
 import { registerStorageSaveBarrier } from '../persist/storageRelocation';
-import { deleteHostedExport, listHostedExports, recoverHostedExports, startHostedExport } from './hostedExport';
+import { deleteHostedExport, listHostedExports, readExportCheck, recoverHostedExports, startHostedExport, startHostedGraphic } from './hostedExport';
 
 interface Render {
   update: Attempt['onProgress'];
-  complete(): Promise<void>;
+  /** Of the file that the task makes; a video unless `result` says something else. */
+  complete(result?: ExportResult, check?: ExportCheck): Promise<void>;
   fail(error: TaskError): Promise<void>;
 }
 const renders = new Map<string, Render>();
@@ -29,9 +33,10 @@ replaceAttemptRunner(({ job: { id }, folder, signal, onProgress }) => new Promis
   };
   renders.set(id, {
     update: onProgress,
-    complete() {
-      writeFileSync(outputFile(folder, 'h264'), `video of ${id}`);
-      return end({ result: { codec: 'h264' } });
+    complete(result = { codec: 'h264' }, check) {
+      writeFileSync(outputFile(folder, result.codec), `file of ${id}`);
+      if (check) writeFileSync(checkFile(folder), JSON.stringify(check));
+      return end({ result: { ...result } });
     },
     fail: (error) => end({ error }),
   });
@@ -129,6 +134,73 @@ let finished: string;
   assert.equal(files.length, 2);
   await deleteHostedExport(projectId, files[0]!.id);
   assert.deepEqual((await listHostedExports(projectId)).map(({ id }) => id), [files[1]!.id]);
+}
+
+// Archives have the name that the dialog shows, and the person hears what is missing in them.
+{
+  setNetwork();
+  const graphic = { id: 'title', name: 'Title: one', kind: 'motion-graphic', durationInFrames: 30 } as TimelineItem;
+  const document = (await getStoredEntry(`project:${projectId}`)).value as ProjectDoc;
+  const [timeline] = document.timelines;
+  await setStoredEntry(`project:${projectId}`, { ...document, timelines: [{ ...timeline!, items: [
+    { ...graphic, track: 'track_v1', startFrame: 0, code: 'const Title = () => null;', props: {} },
+    { ...graphic, id: 'other', track: 'track_v1', startFrame: 30, code: 'const Title = () => <b />;', props: {} },
+  ] }] });
+  const requested = async (more: Partial<UseExportWorkflowOptions>) => {
+    const id = startHostedExport({ ...options, ...more }, store, t);
+    const render = await until(() => renders.get(id));
+    const job = (await jobs()).find((candidate) => candidate.id === id)!;
+    assert.equal(job.name, shown(id).label);
+    return { id, render, format: job.format };
+  };
+  const single = await requested({ tab: 'mg', mgItems: [graphic, graphic], mgCodec: 'vp8' });
+  assert.deepEqual([shown(single.id).label, single.format], ['First cut-mg.zip', 'motion_graphics']);
+  await single.render.complete({ codec: 'zip' });
+
+  const xml = await requested({ tab: 'xml', includeMg: true, nleFormat: 'fcp_xml_resolve' });
+  assert.deepEqual([shown(xml.id).label, xml.format], ['First cut-resolve.zip', 'fcpxml']);
+  await xml.render.complete({ codec: 'zip', output: { failedGraphics: ['Title: one'] } });
+  await until(() => shown(xml.id).progress.phase === 'completed');
+  assert(shown(xml.id).progress.detail!.includes(t('{n} 个动态图层渲染失败，XML 已保留占位', { n: 1 })));
+
+  const draft = await requested({ tab: 'jianying' });
+  assert.deepEqual([shown(draft.id).label, draft.format], ['First cut-jianying.zip', 'jianying']);
+  await draft.render.complete({ codec: 'zip', output: { videos: 2, audios: 0, captions: 0, warnings: ['one clip is shorter'] } });
+  await until(() => shown(draft.id).progress.phase === 'completed');
+  assert(shown(draft.id).progress.detail!.includes('one clip is shorter'));
+
+  // From the menu of a clip, into the list of the project that is open.
+  goTo(`#/editor/${projectId}`);
+  const opened = new AbortController();
+  await recoverHostedExports(projectId, store, t, opened.signal);
+  const [before] = store.getSnapshot().jobs.slice(-1);
+  startHostedGraphic({ itemIds: ['title'] }, graphic.name, t);
+  const [added] = store.getSnapshot().jobs.slice(-1);
+  assert.notEqual(added!.id, before!.id);
+  await (await until(() => renders.get(added!.id))).complete({ codec: 'prores' });
+  await until(() => shown(added!.id).progress.phase === 'completed');
+  assert.equal((await listHostedExports(projectId))[0]!.name, 'Title_ one.mov');
+  assert.equal(added!.label, 'Title_ one.mov');
+  opened.abort();
+}
+
+// A checked video shows what was found, now and from the list. The file is there whatever the check says.
+{
+  const id = startHostedExport({ ...options, autoCheck: true }, store, t);
+  const render = await until(() => renders.get(id));
+  render.update({ phase: 'verifying', progress: 0.99 });
+  await until(() => shown(id).qa?.status === 'running');
+  assert.equal(shown(id).progress.phase, 'verifying');
+  const report = { issues: [{ code: 'black_frames', severity: 'warning', message: 'Black' }], summary: { errors: 0, warnings: 1 } };
+  await render.complete({ codec: 'h264', check: 'issues' }, {
+    status: 'issues', attempts: 2, report: report as unknown as ExportCheck['report'], evidence: { mediaType: 'image/jpeg', base64: 'AAAA' },
+  });
+  await until(() => shown(id).progress.phase === 'completed');
+  const found = { status: 'issues', attempts: 2, report, evidenceUrl: 'data:image/jpeg;base64,AAAA' };
+  assert.deepEqual(shown(id).qa, found);
+  const [file] = await listHostedExports(projectId);
+  assert.equal(file!.check, 'issues');
+  assert.deepEqual(await readExportCheck(projectId, file!.id), found);
 }
 
 // A failure says why, in the words of the server.
