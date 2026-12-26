@@ -3,7 +3,7 @@
 import { refused, TEST_ROOT } from '../headless/test-library.ts';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { chmodSync, linkSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, linkSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { APPROVED_FOLDERS_PATH, type ApprovedFolderEntry } from '../../shared/hosted-editor.ts';
@@ -57,7 +57,7 @@ assert.deepEqual((await ask()).json, { folders: [
   { name: 'Videos', writable: false, reachable: true }, { name: 'Фильмы 2', writable: true, reachable: true }, { name: 'gone', writable: false, reachable: false },
 ] });
 const top = await ask({ folder: 'Videos' });
-assert.deepEqual(top.json, { folder: 'Videos', path: '', truncated: false, entries: [
+assert.deepEqual(top.json, { folder: 'Videos', path: '', truncated: false, cannotWrite: 'read-only', entries: [
   { name: 'day 1', kind: 'directory' }, { name: 'raw', kind: 'directory' }, { name: '.hidden', kind: 'directory' },
   { name: 'clip 2.MOV', kind: 'video', size: 4 }, { name: 'clip 10.mp4', kind: 'video', size: 4 },
   { name: 'logo.svg', kind: 'svg', size: 4 }, { name: 'voice.wav', kind: 'audio', size: 4 },
@@ -77,7 +77,7 @@ assert.deepEqual([(await ask({ folder: 'gone' })).status, (await ask({ folder: '
 // Everybody else is refused, and nothing can be sent there.
 for (const query of [{}, { folder: 'Videos' }] as Record<string, string>[]) assert.equal((await ask(query, member)).status, 403);
 assert.equal((await call(APPROVED_FOLDERS_PATH)).status, 401);
-assert.equal((await call(APPROVED_FOLDERS_PATH, { token: admin, body: {} })).status, 403);
+assert.equal((await call(APPROVED_FOLDERS_PATH, { token: member, body: { folder: 'Фильмы 2', path: '', name: 'mine' } })).status, 403);
 
 // What the storage and the import use.
 assert.equal(await resolveApproved('Videos', 'raw'), join(Videos, 'day 1/raw'));
@@ -91,6 +91,37 @@ symlinkSync('../not-approved', join(films!, 'link'));
 symlinkSync('../not-approved/made-through-a-link', join(films!, 'dangling'));
 for (const path of ['link/new.mp4', 'dangling', 'two/new']) await refused(resolveApproved('Фильмы 2', path, { write: true }), 'not_found');
 await refused(resolveApproved('Фильмы 2', '../x', { write: true }), 'invalid_request');
+
+// ── A new folder ──
+{
+  const make = async (folder: string, path: string, name: unknown) => {
+    const answer = await call(APPROVED_FOLDERS_PATH, { token: admin, body: { folder, path, name } });
+    assert(!answer.text.includes(TEST_ROOT), answer.text);
+    return [answer.status, answer.status === 200 ? answer.json : answer.json.code];
+  };
+  assert.deepEqual(await make('Фильмы 2', '', 'Проекты'), [200, { folder: 'Фильмы 2', path: 'Проекты' }]);
+  assert.deepEqual(await make('Фильмы 2', '/Проекты/', '2026 #1'), [200, { folder: 'Фильмы 2', path: 'Проекты/2026 #1' }]);
+  assert.deepEqual(names(await ask({ folder: 'Фильмы 2', path: 'Проекты' })), ['2026 #1']);
+  assert.deepEqual(await make('Фильмы 2', '', 'Проекты'), [409, 'conflict']);
+  for (const name of ['', ' ', '.', '..', 'a/b', '../x', 'a\\b', 'a\nb', 'x'.repeat(256), 7]) assert.deepEqual(await make('Фильмы 2', '', name), [400, 'invalid_request'], String(name));
+  for (const path of ['link', 'missing', 'dangling']) assert.deepEqual(await make('Фильмы 2', path, 'x'), [404, 'not_found'], path);
+  assert.deepEqual(await make('Фильмы 2', '..', 'x'), [400, 'invalid_request']);
+  assert.deepEqual(await make('Videos', '', 'x'), [403, 'forbidden']);
+}
+
+// ── What belongs to somebody else ──
+if (process.getuid?.() !== 0) {
+  mkdirSync(join(films!, 'theirs'), { mode: 0o555 });
+  assert.equal((await ask({ folder: 'Фильмы 2', path: 'theirs' })).json.cannotWrite, 'owner');
+  assert.equal((await ask({ folder: 'Фильмы 2' })).json.cannotWrite, undefined);
+  for (const path of ['theirs', 'theirs/new']) await refused(resolveApproved('Фильмы 2', path, { write: true }), 'unavailable', /number 1000/);
+  assert.equal((await call(APPROVED_FOLDERS_PATH, { token: admin, body: { folder: 'Фильмы 2', path: 'theirs', name: 'x' } })).status, 503);
+}
+
+// Round in a circle, and out of the folder and back in again.
+symlinkSync('circle', join(films!, 'circle'));
+symlinkSync('../Фильмы 2/many', join(films!, 'outside'));
+for (const path of ['circle', 'outside']) assert.equal((await ask({ folder: 'Фильмы 2', path })).status, 404, path);
 
 // More than one answer has.
 mkdirSync(join(films!, 'many'));
@@ -113,6 +144,24 @@ assert.equal(isDiskMissing(after, '/folders/nas', '/mnt/my nas'), false);
 assert.equal(isDiskMissing(before, '/folders/other', ''), false);
 assert.equal(isDiskMissing('', '/folders/nas', '/mnt/my nas'), false);
 assert.deepEqual((await approvedFolders()).map(({ reachable }) => reachable), [true, true, false]);
+
+// A NAS further inside: in /mnt, say, where most people have theirs. server/approved-disks.verify.ts mounts real ones.
+approveForTest({ 'Фильмы 2': 'write' }, { 'Фильмы 2': ['nas', 'gone'] });
+for (const name of ['nas', 'nas/left behind']) mkdirSync(join(films!, name));
+symlinkSync('nas', join(films!, 'to the nas'));
+if (process.platform === 'linux') {
+  const listed = (await ask({ folder: 'Фильмы 2' })).json.entries as ApprovedFolderEntry[];
+  assert.deepEqual(listed.filter(({ reachable }) => reachable === false), [{ name: 'nas', kind: 'directory', reachable: false }]);
+  assert(!listed.some(({ name }) => name === 'to the nas'));
+  for (const path of ['nas', 'nas/left behind', 'to the nas']) {
+    assert.equal((await ask({ folder: 'Фильмы 2', path })).status, 503, path);
+    for (const file of [path, `${path}/new`]) await refused(resolveApproved('Фильмы 2', file, { write: true }), 'unavailable');
+    assert.equal((await call(APPROVED_FOLDERS_PATH, { token: admin, body: { folder: 'Фильмы 2', path, name: 'x' } })).status, 503);
+  }
+  assert.deepEqual(readdirSync(join(films!, 'nas')), ['left behind']);
+  // Not there at all, such as the place of a memory stick that somebody took out.
+  assert.equal((await ask({ folder: 'Фильмы 2', path: 'gone' })).status, 503);
+}
 
 server.close();
 server.closeAllConnections();

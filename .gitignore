@@ -117,3 +117,4 @@ assets/fonts/google/
 /docker/.update-*
 # What docker/folders.sh wrote: the folders of this machine that the web editor may use
 /docker-compose.folders.yml*
+/docker/.folders-offered

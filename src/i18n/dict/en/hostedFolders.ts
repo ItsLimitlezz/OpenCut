@@ -10,4 +10,11 @@ export default {
   '此文件夹中的内容过多，只显示了前面的部分。': 'There is too much in this folder. Only the first part is shown.',
   '使用所选文件': 'Use selected files',
   '选择此文件夹': 'Choose this folder',
+  '服务器只能读取此文件夹，因为它所在的磁盘是只读的。请选择其他文件夹。': 'The server can only read this folder, because its disk is read-only. Choose another one.',
+  '服务器不能写入此文件夹。它所在的磁盘（例如 exFAT、NTFS 或 Windows 共享）不记录文件属于谁。请选择其他文件夹，或在服务器的 /etc/fstab 中为它加上以下选项，然后重新挂载：': 'The server cannot write into this folder. Its disk, such as exFAT, NTFS or a Windows share, does not know who owns a file. Choose another folder, or add these options for it to /etc/fstab on the server and mount it again:',
+  '服务器可以打开此文件夹，但不能写入，因为它属于其他用户。请选择其中服务器可以写入的文件夹，或在服务器上运行以下命令为它新建一个（请把 … 换成路径的开头）。如果是 NAS，请在 NAS 上更改权限。': 'The server can open this folder but not write into it, because it belongs to somebody else. Choose a folder in it that the server may write into, or make one: run this on the server, and put the beginning of the path in place of the three dots. On a NAS, change the permissions there.',
+  '这里已有同名的文件夹或文件。': 'There is something with this name already.',
+  '不能使用这个名称。': 'This name is not possible.',
+  '磁盘已满。': 'The disk is full.',
+  '创建': 'Create',
 };

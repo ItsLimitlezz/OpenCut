@@ -126,7 +126,7 @@ export function routeTable(parts: RouteParts): readonly RoutePolicy[] {
     },
     { methods: READ, path: /^\/api\/system-fonts$/, authorize: () => [] },
     { methods: ['GET', 'POST'], path: new RegExp(`^${SERVER_UPDATE_PATH}$`), json: true, authorize: requireAdmin, handle: handleServerUpdate },
-    { methods: ['GET'], path: new RegExp(`^${APPROVED_FOLDERS_PATH}$`), authorize: requireAdmin, handle: handleApprovedFolders },
+    { methods: ['GET', 'POST'], path: new RegExp(`^${APPROVED_FOLDERS_PATH}$`), json: true, authorize: requireAdmin, handle: handleApprovedFolders },
     ...ADMIN_ROUTES,
   ];
 }

@@ -4,6 +4,7 @@
 # It does steps 2 to 4 of docker/WEB.md for a server at home, and turns on the update button. It can be run
 # again after an error: it goes on where it stopped, and keeps the settings and everything in the library.
 # Optional: OCC_DIR=<folder for the program>, OCC_WEB_HOST=<name or number at which people reach the server>.
+# It also lets administrators choose folders of this computer in the editor. OCC_USUAL_FOLDERS=none turns that off.
 set -eu
 
 REPOSITORY=https://github.com/ItsLimitlezz/ctd-edit-studio.git

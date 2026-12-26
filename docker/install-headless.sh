@@ -39,6 +39,11 @@ if [ -n "$download" ]; then
   ./docker/server-image.sh --download "$(compose config --images server)"
   image='--no-build --pull never'
 fi
+if [ -n "$web" ]; then
+  # So that nobody has to approve a folder in a terminal first. This does something only once.
+  ./docker/folders.sh usual || echo 'The usual folders are not approved. The server works without them.' >&2
+  [ ! -f docker-compose.folders.yml ] || folders='-f docker-compose.folders.yml'
+fi
 # shellcheck disable=SC2086
 set -- $image
 # A container that is still failing would make this run fail too, even when its cause is fixed.
