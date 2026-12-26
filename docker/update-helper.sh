@@ -26,6 +26,8 @@ building=
 error=
 
 compose() {
+  # Looks each time, because somebody can approve the first folder while this runs: docker/folders.sh.
+  [ ! -f docker-compose.folders.yml ] || set -- -f docker-compose.folders.yml "$@"
   docker compose -f docker-compose.headless.yml -f docker-compose.web.yml "$@"
 }
 

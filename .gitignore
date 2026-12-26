@@ -115,3 +115,5 @@ assets/fonts/google/
 # What docker/upgrade-headless.sh remembers on a server
 /docker/.upgrade-state*
 /docker/.update-*
+# What docker/folders.sh wrote: the folders of this machine that the web editor may use
+/docker-compose.folders.yml*

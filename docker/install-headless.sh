@@ -17,9 +17,12 @@ for option; do
     *) echo "Usage: $0 [--reuse-image | --download] [--agent] [--web]" >&2; exit 2 ;;
   esac
 done
-# shellcheck disable=SC2086 # $agent, $web and $image are several words, or none.
+# The approved folders of this machine: docker/folders.sh.
+folders=
+[ ! -f docker-compose.folders.yml ] || folders='-f docker-compose.folders.yml'
+# shellcheck disable=SC2086 # $agent, $web, $folders and $image are several words, or none.
 compose() {
-  docker compose -f docker-compose.headless.yml $agent $web "$@"
+  docker compose -f docker-compose.headless.yml $agent $web $folders "$@"
 }
 docker compose version > /dev/null 2>&1 || {
   echo 'Docker Compose is missing. On Ubuntu: sudo apt-get install docker-compose-v2. Elsewhere: https://docs.docker.com/compose/install/linux/' >&2

@@ -224,6 +224,40 @@ So this is made for you, your friends or your team. It is not made for strangers
 - **Too many wrong passwords:** after ten, that login has to wait 15 minutes, and after thirty, everybody behind the same internet connection. Windows that are open go on working. Whoever can see the login page can keep somebody out in this way, but not get in.
 - **On a device that is not yours,** log out when you are done. Otherwise you stay logged in until you have not used it for 14 days, and for at most 30.
 
+## Approve folders of the server
+
+The editor sees nothing of the disks of the server, until you approve folders there. Admins can then choose files and folders in them in the editor. Nobody else can. This is for footage that is already on the server, or on a NAS that is mounted on it:
+
+```sh
+./docker/folders.sh add /mnt/nas/Videos
+```
+
+It prints a second command. Run that too, so that the server starts again with the folder. Exports that are running go on afterwards.
+
+| To | Use |
+| --- | --- |
+| let the server also write into a folder | `./docker/folders.sh add /mnt/nas/Videos --writable`. Without it, it only reads. |
+| see what is approved | `./docker/folders.sh list` |
+| take a folder away | `./docker/folders.sh remove /mnt/nas/Videos`. The files stay. |
+
+Everybody sees a folder by the last part of its path, here "Videos". The rest of the path stays on the server. A link in the folder that leads out of it is not followed. The server works as the user with the number 1000, so that user has to be allowed to open the folder, and to write into it if you add `--writable`. You cannot approve `/`, or a folder that contains this program and its settings.
+
+### A folder on a NAS
+
+Mount the NAS on the server itself, with a line in `/etc/fstab`, and approve the folder at which it is mounted. For example, with the option `nofail`, so that the machine also starts without the NAS:
+
+```
+nas:/volume1/media  /mnt/nas  nfs  nofail,_netdev  0  0
+```
+
+- **If the NAS is off when the server starts,** the server starts anyway. The folder is shown as "Not reachable now" until the NAS is mounted, and the server neither reads nor writes there meanwhile.
+- **Once it is mounted,** the folder appears by itself if you approved the folder at which the NAS is mounted, here `/mnt/nas`. A folder further inside, such as `/mnt/nas/Videos`, only appears after `occ_compose restart server`, because Linux tells the container only about the first kind. The script reminds you of this.
+- **With `x-systemd.automount`** in that line, the NAS is only mounted when somebody opens the folder. If it is off then, Docker cannot open the folder and does not start the server at all, not even later. So the script refuses such a folder. Use `nofail` instead. If the NAS is always on and you prefer to start the server by hand after a problem, add `--on-demand`.
+- **After you unplugged a disk and plugged it in again,** use `occ_compose restart server`.
+- **Reading only** is ensured twice: by Docker, and by the server itself. If the NAS is mounted only after the server has started, Docker does not do its part until the next restart. To be sure in any case, mount the NAS with the option `ro`.
+
+`occ_compose` is defined under [Backups](#backups). The approvals are in the file `docker-compose.folders.yml`, which updates keep. The files in approved folders are not in your backups.
+
 ## Update
 
 ### With a button in the editor
@@ -255,13 +289,14 @@ Always add `--web`, also when another guide says to run `install-headless.sh` or
 
 Make a backup every night on another disk: see [Backup and restore](HEADLESS.md#backup-and-restore). It has all projects and media, the accounts with their passwords, and who may open what. After a restore on a new server everybody has to log in again, and somebody whom you had disabled after the backup is no longer disabled, so look at `occ_server user list`. A library that has accounts keeps its own.
 
-Not in it are the keys of providers, the sign-in of Claude Code, the file `.env` and the certificate. Keep a copy of `.env`. After a move to another server, repeat step 5.
+Not in it are the keys of providers, the sign-in of Claude Code, the file `.env`, the approvals in `docker-compose.folders.yml` and the certificate. Keep a copy of these two files. After a move to another server, repeat step 5.
 
 For the commands in that guide, use these two in place of the ones it defines:
 
 ```sh
 occ_compose() {
-  docker compose -f docker-compose.headless.yml -f docker-compose.web.yml "$@"
+  docker compose -f docker-compose.headless.yml -f docker-compose.web.yml \
+    $([ ! -f docker-compose.folders.yml ] || echo -f docker-compose.folders.yml) "$@"
 }
 occ_server() {
   occ_compose exec -T server occ "$@" < /dev/null
@@ -321,6 +356,8 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 | No connection at home | Is the device in the same network, and not in one for guests? Does `hostname -I` still show the number in `.env`? |
 | The desktop app says that the certificate has expired or belongs to another address | Use the address in `.env`, and check the clock of the device. |
 | *Update server* says that I have to run something first | The helper does not run: `systemctl --user status openchatcut-update`, or [start it](#with-a-button-in-the-editor). |
+| The installer says `error while creating mount source path` or `not a shared or slave mount` | An approved folder is gone or cannot be opened. Mount its disk again, or take it away with `./docker/folders.sh remove`, and run the installer again. |
+| A folder is "Not reachable now" | Is its disk or NAS mounted? `ls` on the server shows it. If it is, use `occ_compose restart server`. If that does not help, the user with the number 1000 may not open it. |
 | `502` | The service is starting or has stopped. `occ_server status` says what is wrong, and `occ_compose logs --tail 50 server` shows its last messages. |
 | The link to choose a password has expired or was used | `occ_server user reset <login>` prints a new one. |
 | An empty page, or an error about SSL, at another address of the server | The editor answers only at the address in `.env`. Use that one. |
@@ -329,7 +366,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 
 ## How it is protected
 
-Everything goes through [Caddy](https://caddyserver.com), a second container that encrypts the connection. It is the only one that others can reach, and it passes on only what is meant for the editor. The address for machine keys and for the operator stays closed, as without `--web`. Passwords are stored as scrypt hashes, and sessions and links only as checksums.
+Everything goes through [Caddy](https://caddyserver.com), a second container that encrypts the connection. It is the only one that others can reach, and it passes on only what is meant for the editor. The address for machine keys and for the operator stays closed, as without `--web`. The container has only the disks that Docker gives it and the [folders that you approve](#approve-folders-of-the-server). Passwords are stored as scrypt hashes, and sessions and links only as checksums.
 
 With `--web` the service itself can reach the internet and your local network, because agents, generation and online media need that. Without it, [it cannot](HEADLESS.md#model-providers).
 

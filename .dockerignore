@@ -27,6 +27,7 @@ assets/fonts/google
 
 docker/.upgrade-state*
 docker/.update-*
+docker-compose.folders.yml*
 
 # Private/editor workspace files
 .claude
