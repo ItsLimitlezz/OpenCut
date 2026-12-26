@@ -7,7 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isSafeUploadName, resolveUploadFile } from '../media-dir.ts';
-import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
+import { ffmpegBin, ffprobeBin, mediaToolEnv } from '../media-binaries.ts';
 import { formatTimeLabel } from '../frame-grid.ts';
 import { readVideoSample } from '../last-video-frame.ts';
 import { observationSheet } from '../observation-grid.ts';
@@ -80,7 +80,7 @@ function uploadNameFromSrc(src: string): string | null {
 
 function runProcess(command: string, args: string[], timeoutMs = PROCESS_TIMEOUT_MS): Promise<ProcessResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: mediaToolEnv(command) });
     let stdout = '';
     let stderr = '';
     const timer = setTimeout(() => {

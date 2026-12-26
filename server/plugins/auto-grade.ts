@@ -2,7 +2,7 @@ import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
-import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
+import { ffmpegBin, ffprobeBin, mediaToolEnv } from '../media-binaries.ts';
 import { resolveHwDecodeArgs } from '../media-acceleration.ts';
 import { isSafeUploadName, resolveUploadFile } from '../media-dir.ts';
 import {
@@ -54,7 +54,7 @@ function readJson(req: IncomingMessage): Promise<unknown> {
 
 function runCapture(command: string, args: string[], timeoutMs = PROCESS_TIMEOUT_MS): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: mediaToolEnv(command) });
     let stdout = '';
     let stderr = '';
     let settled = false;
