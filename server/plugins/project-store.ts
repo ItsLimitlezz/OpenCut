@@ -148,7 +148,7 @@ export async function setStoredEntry(key: string, value: unknown): Promise<void>
 
 
 /** All or nothing, and against the list of projects as it is at that moment. */
-function purgeProjectLocked(id: string): void {
+function purgeProjectLocked(id: string, alongside?: (store: AtomicProjectStore) => void): void {
   const projects = sqliteImmediateTransaction((store) => {
     const deleted = parseDeletedProjects(store.readEntry(DELETED_PROJECTS_KV_KEY));
     store.writeEntry(DELETED_PROJECTS_KV_KEY, { ...deleted, [id]: Date.now() });
@@ -158,9 +158,21 @@ function purgeProjectLocked(id: string): void {
       ? value.filter((item) => !isProjectStoreRecord(item) || item.id !== id)
       : [];
     store.writeEntry('projects', listed);
+    alongside?.(store);
     return listed;
   });
   indexStoreKey('projects', projects);
+  removeStoreKey(`chat:${id}`);
+  removeStoreKey(`project:${id}`);
+}
+
+/** Deletes a project for good. What `alongside` writes is there exactly if the project is not. */
+export async function purgeStoredProject(projectId: string, alongside: (store: AtomicProjectStore) => void): Promise<void> {
+  if (!VALID_PROJECT_ID.test(projectId)) throw new Error('invalid project id');
+  await serializeProjectStore(async () => {
+    await initializeSqliteProjectStore();
+    purgeProjectLocked(projectId, alongside);
+  });
 }
 
 export async function deleteStoredEntry(key: string): Promise<void> {
@@ -175,8 +187,6 @@ export async function deleteStoredEntry(key: string): Promise<void> {
     if (projectId) {
       if (!VALID_PROJECT_ID.test(projectId)) throw new Error('invalid project id');
       purgeProjectLocked(projectId);
-      removeStoreKey(`chat:${projectId}`);
-      removeStoreKey(`project:${projectId}`);
     } else {
       await sqliteDeleteEntry(key);
       removeStoreKey(key);

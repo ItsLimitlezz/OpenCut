@@ -13,7 +13,7 @@ import type { Conflict } from './sessionState';
 
 function titleOf(conflict: Conflict, t: ReturnType<typeof useT>): string {
   if (conflict.cause === 'changed') return t('此工程已在别处更改');
-  if (conflict.cause === 'access') return t('你已无法编辑此工程');
+  if (conflict.cause === 'access') return conflict.isDeleted ? t('此工程已被删除') : t('你已无法编辑此工程');
   return conflict.writer.isYou
     ? t('你正在另一个窗口中编辑此工程')
     : t('{name} 正在编辑此工程', { name: conflict.writer.name });
@@ -59,6 +59,7 @@ export function ConflictDialog({ conflict, projectName, refresh }: {
         <b id="cc-conflict-title" style={{ fontSize: 14 }}>{titleOf(conflict, t)}</b>
         <span style={{ color: theme.textDim, fontSize: 12.5, lineHeight: 1.6 }}>
           {t('你有改动尚未保存到服务器。它们仍保存在此浏览器中。请选择如何处理。')}
+          {conflict.cause === 'access' && conflict.isDeleted && <><br />{t('若要保留，请尽快另存为副本：工程从回收站中彻底删除一天后，服务器会删除它的媒体文件。')}</>}
         </span>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
           <NoteButton disabled={busy} onClick={() => session.hideConflict()}>{t('稍后决定')}</NoteButton>

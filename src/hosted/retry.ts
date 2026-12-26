@@ -8,7 +8,9 @@ export const LONGEST_RETRY_MS = RETRY_MS.at(-1)!;
 /** How long to wait after so many failures in a row. */
 export const retryAfter = (failures: number): number => RETRY_MS[Math.min(failures, RETRY_MS.length) - 1]!;
 
-export const codeOf = (error: unknown): string => (error instanceof OperationError ? error.code : 'internal');
+/** `deleted` is not a code of the server: it says so in the details of not_found. */
+export const codeOf = (error: unknown): string => (
+  !(error instanceof OperationError) ? 'internal' : error.code === 'not_found' && error.details.deleted ? 'deleted' : error.code);
 /** For the person. The server speaks of keys and scopes, and the browser of a failed fetch. */
 export function messageOf(error: unknown): string {
   const code = codeOf(error);

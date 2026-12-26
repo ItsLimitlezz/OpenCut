@@ -1,6 +1,7 @@
 // The one gate every client passes: scope, arguments and project access are
 // checked here, before an operation runs, so no transport can skip a rule.
 import { randomUUID } from 'node:crypto';
+import { listExternalProjects, purgedProjectIds } from '../external-agent/projects.ts';
 import { getStoredEntry } from '../plugins/project-store.ts';
 import { SQLITE_BUSY } from '../storage/sqlite-store.ts';
 import {
@@ -29,6 +30,9 @@ async function projectExists(projectId: string): Promise<boolean> {
     project !== null && typeof project === 'object' && project.id === projectId && !project.deletedAt
   ));
 }
+
+const wasDeleted = async (projectId: string): Promise<boolean> => (
+  (await listExternalProjects(true)).some(({ id }) => id === projectId) || (await purgedProjectIds()).includes(projectId));
 
 const scopesOf = ({ scope, otherScope }: Operation): readonly Scope[] => (otherScope ? [scope, otherScope] : [scope]);
 
@@ -79,7 +83,8 @@ export function createDispatcher(operations: readonly Operation[]): Dispatcher {
     if ((principal.projectId !== undefined && principal.projectId !== projectId) || principal.projectIds?.has(projectId) === false) {
       throw new ApiError('forbidden', 'This key is limited to another project.');
     }
-    if (!await projectExists(projectId)) throw new ApiError('not_found', `No project ${projectId}.`);
+    // The caller may have it open, and has to hear that it was deleted. Also from the trash it can come back.
+    if (!await projectExists(projectId)) throw new ApiError('not_found', `No project ${projectId}.`, await wasDeleted(projectId) ? { deleted: true } : undefined);
   }
 
   return {

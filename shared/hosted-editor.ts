@@ -73,6 +73,40 @@ export interface ApprovedFolderListing extends ApprovedPath {
   readonly truncated: boolean;
 }
 
+/**
+ * For an admin: GET answers { files } with every UnusedMedia, POST with { names } deletes those of them that still
+ * nothing uses and answers a MediaCleanupResult.
+ */
+export const MEDIA_CLEANUP_PATH = '/api/media-cleanup';
+
+/** A file on the server that no project, version, job, proposal or extension uses, and that is older than a day. */
+export interface UnusedMedia {
+  readonly name: string;
+  readonly bytes: number;
+  readonly mtimeMs: number;
+  /** Only the name of a file elsewhere on the server, which stays. */
+  readonly isReference?: boolean;
+}
+
+export interface MediaCleanupResult {
+  readonly deleted: number;
+  readonly bytes: number;
+  /** In use by now. */
+  readonly kept: number;
+  readonly failed: number;
+}
+
+/** GET answers { projects } with the TrashedProject of everybody who asks. POST with { projectId } deletes one of them for good. */
+export const TRASH_PATH = '/api/trash';
+
+export interface TrashedProject {
+  readonly id: string;
+  readonly name: string;
+  readonly deletedAt: number;
+  /** An owner or an admin. */
+  readonly mayPurge: boolean;
+}
+
 /** Header that names the project of a request whose address does not. */
 export const PROJECT_HEADER = 'x-openchatcut-project';
 

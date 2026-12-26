@@ -9,6 +9,7 @@ import { derivativeQueue } from '../derivative-queue.ts';
 import { directoryMediaKind } from '../directory-watch-import.ts';
 import { scrubInternalPaths } from '../error-scrub.ts';
 import { ApiError } from '../headless/contract.ts';
+import { purgedMediaOf } from '../headless/purged-media.ts';
 import { lightCopy, lightCopyFile, type LightProfile } from '../headless/previews.ts';
 import { isClientStreamAbort, resolveOrHydrateUploadFile, resolveUploadFile, serveDiskFile, uploadNameOfSource } from '../media-dir.ts';
 import { sendJson } from '../plugins/export-http.ts';
@@ -29,8 +30,10 @@ async function projectsWith({ accounts, session: { user } }: WebCall, name: stri
   if (!name) throw notFound();
   if (user.isAdmin) return [];
   const projectId = await projectWithMedia(accounts, user, name, scope);
-  if (!projectId) throw notFound();
-  return [projectId];
+  if (projectId) return [projectId];
+  // Still open in a window, although its project was deleted.
+  if (scope !== 'upload' && (await purgedMediaOf(user.id)).has(name)) return [];
+  throw notFound();
 }
 
 const addressedName = ({ url }: WebCall) => uploadNameOfSource(url.pathname);

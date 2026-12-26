@@ -30,6 +30,7 @@ export function accountsOf(grants: Grants): Accounts {
     sessionFor: unused,
     roleIn: (user, projectId) => (user.isAdmin ? 'owner' : grants.get(user.id)?.get(projectId) ?? null),
     projectsOf: (user) => new Set(grants.get(user.id)?.keys()),
+    peopleOf: unused,
     grantCreated: unused,
     forgetProject: unused,
     close: unused,
