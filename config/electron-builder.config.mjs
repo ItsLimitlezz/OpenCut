@@ -77,8 +77,8 @@ export default {
   compression: 'maximum',
   publish: [{
     provider: 'github',
-    owner: '0xsline',
-    repo: 'OpenChatCut',
+    owner: 'ItsLimitlezz',
+    repo: 'OpenCut',
     channel: updateChannel,
   }],
   files: [

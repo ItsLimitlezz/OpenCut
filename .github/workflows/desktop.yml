@@ -1,4 +1,5 @@
-# Desktop release workflow. It only runs when manually dispatched.
+# Desktop release workflow. It runs when manually dispatched, or when a commit is pushed to the branch
+# `installers`: that only builds and smoke-tests the installers, for trying a version before its release.
 # Run it against a branch to build Actions artifacts, or against a v* tag to
 # publish a GitHub Release with installers and SHA-256 checksums.
 # GitHub automatically adds source archives to every release.
@@ -6,6 +7,9 @@ name: desktop
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - installers
 
 permissions:
   contents: read
@@ -17,6 +21,7 @@ concurrency:
 jobs:
   validate:
     name: Validate
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -51,6 +56,7 @@ jobs:
   package:
     name: Package ${{ matrix.name }}
     needs: validate
+    if: ${{ !cancelled() && needs.validate.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
