@@ -2,7 +2,7 @@
 // folder, what is refused, and that the installer brings it along.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
@@ -19,26 +19,42 @@ const LOG = join(root, 'calls');
 writeFileSync(join(bin, 'docker'), `#!/bin/sh
 echo "$*" >> '${LOG}'
 case " $* " in
+  *" --images "*) echo the-image ;;
   *" config "*) [ -z "\${BROKEN-}" ] ;;
+  *" image inspect "*) [ -n "\${HAS_IMAGE-}" ] ;;
+  *" run "*" type=bind,"*"\${BAD_MOUNT-no such}"*) echo 'not a shared or slave mount' >&2; exit 125 ;;
   *" --quiet server "*) echo "\${CONTAINER-}" ;;
   *"{{.Service}}"*) echo "\${SERVICES-server}" ;;
   *"{{json .Config.Env}}"*) echo "\${KEYS-[]}" ;;
   *" ps "*) echo healthy ;;
 esac
 `);
-// MOUNTS has "<target> <folder on its disk> <type> <propagation> <options>" for each, the last on top.
-writeFileSync(join(bin, 'findmnt'), `#!${process.execPath}
-const args = process.argv.slice(2);
-const of = (name) => args[args.indexOf(name) + 1];
-const mounts = process.env.MOUNTS.split('\\n').map((line) => line.split(' ')).map(([TARGET, FSROOT, FSTYPE, PROPAGATION, OPTIONS]) => ({ TARGET, FSROOT, FSTYPE, PROPAGATION, OPTIONS }));
-const isIn = ({ TARGET }, path) => TARGET === '/' || (path + '/').startsWith(TARGET + '/');
-const longest = args.includes('--target') && Math.max(...mounts.filter((mount) => isIn(mount, of('--target'))).map(({ TARGET }) => TARGET.length));
-const found = args.includes('--types') ? mounts.filter(({ FSTYPE }) => FSTYPE === of('--types'))
-  : mounts.filter((mount) => isIn(mount, of('--target')) && mount.TARGET.length === longest);
-for (const mount of found) console.log(mount[of('--output')]);
-process.exitCode = found.length ? 0 : 1;
+// MOUNTS has "<target> <folder on its disk> <type> <propagation> <options> <disk>" for each, the last on top.
+writeFileSync(join(bin, 'findmnt'), `#!/bin/sh
+while [ $# -gt 0 ]; do
+  case "$1" in --output) export OUT="$2"; shift ;; --target) export AT="$2"; shift ;; --types) export TYPES="$2"; shift ;; --fstab) printf '%s\\n' "\${FSTAB-}"; exit ;; esac
+  shift
+done
+printf '%s\\n' "$MOUNTS" | awk '
+  BEGIN { out = ENVIRON["OUT"]; at = ENVIRON["AT"] "/"; types = ENVIRON["TYPES"]; no = types ~ /^no/; if (no) types = substr(types, 3) }
+  { split($0, field, " "); field["TARGET"] = $1; field["FSROOT"] = $2; field["FSTYPE"] = $3; field["PROPAGATION"] = $4; field["OPTIONS"] = $5; field["MAJ:MIN"] = $6 == "" ? $1 : $6 }
+  types != "" { if ((index("," types ",", "," $3 ",") > 0) != no) found = found field[out] "\\n"; next }
+  $1 == "/" || index(at, $1 "/") == 1 { if (length($1) > longest) found = ""; if (length($1) >= longest) { longest = length($1); found = found field[out] "\\n" } }
+  END { printf "%s", found; exit found == "" }'
 `);
-for (const name of ['docker', 'findmnt']) chmodSync(join(bin, name), 0o755);
+// Two people have an account, one of them somewhere else if HOME_OF_ANA says so. OWNER owns every folder.
+writeFileSync(join(bin, 'getent'), `#!/bin/sh
+printf 'root:x:0:0::/root:/bin/sh\\ndaemon:x:1:1::${media}:/bin/false\\nana:x:1001:1001::%s:/bin/sh\\n' "\${HOME_OF_ANA-$HOME}"
+`);
+writeFileSync(join(bin, 'uname'), '#!/bin/sh\necho "${KERNEL-6.8.0-generic}"\n');
+writeFileSync(join(bin, 'stat'), `#!/bin/sh
+case "$2" in %u) echo "\${OWNER-1000}" ;; %A) echo "\${HOME_RIGHTS-drwxr-x---}" ;; esac
+`);
+writeFileSync(join(bin, 'setfacl'), `#!/bin/sh
+echo "setfacl $*" >> '${LOG}'
+[ -n "\${HAS_ACL-}" ]
+`);
+for (const name of ['docker', 'findmnt', 'getent', 'uname', 'stat', 'setfacl']) chmodSync(join(bin, name), 0o755);
 
 const DISK = '/ / ext4 shared rw';
 function run(script, args, { cwd = root, ...env } = {}) {
@@ -65,10 +81,10 @@ function approved() {
   const known = JSON.parse(plain(server.environment.OPENCHATCUT_FOLDERS));
   assert.equal(known.length, server.volumes.length);
   return server.volumes.map(({ type, source, target, read_only, bind }, index) => {
-    const { name, writable, unmounted } = known[index];
+    const { name, writable, unmounted, disks } = known[index];
     assert.deepEqual([type, plain(target), read_only], ['bind', `/folders/${name}`, !writable]);
     assert.equal(bind.create_host_path, true, 'a missing folder would stop the server');
-    return { source: plain(source), name, writable, unmounted, later: bind.propagation ?? null };
+    return { source: plain(source), name, writable, unmounted, disks, later: bind.propagation ?? null };
   });
 }
 const folder = (...parts) => {
@@ -165,6 +181,112 @@ assert.deepEqual([mine.status, /Only the person/.test(mine.stderr)], [1, true]);
 assert.equal(readFileSync(FILE, 'utf8'), kept);
 assert.equal(add(nas, automatic, '--on-demand').unmounted, nas);
 assert.equal(add(nas, mounted('fuse.rclone', { options: 'rw,allow_other' })).later, 'rslave');
+
+// Where disks belong below an approved folder, those of /etc/fstab and those that are there now, but not those of Docker.
+assert.deepEqual(add(nas, { MOUNTS: `${DISK}\n${nas}/my "disk" / ext4 shared rw\n${nas}/overlay / overlay shared rw`.replaceAll('my "disk"', 'my"disk"'), FSTAB: `/\n${nas}/away\n${nas}\n${nas}2/other\nnone` }).disks, ['away', 'my"disk"']);
+
+// Docker tries a folder before the server gets it, if there is an image to try it with.
+{
+  const kept = readFileSync(FILE, 'utf8');
+  const tried = works(['add', nas], { HAS_IMAGE: 'yes' }).calls.find((call) => call.startsWith('run '));
+  assert.equal(tried, `run --rm --network none --entrypoint true --mount type=bind,"source=${nas}",target=/tried,bind-propagation=rslave the-image`);
+  const { status, stderr } = folders(['add', folder('bad')], { HAS_IMAGE: 'yes', BAD_MOUNT: '/bad"' });
+  assert.equal(status, 1);
+  assert.match(stderr, /not a shared or slave[^]*nothing has changed/);
+  assert.doesNotMatch(readFileSync(FILE, 'utf8'), /\/bad'/);
+  assert(kept);
+}
+
+// ── The usual places ──
+{
+  const OFFERED = join(checkout, 'docker/.folders-offered');
+  let people = 0;
+  /** A computer on which nothing is approved yet, with a person, and disks at two places. */
+  const computer = () => {
+    for (const path of [FILE, OFFERED, join(checkout, '.env')]) rmSync(path, { force: true });
+    const HOME = folder(`home-${people += 1}`);
+    const places = ['mnt', 'media'].map((name) => folder(`computer-${people}`, name));
+    return { HOME, own: join(HOME, 'CTD Projects'), places, env: { HOME, OCC_USUAL_FOLDERS: [...places, join(media, 'not there')].join(':') } };
+  };
+  const list = () => (existsSync(FILE) ? approved().map(({ source, writable }) => `${writable ? 'rw' : 'ro'} ${source}`) : []);
+
+  // They come first and can be written. What somebody approved before stays as it is.
+  let { HOME, own, places: [mnt, disks], env } = computer();
+  works(['add', nas]);
+  const usual = works(['usual'], env);
+  assert.deepEqual(list(), [own, mnt, disks].map((path) => `rw ${path}`).concat(`ro ${nas}`));
+  assert.equal(approved()[1].later, 'rslave', 'a disk that comes later appears');
+  assert.match(usual.stderr, /administrators can now choose/);
+  assert.doesNotMatch(usual.calls.join('\n'), /setfacl/, 'the server is this user');
+  // Once: again nothing happens, and what somebody took away or changed stays that way. A place that is new comes.
+  works(['remove', mnt]);
+  works(['add', disks]);
+  rmSync(own, { recursive: true });
+  const later = folder('later');
+  assert.equal(works(['usual'], env).stderr, '');
+  assert.deepEqual(list(), [`rw ${own}`, `ro ${nas}`, `ro ${disks}`]);
+  assert(!existsSync(own));
+  works(['usual'], { ...env, OCC_USUAL_FOLDERS: `${env.OCC_USUAL_FOLDERS}:${later}` });
+  assert.deepEqual(list(), [`rw ${own}`, `ro ${disks}`, `rw ${later}`, `ro ${nas}`]);
+  works(['remove', later]);
+  // Also when the last one is gone, and the file with it.
+  for (const path of [own, nas, disks]) works(['remove', path]);
+  assert.equal(works(['usual'], env).stderr, '');
+  assert.deepEqual(list(), []);
+
+  // Turned off, for this time and for later.
+  for (const [setting, off] of [['', { OCC_USUAL_FOLDERS: 'none' }], ['OCC_WEB_HOST=x\nOCC_USUAL_FOLDERS=none\n', {}]]) {
+    ({ HOME, own } = computer());
+    writeFileSync(join(checkout, '.env'), setting);
+    works(['usual'], { HOME, ...off });
+    assert.deepEqual([list(), existsSync(own)], [[], false]);
+    assert.deepEqual(readFileSync(OFFERED, 'utf8').trim().split('\n'), [own, '/mnt', '/media']);
+  }
+
+  // Never the home folder of somebody, on whatever way it is there: directly, or because its disk is there once more.
+  for (const [where, more] of [
+    ['directly', ({ places: [place] }) => ({ HOME_OF_ANA: folder(place.slice(media.length), 'people/ana') })],
+    ['its disk', ({ HOME: home, places: [place] }) => ({ MOUNTS: `${DISK} d1\n${home} /@home btrfs shared rw d2\n${place}/all / btrfs shared rw d2` })],
+    ['Windows', () => ({ KERNEL: '6.6.0-microsoft-standard-WSL2' })],
+  ]) {
+    const next = computer();
+    const { stderr } = works(['usual'], { ...next.env, ...more(next) });
+    assert.match(stderr, /home folder in it/, where);
+    assert(!list().includes(`rw ${next.places[0]}`) && list().includes(`rw ${next.own}`), where);
+  }
+  // The same disk, but not that part of it.
+  ({ HOME, places: [mnt], env } = computer());
+  works(['usual'], { ...env, MOUNTS: `${DISK} d1\n${HOME} /@home btrfs shared rw d2\n${mnt}/films /@films btrfs shared rw d2` });
+  assert(list().includes(`rw ${mnt}`));
+
+  // Nor a place in which somebody lets the server only read, or that holds the program, or that Docker refuses.
+  ({ own, places: [mnt, disks], env } = computer());
+  works(['add', folder(mnt.slice(media.length), 'films')]);
+  assert.match(works(['usual'], env).stderr, /approved for reading only: .*films/);
+  assert.deepEqual(list(), [own, disks].map((path) => `rw ${path}`).concat(`ro ${mnt}/films`));
+  works(['remove', join(mnt, 'films')]);
+  works(['usual'], env);
+  assert(!list().includes(`rw ${mnt}`), 'taking something away gives nothing');
+  ({ own, places: [mnt, disks], env } = computer());
+  works(['usual'], { ...env, OCC_USUAL_FOLDERS: `${join(root, 'work')}:${disks}` });
+  assert.deepEqual(list(), [own, disks].map((path) => `rw ${path}`));
+  ({ own, places: [mnt, disks], env } = computer());
+  works(['usual'], { ...env, HAS_IMAGE: 'yes', BAD_MOUNT: `${mnt}"` });
+  assert.deepEqual(list(), [own, disks].map((path) => `rw ${path}`));
+  works(['usual'], env);
+  assert(list().includes(`rw ${mnt}`), 'the next time it can work');
+
+  // Somebody who is not the user of the server gets a folder that both can use, or hears what to do.
+  const rights = (path) => (statSync(path).mode & 0o777).toString(8);
+  ({ own, env } = computer());
+  assert(works(['usual'], { ...env, OWNER: '1001', HAS_ACL: 'yes' }).calls.includes(`setfacl -m u:1000:rwx,d:u:1000:rwx,d:u:1001:rwx ${own}`));
+  ({ own, env } = computer());
+  works(['usual'], { ...env, OWNER: '1001' });
+  assert.match(rights(own), /7$/);
+  ({ own, env } = computer());
+  assert.match(works(['usual'], { ...env, OWNER: '1001', HOME_RIGHTS: 'drwxr-xr-x' }).stderr, /sudo chown 1000 '.*CTD Projects'/);
+  assert.match(rights(own), /[^7]$/, 'not for everybody on this computer');
+}
 
 if (spawnSync('shellcheck', ['--version']).status === 0) {
   const scripts = ['folders.sh', 'install-headless.sh'].map((name) => join(import.meta.dirname, name));

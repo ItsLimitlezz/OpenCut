@@ -12,7 +12,7 @@ On a Linux computer, one command does steps 2 to 4 for a server in your own netw
 curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh
 ```
 
-Run it as your normal user, without `sudo`. It ends with a link, where you choose your password. Then go on with [step 5](#5-trust-the-server). If it stops, it says why, and you can run it again. Downloading the image with `docker pull` is not enough: the server also needs its settings, a second container and its storage.
+Run it as your normal user, without `sudo`. It also makes a folder "CTD Projects" in your home folder, and lets admins of the editor use [some places of this computer](#approve-folders-of-the-server). It ends with a link, where you choose your password. Then go on with [step 5](#5-trust-the-server). If it stops, it says why, and you can run it again. Downloading the image with `docker pull` is not enough: the server also needs its settings, a second container and its storage.
 
 For a private network or a public domain, or to decide everything yourself, start here:
 
@@ -226,7 +226,47 @@ So this is made for you, your friends or your team. It is not made for strangers
 
 ## Approve folders of the server
 
-The editor sees nothing of the disks of the server, until you approve folders there. Admins can then choose files and folders in them in the editor. Nobody else can. This is for footage that is already on the server, or on a NAS that is mounted on it:
+Admins can choose files and folders of the server in the editor, such as footage on a NAS. Nobody else can. The editor only sees the places that are approved. These are approved by themselves, for reading and writing, so that you can choose a folder without a terminal:
+
+- **CTD Projects** in the home folder of whoever installed the server. The installer makes it.
+- **mnt** and **media**, which are `/mnt` and `/media`. This is where Linux has other disks, memory sticks and a NAS. A disk that you mount there later appears by itself.
+
+Your home folder itself is never approved by itself, because it has your keys and sign-ins. If the home folder of somebody is on a disk below `/mnt` or `/media`, that place is left out. So is one that has this program in it. [Approve a part of it](#approve-other-folders) yourself then.
+
+This happens once: when you install the server, or with the first [update](#update) that knows it. What you had approved before stays as it is. If you had approved a folder below `/mnt` or `/media` for reading only, that place is left out too, so that the server still cannot write there.
+
+### If you do not want this
+
+Take away what you do not want. No update brings it back:
+
+```sh
+./docker/folders.sh remove /mnt
+./docker/folders.sh remove /media
+./docker/folders.sh remove "$HOME/CTD Projects"
+```
+
+Each prints a second command. Run that once at the end. The files stay.
+
+To have none of them from the start, write `OCC_USUAL_FOLDERS=none` into `.env` before you install or update. With the short way, put it in front of `sh`: `curl … | OCC_USUAL_FOLDERS=none sh`. For other places than `/mnt` and `/media`, write them there instead, separated by colons: `OCC_USUAL_FOLDERS=/srv/films:/data`.
+
+Whoever is an admin in the editor can look into every folder of these places that the server can open, and the server can write into those that belong to the user with the number 1000. So make only people an admin whom you would let use these disks.
+
+### If the server cannot write into a folder
+
+The server works as the user with the number 1000. On most computers this is the first person who got an account there. `id -u` shows your number. If yours is another one, the installer still lets the server write into *CTD Projects*, or says what to do.
+
+The editor says so if you choose a folder into which the server cannot write:
+
+| The folder is | What helps |
+| --- | --- |
+| `/mnt` or `/media` itself, or the top of a new disk | Make a folder for the server there: `sudo install -d -o 1000 -g 1000 "/mnt/disk/CTD Projects"`. Do not give it all of `/mnt`. |
+| a folder of somebody else | The same, in that folder. Or let both use it: `sudo setfacl -R -m u:1000:rwX,d:u:1000:rwX /mnt/disk/films`, from the package `acl`. |
+| on a disk with exFAT or NTFS, or on a Windows share | These do not know who owns a file. Add `uid=1000,gid=1000` to the options of the disk in `/etc/fstab`, and mount it again. |
+| on a NAS with NFS | Change the permissions on the NAS. |
+
+### Approve other folders
+
+For anything else, approve the folder on the server:
 
 ```sh
 ./docker/folders.sh add /mnt/nas/Videos
@@ -240,20 +280,22 @@ It prints a second command. Run that too, so that the server starts again with t
 | see what is approved | `./docker/folders.sh list` |
 | take a folder away | `./docker/folders.sh remove /mnt/nas/Videos`. The files stay. |
 
-Everybody sees a folder by the last part of its path, here "Videos". The rest of the path stays on the server. A link in the folder that leads out of it is not followed. The server works as the user with the number 1000, so that user has to be allowed to open the folder, and to write into it if you add `--writable`. You cannot approve `/`, or a folder that contains this program and its settings.
+Everybody sees a folder by the last part of its path, here "Videos". The rest of the path stays on the server. A link in the folder that leads out of it is not followed. You cannot approve `/`, or a folder that contains this program and its settings. Before the script writes anything down, it lets Docker try the folder, so that one that cannot be mounted does not keep the server from starting.
 
 ### A folder on a NAS
 
-Mount the NAS on the server itself, with a line in `/etc/fstab`, and approve the folder at which it is mounted. For example, with the option `nofail`, so that the machine also starts without the NAS:
+Mount the NAS on the server itself, with a line in `/etc/fstab`. Use a folder below `/mnt`, then you need not approve anything. For example, with the option `nofail`, so that the machine also starts without the NAS:
 
 ```
 nas:/volume1/media  /mnt/nas  nfs  nofail,_netdev  0  0
 ```
 
 - **If the NAS is off when the server starts,** the server starts anyway. The folder is shown as "Not reachable now" until the NAS is mounted, and the server neither reads nor writes there meanwhile.
-- **Once it is mounted,** the folder appears by itself if you approved the folder at which the NAS is mounted, here `/mnt/nas`. A folder further inside, such as `/mnt/nas/Videos`, only appears after `occ_compose restart server`, because Linux tells the container only about the first kind. The script reminds you of this.
-- **With `x-systemd.automount`** in that line, the NAS is only mounted when somebody opens the folder. If it is off then, Docker cannot open the folder and does not start the server at all, not even later. So the script refuses such a folder. Use `nofail` instead. If the NAS is always on and you prefer to start the server by hand after a problem, add `--on-demand`.
-- **After you unplugged a disk and plugged it in again,** use `occ_compose restart server`.
+- **Once it is mounted,** it appears by itself if `/mnt` is approved, or the folder at which the NAS is mounted, here `/mnt/nas`. If you approved only a folder further inside, such as `/mnt/nas/Videos`, that one appears after `occ_compose restart server`, because Linux tells the container only about the first two. The script reminds you of this.
+- **How the server knows that a disk is missing:** without its disk, `/mnt/nas` is an ordinary empty folder. What the server wrote there would fill the wrong disk and disappear once the NAS is back. So the server remembers every disk that it has seen in an approved place, and `folders.sh` tells it those in `/etc/fstab`. If you no longer have such a disk and want to use its folder as an ordinary one, rename the folder, or approve it by itself: `./docker/folders.sh add /mnt/nas --writable`.
+- **A new line in `/etc/fstab`** for a disk that was never mounted while the server ran is the only thing that it cannot know. Mount the disk once before you choose a folder on it.
+- **With `x-systemd.automount`** in that line, the NAS is only mounted when somebody opens the folder. Below an approved `/mnt` this works, and the server starts without the NAS. But if you approve `/mnt/nas` itself and it is off, Docker does not start the server at all, not even later. So the script refuses that. Use `nofail` instead. If the NAS is always on and you prefer to start the server by hand after a problem, add `--on-demand`.
+- **After you unplugged a disk and plugged it in again,** use `occ_compose restart server` if its folder does not appear by itself.
 - **Reading only** is ensured twice: by Docker, and by the server itself. If the NAS is mounted only after the server has started, Docker does not do its part until the next restart. To be sure in any case, mount the NAS with the option `ro`.
 
 `occ_compose` is defined under [Backups](#backups). The approvals are in the file `docker-compose.folders.yml`, which updates keep. The files in approved folders are not in your backups.
@@ -366,7 +408,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 
 ## How it is protected
 
-Everything goes through [Caddy](https://caddyserver.com), a second container that encrypts the connection. It is the only one that others can reach, and it passes on only what is meant for the editor. The address for machine keys and for the operator stays closed, as without `--web`. The container has only the disks that Docker gives it and the [folders that you approve](#approve-folders-of-the-server). Passwords are stored as scrypt hashes, and sessions and links only as checksums.
+Everything goes through [Caddy](https://caddyserver.com), a second container that encrypts the connection. It is the only one that others can reach, and it passes on only what is meant for the editor. The address for machine keys and for the operator stays closed, as without `--web`. The container has only the disks that Docker gives it and the [approved folders](#approve-folders-of-the-server). Passwords are stored as scrypt hashes, and sessions and links only as checksums.
 
 With `--web` the service itself can reach the internet and your local network, because agents, generation and online media need that. Without it, [it cannot](HEADLESS.md#model-providers).
 

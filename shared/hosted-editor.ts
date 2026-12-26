@@ -43,7 +43,10 @@ export interface ServerUpdate {
   readonly jobs: number;
 }
 
-/** For an admin: GET answers { folders } with every ApprovedFolder, and with ?folder=<name>&path=<path> an ApprovedFolderListing. */
+/**
+ * For an admin: GET answers { folders } with every ApprovedFolder, and with ?folder=<name>&path=<path> an ApprovedFolderListing.
+ * POST with an ApprovedPath and a `name` makes a folder there and answers its ApprovedPath.
+ */
 export const APPROVED_FOLDERS_PATH = '/api/approved-folders';
 
 /** A folder on the machine of the server that its operator approved with docker/folders.sh. */
@@ -64,13 +67,22 @@ export interface ApprovedFolderEntry {
   readonly name: string;
   readonly kind: DirectoryImportMediaKind | 'directory';
   readonly size?: number;
+  /** False for the place of a disk or NAS that is away. */
+  readonly reachable?: false;
 }
+
+/**
+ * Why the server cannot write into a folder. owner: it belongs to somebody else. mount: its disk knows no owners, and an
+ * option of the mount decides. read-only: the disk, or the approval.
+ */
+export type FolderWriteProblem = 'owner' | 'mount' | 'read-only';
 
 export interface ApprovedFolderListing extends ApprovedPath {
   /** Folders and media files only. */
   readonly entries: readonly ApprovedFolderEntry[];
   /** There are more than one answer has. */
   readonly truncated: boolean;
+  readonly cannotWrite?: FolderWriteProblem;
 }
 
 /** Header that names the project of a request whose address does not. */

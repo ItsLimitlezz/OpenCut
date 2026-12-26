@@ -21,7 +21,7 @@ occ_server doctor --json
 occ_server tools ls --all --json > headless-tools.json
 ```
 
-The file `docker-compose.folders.yml` is only there if you [approved folders](WEB.md#approve-folders-of-the-server) of this machine. All scripts here use it by themselves.
+The file `docker-compose.folders.yml` is only there if [folders of this machine are approved](WEB.md#approve-folders-of-the-server), which `--web` does with some by itself. All scripts here use it by themselves.
 
 The installer waits for readiness and exits nonzero on failure. To install a newer version later, use the [upgrade script](#upgrade-and-go-back). To start an installed image again without building or pulling, for example after a change to `.env`, use `./docker/install-headless.sh --reuse-image`. This option fails if the image is missing. Do not use it after an update, because the old image may not know the new settings. Keep the same Compose project name across runs. To inspect a failure, use `occ_compose logs --tail 100 server`, or see [Health, status and log](#health-status-and-log) for a service that runs. If the service cannot start, run `occ_compose run --rm --no-deps server doctor --json`.
 

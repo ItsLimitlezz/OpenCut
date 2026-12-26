@@ -3,10 +3,11 @@
 import '../headless/test-library.ts';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { json } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { openBrowser } from '@remotion/renderer';
 import { build } from 'esbuild';
@@ -35,7 +36,8 @@ const server = createServer((req, res) => {
     return;
   }
   // As behind the gate, which has a verify of its own.
-  handleApprovedFolders({ req, url } as WebCall, res).catch((error: ApiError) => {
+  const read = async (from: IncomingMessage) => (from.method === 'POST' ? await json(from) as WebCall['body'] : undefined);
+  read(req).then((body) => handleApprovedFolders({ req, url, body } as WebCall, res)).catch((error: ApiError) => {
     res.writeHead(ERROR_STATUS[error.code], { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: error.code, error: error.message }));
   });
 }).listen(0, '127.0.0.1');
@@ -61,7 +63,7 @@ const shows = (app: App, text: string) => app.until(`document.querySelector('${D
 const rows = (app: App) => app.run<string[]>(`[...document.querySelectorAll('${DIALOG} [aria-busy] button')].map((e) => e.title)`);
 /** With the mouse, in the middle of the button with this name. */
 async function click(app: App, name: string) {
-  const button = `[...document.querySelectorAll('button')].find((e) => (e.getAttribute('aria-label') ?? (e.title || e.innerText)) === ${JSON.stringify(name)})`;
+  const button = `[...document.querySelectorAll('button, input')].find((e) => (e.getAttribute('aria-label') ?? (e.title || e.innerText)) === ${JSON.stringify(name)})`;
   await app.until(`(${button}) && !(${button}).disabled`, name);
   const { x, y } = await app.run<{ x: number; y: number }>(`(() => { const r = (${button}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   for (const type of ['mousePressed', 'mouseReleased']) await app.cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
@@ -79,10 +81,12 @@ try {
   await key(desk, 'Escape');
   assert.equal(await chosen(desk), null);
 
-  const { Videos, Drafts } = approveForTest({ Videos: 'read', Drafts: 'write', NAS: 'read' }) as { Videos: string; Drafts: string };
+  const { Videos, Drafts, mnt } = approveForTest({ Videos: 'read', Drafts: 'write', mnt: 'write', NAS: 'read' }, { mnt: ['away'] }) as { Videos: string; Drafts: string; mnt: string };
   rmSync(join(FOLDERS_DIR, 'NAS'), { recursive: true });
   mkdirSync(join(Videos, 'day 1/raw & more'), { recursive: true });
   mkdirSync(join(Drafts, 'JianYing'));
+  for (const name of ['away', "Ana's"]) mkdirSync(join(mnt, name));
+  chmodSync(join(mnt, "Ana's"), 0o555);
   for (const name of ['b.mp4', 'a.wav', 'notes.txt', 'day 1/c #1.mp4']) writeFileSync(join(Videos, name), 'x'.repeat(2048));
 
   // ── Mouse and keyboard ──
@@ -122,6 +126,36 @@ try {
   assert.deepEqual(await chosen(desk), { folder: 'Videos', path: 'day 1/raw & more' });
   assert.equal(await desk.run(`document.activeElement.innerText`), 'Open folder', 'the focus is back');
 
+  // A folder of its own for the projects, on a disk that somebody chooses. What the server cannot write is explained.
+  await click(desk, 'Open writable');
+  await shows(desk, 'mnt');
+  await click(desk, 'mnt');
+  await shows(desk, 'Not reachable now');
+  if (process.getuid?.() !== 0) {
+    await click(desk, "Ana's");
+    await shows(desk, `sudo install -d -o 1000 -g 1000 '…/mnt/Ana'\\''s/CTD Projects'`);
+    await desk.shoot(process.env.HH_SHOTS, 'folders-not-writable');
+    const buttons = await desk.run<string[]>(`[...document.querySelectorAll('${DIALOG} button:not(:disabled)')].map((e) => e.innerText)`);
+    assert(!buttons.includes('Choose this folder') && !buttons.includes('New folder'), buttons.join());
+    await click(desk, 'Parent folder');
+    await shows(desk, 'away');
+  }
+  await click(desk, 'New folder');
+  await desk.until(`document.activeElement.matches('${DIALOG} input')`, 'the field');
+  await desk.cdp.send('Input.insertText', { text: 'away' });
+  await key(desk, 'Enter');
+  await shows(desk, 'There is something with this name already.');
+  await desk.run(`document.activeElement.select?.()`);
+  await click(desk, 'New folder name');
+  await desk.run(`document.querySelector('${DIALOG} input').select()`);
+  await desk.cdp.send('Input.insertText', { text: 'My projects' });
+  await desk.shoot(process.env.HH_SHOTS, 'folders-new');
+  await key(desk, 'Enter');
+  await shows(desk, 'mnt / My projects');
+  await click(desk, 'Choose this folder');
+  assert.deepEqual(await chosen(desk), { folder: 'mnt', path: 'My projects' });
+  assert(existsSync(join(mnt, 'My projects')));
+
   // ── A controller ──
   const pad = await open('/?ui=handheld', 1920, 1080, true);
   const hands = padHands(pad);
@@ -139,6 +173,15 @@ try {
   await shows(pad, 'Drafts');
   await hands.back();
   assert.equal(await chosen(pad), null);
+  await hands.choose('Open writable');
+  await hands.choose('Drafts', DIALOG);
+  await hands.choose('New folder', DIALOG);
+  await hands.type('cut');
+  await pad.shoot(process.env.HH_SHOTS, 'folders-new-pad');
+  await hands.enter();
+  await shows(pad, 'Drafts / cut');
+  await hands.choose('Choose this folder', DIALOG);
+  assert.deepEqual(await chosen(pad), { folder: 'Drafts', path: 'cut' });
 
   // ── Fingers, and only what may be written ──
   const touch = await open('/?ui=handheld', 1280, 800);
@@ -146,7 +189,7 @@ try {
   const fingers = touchHands(touch);
   await fingers.choose('Open writable');
   await shows(touch, 'Read only');
-  assert.deepEqual(await touch.run(`[...document.querySelectorAll('${DIALOG} [aria-busy] button')].map((e) => e.disabled)`), [true, false, true]);
+  assert.deepEqual(await touch.run(`[...document.querySelectorAll('${DIALOG} [aria-busy] button')].map((e) => e.disabled)`), [true, false, false, true]);
   await fingers.choose('Drafts', DIALOG);
   await fingers.choose('JianYing', DIALOG);
   await shows(touch, 'Drafts / JianYing');

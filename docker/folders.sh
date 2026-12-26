@@ -4,6 +4,7 @@
 #   folders.sh add <path> [--writable] [--on-demand]
 #   folders.sh list
 #   folders.sh remove <path>
+#   folders.sh usual            approves the usual places once. The installer does this: see the end of this file.
 # The approvals are in docker-compose.folders.yml, which the other scripts here use when it is there. They count
 # once the server has a new container, for which this prints the command. See docker/WEB.md.
 # shellcheck disable=SC2030,SC2031 # Each loop over the records has their fields for itself.
@@ -23,7 +24,7 @@ refuse() {
   exit 1
 }
 usage() {
-  say "Usage: $0 add <path> [--writable] [--on-demand] | list | remove <path>"
+  say "Usage: $0 add <path> [--writable] [--on-demand] | list | remove <path> | usual"
   exit 2
 }
 compose() {
@@ -32,7 +33,18 @@ compose() {
 
 # One line for each folder: "ro" or "rw", its name, "rslave" or "-", where it leads while its disk is missing or
 # "-", and its path. No path with a tab gets this far, so a tab separates them.
-records=$([ ! -f "$file" ] || sed -n "s/^#$tab//p" "$file")
+saved() {
+  [ ! -f "$file" ] || sed -n "s/^#$tab//p" "$file"
+}
+records=$(saved)
+# The usual places that were approved once, and those that somebody took away. They are not approved by themselves again.
+offered=docker/.folders-offered
+is_offered() {
+  grep -qxF -e "$1" "$offered" 2> /dev/null
+}
+offer_no_more() {
+  is_offered "$1" || printf '%s\n' "$1" >> "$offered"
+}
 
 # Within single quotes YAML only knows the quote itself, and Compose the dollar sign.
 yaml() {
@@ -44,10 +56,25 @@ json() {
 each_record() {
   printf '%s\n' "$records" | while IFS=$tab read -r mode name spread unmounted path; do "$@"; done
 }
+# Where disks belong on this machine, also those that are away now, so that the server does not take the empty folder
+# of one for the disk itself. Those that come later it notices by itself: server/approved-disks.ts.
+all_disks() {
+  {
+    findmnt --noheadings --list --types nooverlay,nsfs --output TARGET
+    findmnt --noheadings --list --fstab --output TARGET
+  } 2> /dev/null | sort -u
+}
+# Those of $disks_here below a folder, seen from there.
+disks_below() {
+  printf '%s\n' "$disks_here" | while IFS= read -r disk; do
+    case "$disk" in "$1"/?*) printf '%s\n' "${disk#"$1"/}" ;; esac
+  done
+}
 as_json() {
   [ "$unmounted" != - ] || unmounted=
-  printf '%s{"name":"%s","writable":%s,"unmounted":"%s"}' "$separator" \
-    "$name" "$([ "$mode" = rw ] && echo true || echo false)" "$(json "$unmounted")"
+  disks=$(disks_below "$path" | while IFS= read -r disk; do printf ',"%s"' "$(json "$disk")"; done)
+  printf '%s{"name":"%s","writable":%s,"unmounted":"%s","disks":[%s]}' "$separator" \
+    "$name" "$([ "$mode" = rw ] && echo true || echo false)" "$(json "$unmounted")" "${disks#,}"
   separator=,
 }
 as_volume() {
@@ -69,6 +96,7 @@ save() {
     return
   fi
   separator=
+  disks_here=$(all_disks)
   {
     echo '# Written by docker/folders.sh, which reads the next lines again. Do not change it by hand.'
     printf '%s\n' "$records" | sed "s/^/#$tab/"
@@ -131,6 +159,18 @@ look_at_mount() {
   esac
 }
 
+# Docker does not start the server at all if it cannot give it one of its folders. So a container that ends at once
+# tries this one first, unless there is no image yet.
+try_out() {
+  image=$(compose -f docker-compose.web.yml config --images server 2> /dev/null | head -n 1)
+  docker image inspect "${image:-none}" > /dev/null 2>&1 || image=$(compose config --images server 2> /dev/null | head -n 1)
+  docker image inspect "${image:-none}" > /dev/null 2>&1 || return 0
+  propagation=${spread#-}
+  timeout 60 docker run --rm --network none --entrypoint true \
+    --mount "type=bind,\"source=$(printf %s "$path" | sed 's/"/""/g')\",target=/tried${propagation:+,bind-propagation=$propagation}" "$image" >&2 \
+    || refuse "Docker cannot give $path to the server, so nothing has changed."
+}
+
 # A name that is safe in a path, and that no other folder has.
 choose_name() {
   base=$(printf %s "${path##*/}" | LC_ALL=C tr -c 'A-Za-z0-9._ \200-\377-' - | sed 's/^[-. ]*//; s/ *$//')
@@ -177,6 +217,7 @@ add() {
     refuse 'The name of this folder has invisible characters. Rename it first.'
   fi
   look_at_mount
+  try_out
   known=$(printf '%s\n' "$records" | while IFS=$tab read -r _ name _ _ other; do [ "$other" != "$path" ] || printf %s "$name"; done)
   records=$(others "$path")
   if [ -n "$known" ]; then name=$known; else choose_name; fi
@@ -193,12 +234,104 @@ remove() {
   [ "$left" != "$records" ] || refuse "This folder is not approved: $1. See: $0 list"
   records=$left
   save
+  offer_no_more "${path%/}"
   echo 'No longer approved. Nothing in the folder has changed.'
   what_next
 }
 
 list_one() {
   printf '%s  %s  %s\n' "$([ "$mode" = rw ] && echo 'read and write' || echo 'read only     ')" "$name" "$path"
+}
+
+# ── The usual places ──
+# Approved once, for reading and writing, so that an administrator can choose a folder in the web editor without coming
+# here first: a folder of its own in the home folder of whoever installs, /mnt and /media. Never a whole home folder,
+# because of the keys and sign-ins in it. OCC_USUAL_FOLDERS, also as a line in .env, has other places than the last
+# two, separated by colons, or "none" for none at all.
+
+# Two ways to the same folder give the same answer: the disk, and where the folder is on it.
+on_disk() {
+  command -v findmnt > /dev/null || { printf ':%s/\n' "$1"; return; }
+  top=$(mount_of TARGET "$1")
+  inner=$(mount_of FSROOT "$1")
+  printf '%s:%s/\n' "$(mount_of MAJ:MIN "$1")" "${inner%/}${1#"${top%/}"}"
+}
+# Whether the home folder of a person is in this one, also because its disk is mounted there a second time.
+has_home() {
+  case "$(uname -r)" in *[Mm]icrosoft*) return 0 ;; esac # /mnt/c is all of Windows.
+  disks_here=$(all_disks)
+  parts=$({ echo; disks_below "$1"; } | while IFS= read -r disk; do on_disk "$1${disk:+/$disk}"; done)
+  getent passwd | awk -F : '$3 == 0 || ($3 >= 1000 && $3 < 65534) { print $6 }' | sort -u | while IFS= read -r person; do
+    [ -d "$person" ] || continue
+    where=$(on_disk "$(readlink -f -- "$person")")
+    printf '%s\n' "$parts" | while IFS= read -r part; do
+      case "$where" in "$part"*) echo yes ;; esac
+    done
+  done | grep -q yes
+}
+
+make_own() {
+  mkdir "$1" || return
+  # With sudo it is for whoever used that.
+  [ "$(id -u)" != 0 ] || [ -z "${SUDO_UID-}" ] || chown "$SUDO_UID:${SUDO_GID-}" "$1"
+  owner=$(stat -c %u "$1")
+  [ "$owner" != 1000 ] || return 0
+  # The server works as the user with the number 1000. Each of the two may change what the other one makes there.
+  setfacl -m "u:1000:rwx,d:u:1000:rwx,d:u:$owner:rwx" "$1" 2> /dev/null && return
+  # Without that program: into a home folder that is closed to others, only the server gets, because it goes another way.
+  case "$(stat -c %A "${1%/*}")" in *-) chmod o+rwx "$1" && return ;; esac
+  say "The server cannot write into $1 yet, because it works as the user with the number 1000. To change that: sudo chown 1000 '$1'"
+}
+
+usual() {
+  home=${HOME:?}
+  [ "$(id -u)" != 0 ] || [ -z "${SUDO_USER-}" ] || home=$(getent passwd "$SUDO_USER" | cut -d : -f 6)
+  own="$(readlink -f -- "$home")/CTD Projects"
+  setting=${OCC_USUAL_FOLDERS-$(sed -n 's/^OCC_USUAL_FOLDERS=//p' .env 2> /dev/null | tail -n 1)}
+  case "$setting" in '' | none) elsewhere=/mnt:/media ;; *) elsewhere=$setting ;; esac
+  places=$(printf '%s\n' "$own:$elsewhere" | tr : '\n' | while IFS= read -r place; do readlink -f -- "$place" || :; done)
+  added=
+  while IFS= read -r place; do
+    if [ "$setting" = none ]; then offer_no_more "$place"; continue; fi
+    ! is_offered "$place" || continue
+    [ "$place" != "$own" ] || [ -d "$own" ] || make_own "$own" || continue
+    [ -d "$place" ] || continue
+    is_known=$(printf '%s\n' "$records" | while IFS=$tab read -r _ _ _ _ path; do [ "$path" != "$place" ] || echo yes; done)
+    # Whoever approved a folder for reading only does not want the server to write into it by another way.
+    read_only=$(printf '%s\n' "$records" | while IFS=$tab read -r mode _ _ _ path; do
+      case "$mode $path" in "ro $place"/*) printf '%s ' "$path" ;; esac
+    done)
+    if [ -n "$is_known" ]; then
+      : # As it is.
+    elif [ -n "$read_only" ]; then
+      say "Not approved by itself: $place, because a folder in it is approved for reading only: $read_only"
+    elif [ "$place" != "$own" ] && has_home "$place"; then
+      say "Not approved by itself: $place, because somebody has their home folder in it. Approve a part of it with $0 add."
+      continue
+    else
+      ./docker/folders.sh add "$place" --writable < /dev/null > /dev/null || continue
+      records=$(saved)
+      added=yes
+    fi
+    offer_no_more "$place"
+  done << END
+$places
+END
+  [ -n "$added" ] || return 0
+  # First in the file, because the editor shows them in that order.
+  records=$(
+    printf '%s\n' "$places" | while IFS= read -r place; do
+      printf '%s\n' "$records" | while IFS= read -r line; do [ "${line##*"$tab"}" != "$place" ] || printf '%s\n' "$line"; done
+    done
+    printf '%s\n' "$places" | {
+      while IFS= read -r place; do records=$(others "$place"); done
+      printf '%s\n' "$records" | sed '/^$/d'
+    }
+  )
+  save
+  say 'In the web editor, administrators can now choose folders in these places:'
+  each_record list_one >&2
+  say "To take one away: $0 remove <path>"
 }
 
 command=${1-}
@@ -220,5 +353,6 @@ case "$command${wanted:+ path}" in
   list)
     if [ -n "$records" ]; then each_record list_one; else echo 'No folder is approved.'; fi
     ;;
+  usual) usual ;;
   *) usage ;;
 esac

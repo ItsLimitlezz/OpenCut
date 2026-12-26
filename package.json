@@ -75,7 +75,7 @@
     "verify:web-session": "tsx --tsconfig tsconfig.app.json src/hosted/ownStorage.verify.ts && tsx --tsconfig tsconfig.app.json src/hosted/serverUpdate.verify.ts && tsx --tsconfig tsconfig.app.json src/hosted/projectSession.verify.ts && tsx --tsconfig tsconfig.app.json src/hosted/hostedStores.verify.ts && tsx --tsconfig tsconfig.app.json src/hosted/hostedPage.verify.ts",
     "verify:web-accounts": "tsx server/web/accounts.verify.ts && tsx server/web/accounts-backup.verify.ts && tsx server/web/login.verify.ts && tsx cli/user.verify.ts",
     "verify:web-gate": "tsx server/web/gate.verify.ts && tsx server/web/routes.verify.ts && tsx server/web/updates.verify.ts && tsx cli/serve-web.verify.ts",
-    "verify:web-folders": "node docker/folders.verify.mjs && tsx server/web/folders.verify.ts && tsx server/web/folder-picker.browser.verify.ts",
+    "verify:web-folders": "node docker/folders.verify.mjs && tsx server/approved-disks.verify.ts && tsx server/web/folders.verify.ts && tsx server/web/folder-picker.browser.verify.ts",
     "verify:web-media": "tsx server/web/media-access.verify.ts && tsx server/web/media-routes.verify.ts && tsx server/headless/previews.verify.ts && tsx server/headless/publish-upload.verify.ts && tsx src/media/previewHosted.verify.ts",
     "verify:web-data": "tsx server/headless/writer.verify.ts && tsx server/headless/editor-documents.verify.ts && tsx server/web/project-store.verify.ts",
     "verify:headless-agent": "tsx server/headless/agent-run.verify.ts && tsx server/headless/agent-approvals.verify.ts && tsx server/headless/agent-restart.verify.ts && tsx cli/agent-service.verify.ts && tsx server/headless/agent-faults.verify.ts",

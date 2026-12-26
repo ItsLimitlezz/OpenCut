@@ -13,4 +13,12 @@ export default {
   '全选': 'Seleziona tutto',
   '取消全选': 'Deseleziona tutto',
   '重试': 'Riprova',
+  '服务器只能读取此文件夹，因为它所在的磁盘是只读的。请选择其他文件夹。': 'Il server può solo leggere questa cartella, perché il suo disco è in sola lettura. Scegline un’altra.',
+  '服务器不能写入此文件夹。它所在的磁盘（例如 exFAT、NTFS 或 Windows 共享）不记录文件属于谁。请选择其他文件夹，或在服务器的 /etc/fstab 中为它加上以下选项，然后重新挂载：': 'Il server non può scrivere in questa cartella. Il suo disco, ad esempio exFAT, NTFS o una condivisione Windows, non registra a chi appartiene un file. Scegli un’altra cartella, oppure aggiungi queste opzioni in /etc/fstab sul server e monta di nuovo il disco:',
+  '服务器可以打开此文件夹，但不能写入，因为它属于其他用户。请选择其中服务器可以写入的文件夹，或在服务器上运行以下命令为它新建一个（请把 … 换成路径的开头）。如果是 NAS，请在 NAS 上更改权限。': 'Il server può aprire questa cartella ma non scriverci, perché appartiene a un altro utente. Scegli una cartella al suo interno in cui il server può scrivere, oppure creane una: esegui questo comando sul server, con l’inizio del percorso al posto dei tre puntini. Su un NAS, cambia i permessi lì.',
+  '这里已有同名的文件夹或文件。': 'Esiste già qualcosa con questo nome.',
+  '不能使用这个名称。': 'Questo nome non è possibile.',
+  '磁盘已满。': 'Il disco è pieno.',
+  '创建': 'Crea',
+  '新文件夹名称': 'Nome della nuova cartella',
 };
