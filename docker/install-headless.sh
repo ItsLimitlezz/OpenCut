@@ -17,9 +17,12 @@ for option; do
     *) echo "Usage: $0 [--reuse-image | --download] [--agent] [--web]" >&2; exit 2 ;;
   esac
 done
-# shellcheck disable=SC2086 # $agent, $web and $image are several words, or none.
+# The approved folders of this machine: docker/folders.sh.
+folders=
+[ ! -f docker-compose.folders.yml ] || folders='-f docker-compose.folders.yml'
+# shellcheck disable=SC2086 # $agent, $web, $folders and $image are several words, or none.
 compose() {
-  docker compose -f docker-compose.headless.yml $agent $web "$@"
+  docker compose -f docker-compose.headless.yml $agent $web $folders "$@"
 }
 compose version >/dev/null
 compose config --quiet # Otherwise each command below repeats what is missing in .env.

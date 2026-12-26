@@ -179,6 +179,7 @@ function serverWith(changes = {}) {
     ...changes,
   }));
   return {
+    folder,
     world,
     change,
     edit: (text) => change({ library: { ...world().library, edits: [...world().library.edits, text] } }),
@@ -269,6 +270,15 @@ const ON_NEW = [NEW.id, 'healthy', 2, 'first,migrated'];
   assert.deepEqual([...new Set(host.files().slice(before))], [all]);
   assert.equal((await host.run('--rollback', '--web', '--agent')).code, 0);
   assert.deepEqual([...outcome(host), host.world().web], [...ON_OLD, OLD.id]);
+
+  // The approved folders come along, also on the way back.
+  writeFileSync(join(host.folder, 'docker-compose.folders.yml'), '');
+  for (const args of [[], ['--rollback']]) {
+    const start = host.files().length;
+    assert.equal((await host.run('--web', '--agent', ...args)).code, 0);
+    assert(host.log().some((line) => line.includes('server backup create')));
+    assert.deepEqual([...new Set(host.files().slice(start))], [`${all} -f docker-compose.folders.yml`]);
+  }
 
   const offline = serverWith({ web: OLD.id, failPull: true });
   assert.match((await offline.run('--web')).output, /could not be downloaded[^]*stays as it was/);

@@ -3,12 +3,14 @@
 // Coverage grows incrementally.
 import agentRuns from './agentRuns';
 import hostedSession from './hostedSession';
+import hostedFolders from './hostedFolders';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
 
 export const RU: Record<string, string> = {
   ...agentRuns,
   ...hostedSession,
+  ...hostedFolders,
   ...hostedTransfer,
   ...serverConnection,
   '每个厂商独立保存地址、密钥与模型。保存后自动更新模型目录。': 'Адрес, ключ и модель сохраняются отдельно для каждого провайдера. Каталог обновляется после сохранения.',
