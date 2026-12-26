@@ -18,6 +18,7 @@ const compose = yaml.load(readFileSync(join(import.meta.dirname, '../docker-comp
 const { server } = compose.services;
 assert.equal(server.image, 'openchatcut-headless:${OCC_IMAGE_TAG:-0.2.18}');
 assert(server.volumes.includes('${OCC_BACKUP_DIR:-server-backup}:/backup') && 'server-backup' in compose.volumes);
+assert(server.volumes.includes('${OCC_DATA_DIR:-server-data}:/home/node/.openchatcut') && 'server-data' in compose.volumes);
 assert.deepEqual(server.logging, { driver: 'json-file', options: { 'max-size': '10m', 'max-file': '5' } });
 {
   let answers;

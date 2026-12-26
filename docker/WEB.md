@@ -244,6 +244,32 @@ occ_server() {
 }
 ```
 
+## Choose the folder for projects
+
+Docker keeps the projects, media and exports in a place of its own. To have them in a folder that you choose, for example on a larger disk, do this on the server:
+
+1. Make the folder. `1000` is the user that the editor runs as:
+
+   ```sh
+   sudo install -d -o 1000 -g 1000 -m 700 /mnt/big-disk/openchatcut
+   ```
+
+2. If you have projects already, copy them into it. The old place keeps them too:
+
+   ```sh
+   docker compose -f docker-compose.headless.yml stop server
+   docker run --rm -v openchatcut-headless_server-data:/from:ro -v /mnt/big-disk/openchatcut:/to busybox cp -a /from/. /to/
+   ```
+
+3. Write the folder into `.env`, and start the server with it:
+
+   ```sh
+   echo 'OCC_DATA_DIR=/mnt/big-disk/openchatcut' >> .env
+   ./docker/install-headless.sh --web --reuse-image
+   ```
+
+Choose a folder on a disk of the server itself. On a network drive, the database of the projects can be damaged. This can only be set on the server, not in the editor. The desktop app has it under *Settings*, *Storage*, *Default project location*.
+
 ## Change the address
 
 Change `OCC_WEB_HOST` in `.env`, and run `./docker/install-headless.sh --web --reuse-image`. Accounts and projects stay. Everybody has to log in again at the new address. Before you change it, let everybody open the editor once more, so that nothing that a browser has not sent yet stays behind at the old address. Links to choose a password that have not been used need the new address, so make new ones.
