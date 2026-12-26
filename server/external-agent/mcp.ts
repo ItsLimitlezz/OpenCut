@@ -28,17 +28,18 @@ import {
   activateMcpToolExposure, activatedMcpToolNames, initialMcpToolExposure, mcpToolListDigest,
   requestedMcpToolExposure, sendMcpToolListChangedIfChanged, type McpToolExposure,
 } from './mcp-tool-exposure.ts';
+import { readMcpPostBody, sendSessionError, sessionIdOf } from './mcp-http.ts';
 import { currentMcpSseKeepAliveMs } from './mcp-keepalive.ts';
 import { mcpToolError, projectMcpReply, toMcpContent, toStructuredContent } from './mcp-result.ts';
 import {
   cancelMcpTasksForSession, isMcpTaskTool, mcpTaskServerCapabilities, mcpTaskStore, startMcpToolTask,
 } from './mcp-tasks.ts';
+export { MCP_POST_BODY_LIMIT_BYTES } from './mcp-http.ts';
 export { toMcpContent, toStructuredContent } from './mcp-result.ts';
 
 export const OPENCHATCUT_SKILL_BASELINE = '2026-09-04.1';
 export const MCP_SESSION_IDLE_LIMIT_MS = 60 * 60 * 1000;
 export const MCP_SESSION_COUNT_LIMIT = 64;
-export const MCP_POST_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 
 export interface McpSession extends McpBindingSession {
   server: Server | null;
@@ -348,41 +349,6 @@ onRegisteredToolsChanged(() => {
     }
   }
 });
-
-function sessionIdOf(req: IncomingMessage): string | null {
-  const value = req.headers['mcp-session-id'];
-  return typeof value === 'string' && value ? value : null;
-}
-
-function sendSessionError(res: ServerResponse, status: number, message: string): void {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({
-    jsonrpc: '2.0',
-    error: { code: status === 404 ? -32001 : -32000, message },
-    id: null,
-  }));
-}
-
-async function readMcpPostBody(req: IncomingMessage): Promise<unknown> {
-  const contentType = typeof req.headers['content-type'] === 'string'
-    ? req.headers['content-type'].split(';', 1)[0]!.trim().toLowerCase()
-    : '';
-  if (contentType !== 'application/json') throw new Error('MCP POST requires application/json');
-  const chunks: Buffer[] = [];
-  let bytes = 0;
-  for await (const chunk of req) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    bytes += buffer.length;
-    if (bytes > MCP_POST_BODY_LIMIT_BYTES) throw new Error('MCP request body exceeds 2 MiB');
-    chunks.push(buffer);
-  }
-  if (bytes === 0) throw new Error('MCP request body is empty');
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
-  } catch {
-    throw new Error('MCP request body is invalid JSON');
-  }
-}
 
 async function startMcpSession(
   req: IncomingMessage,
