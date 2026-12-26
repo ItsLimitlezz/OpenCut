@@ -9,6 +9,7 @@ on:
       - main
       - feat/handheld-server
       - feat/server-update
+      - feat/ctd-brand
   workflow_dispatch:
 
 permissions:

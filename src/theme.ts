@@ -22,6 +22,7 @@ export const theme = {
   select: 'var(--cc-select)',
   success: 'var(--cc-success)', // Tool success/completion status (same value and different synonyms as A2 rail chip, independent token)
   danger: 'var(--cc-danger)', // Errors, deletions and destructive operations
+  magenta: 'var(--cc-magenta)', // Second colour of the brand, for a small label above a title
   // Timeline surfaces use subtly blue-tinted dark colors.
   tlTrack: 'var(--cc-tl-track)', // --tl-track-bg (lane behind clips)
   tlSidePanel: 'var(--cc-tl-side-panel)', // --tl-side-panel-bg (track-header column)

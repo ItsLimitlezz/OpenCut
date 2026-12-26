@@ -20,11 +20,11 @@ const { default: config } = await import(
 ) as { default: BuilderConfig };
 await validateConfiguration(config, { add: () => undefined, isEnabled: false });
 
-// ── Linux: the menu entry offers "OpenChatCut Handheld" ──
+// ── Linux: the menu entry offers "CTD Edit Studio Handheld" ──
 const { desktopName } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { desktopName: string };
 const entry = await LinuxTargetHelper.prototype.computeDesktopEntry.call({
   packager: {
-    appInfo: { productName: 'OpenChatCut', description: '' },
+    appInfo: { productName: 'CTD Edit Studio', description: '' },
     config,
     executableName: 'openchatcut',
     fileAssociations: [],
@@ -36,7 +36,7 @@ const entry = await LinuxTargetHelper.prototype.computeDesktopEntry.call({
 const [mainGroup, actionGroup] = entry.split('\n[Desktop Action handheld]\n');
 assert.ok(actionGroup, 'the desktop entry needs the action group');
 assert.match(mainGroup, /^Actions=handheld;$/m, 'desktops ignore an action group that Actions does not list');
-assert.match(actionGroup, /^Name=OpenChatCut Handheld$/m);
+assert.match(actionGroup, /^Name=CTD Edit Studio Handheld$/m);
 const mainExec = /^Exec=(.*) %U$/m.exec(mainGroup)?.[1];
 assert.ok(actionGroup.split('\n').includes(`Exec=${mainExec} --handheld`), 'the action starts the app like the main entry does');
 
@@ -47,7 +47,7 @@ const macro = (name: string): string => {
   assert.ok(body, `electron-builder calls the ${name} macro`);
   return body;
 };
-assert.match(nsis, /^!define HANDHELD_LINK "\$SMPROGRAMS\\OpenChatCut Handheld\.lnk"$/m);
+assert.match(nsis, /^!define HANDHELD_LINK "\$SMPROGRAMS\\CTD Edit Studio Handheld\.lnk"$/m);
 assert.match(macro('customInstall'), /CreateShortCut "\$\{HANDHELD_LINK\}" "\$appExe" "--handheld"/);
 assert.match(macro('customUnInstall'), /\$\{ifNot\} \$\{isKeepShortcuts\}\s+Delete "\$\{HANDHELD_LINK\}"\s+\$\{endIf\}/);
 

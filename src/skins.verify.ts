@@ -3,7 +3,7 @@
 // textMuted/panel ≥ 4.5, onAccent/accent ≥ 4.5 (WCAG AA).
 // `npx tsx src/skins.verify.ts`
 import assert from 'node:assert/strict';
-import { DEFAULT_SKIN, SKINS, buildSkinsCss } from './skins';
+import { DEFAULT_SKIN, SKINS, buildSkinsCss, getSkin } from './skins';
 
 function luminance(hex: string): number {
   const f = (c: number): number => {
@@ -73,5 +73,17 @@ for (const s of SKINS) {
 assert.ok(css.includes('--cc-on-accent:'), 'on-accent 变量输出');
 assert.ok(css.includes('--cc-shadow-rgb:'), 'shadow-rgb 变量输出');
 assert.ok(css.includes('body { background: var(--cc-bg)'), 'body 跟随皮肤');
+
+// ── What was saved before the brand: a choice stays, the former default becomes the new one ──
+const saved = new Map<string, string>();
+Object.assign(globalThis, { localStorage: { getItem: (key: string) => saved.get(key) ?? null } });
+for (const [former, now, expected] of [
+  [null, null, 'ctd'], ['graphite', null, 'ctd'], ['nord', null, 'nord'], ['nord', 'graphite', 'graphite'], [null, 'gone', 'ctd'],
+] as const) {
+  saved.clear();
+  if (former) saved.set('cc.skin', former);
+  if (now) saved.set('ctd.skin', now);
+  assert.equal(getSkin(), expected, `cc.skin=${former}, ctd.skin=${now}`);
+}
 
 process.stdout.write(`skins.verify: ok (${SKINS.length} skins, 对比度门全过)\n`);

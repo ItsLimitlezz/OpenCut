@@ -10,6 +10,7 @@ SIL Open Font License 1.1 text is in `OFL-1.1.txt`.
 | `douyin-meihaoti/` | DouyinSans / 抖音美好体 | Copyright © 2023 Beijing Zitiao Network Technology Co., Ltd. <https://github.com/bytedance/fonts> |
 | `qingsong-shouxieti-yi/` | JasonHandwriting1 / 清松手写体一 | Copyright © 2020 Jason (Yu Ching Sung). <http://www.writes.com.tw> |
 | `qingsong-shouxieti-san-p/` | JasonHandwriting3p / 清松手写体三P | Copyright © 2020 Jason (Yu Ching Sung). <http://www.writes.com.tw> |
+| `public/fonts/HankenGrotesk-Variable.woff2` | Hanken Grotesk | Copyright 2021 The Hanken Grotesk Project Authors. <https://github.com/marcologous/hanken-grotesk> |
 
 The bundled WOFF2 files remain licensed under the SIL Open Font License 1.1.
 

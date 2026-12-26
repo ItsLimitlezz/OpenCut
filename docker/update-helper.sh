@@ -137,7 +137,7 @@ install_unit() {
   mkdir -p "$units"
   cat > "$units/$UNIT" << EOF
 [Unit]
-Description=Updates the OpenChatCut server when somebody presses the button in the web editor
+Description=Updates the CTD Edit Studio server when somebody presses the button in the web editor
 
 [Service]
 ExecStart="$(printf %s "$self" | sed 's/%/%%/g')" run$([ $# = 0 ] || printf ' %s' "$@")

@@ -9,7 +9,7 @@ import { useT } from '../../i18n/locale';
 import { HandheldExits } from '../../handheld/HandheldSwitch';
 import { getUiMode } from '../../handheld/uiMode';
 import { DashboardHeaderLinks } from '../DashboardHeaderLinks';
-import { BrandMark, Icon, OpenChatCutWordmark } from '../icons';
+import { AppWordmark, Icon } from '../icons';
 import { bindAction, invokeAction } from '../../shortcuts/actionRegistry';
 // Opened on demand, so they load on demand — see dashboardDialogs.tsx.
 import {
@@ -30,7 +30,7 @@ function ModelSetupCard({ onOpen }: { onOpen: () => void }) {
   const t = useT();
   return (
     <section role="status" style={modelSetupCard}>
-      <span style={modelSetupIcon}><Icon name="sparkles" size={18} /></span>
+      <span style={{ ...modelSetupIcon, color: theme.magenta }}><Icon name="sparkles" size={18} /></span>
       <span style={{ flex: 1, minWidth: 0 }}>
         <strong style={{ display: 'block', color: theme.textStrong, fontSize: 13.5 }}>{t('配置模型后开始使用 Agent')}</strong>
         <span style={{ display: 'block', marginTop: 3, color: theme.textDim, fontSize: 11.5, lineHeight: 1.5 }}>
@@ -68,8 +68,7 @@ export function DashboardTitlebarContent({ model }: { model: DashboardModel }) {
   const hosted = hostedPage();
   return (
     <>
-      <BrandMark size={20} />
-      <OpenChatCutWordmark />
+      <AppWordmark />
       <span className="cc-spare"><span style={{ color: theme.textDim, fontSize: 13 }}>{t('· 我的工程')}</span></span>
       <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
         <DashboardHeaderLinks />

@@ -1,36 +1,37 @@
 // The pages before the editor: log in, choose a password, log out. Each is one document without any
 // other file, because everything else on this address needs a session.
 import { createHash } from 'node:crypto';
+import { APP_NAME } from '../../shared/brand.ts';
 import { SERVER_WINDOW } from '../../shared/server-connection.ts';
 import type { LayoutQuery } from './layout.ts';
 import { keyboard, PAD_SCRIPT, PAD_STYLE } from './login-pad.ts';
 import type { LoginText } from './login-text.ts';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './passwords.ts';
 
-/** Colours of the default skin in src/skins.ts. The button is a little darker, so that its text is readable for everybody. */
+/** Colours of the default skin in src/skins.ts. */
 const STYLE = `
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 1.5rem 1rem;
-  background: #101010; color: #e2e2e2; font: 1rem/1.5 Geist, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { width: 100%; max-width: 25rem; padding: 1.75rem 1.5rem; background: #181818; border: 1px solid #363636; border-radius: .75rem; }
-header { display: flex; align-items: center; gap: .625rem; color: #b0b0b0; font-weight: 600; }
-svg { width: 1.75rem; height: 1.75rem; }
+  background: #0b0c0e; color: #f4f5f6; font: 1rem/1.5 "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { width: 100%; max-width: 25rem; padding: 1.75rem 1.5rem; background: #141619; border: 1px solid #262a2f; border-radius: .625rem; }
+header { display: flex; align-items: center; gap: .75rem; color: #f4f5f6; font-weight: 600; }
+svg { width: 3.25rem; height: 1.27rem; }
 h1 { margin: 1.25rem 0; font-size: 1.5rem; line-height: 1.25; color: #fff; }
 label { display: block; margin: 1rem 0 .375rem; font-weight: 500; }
 input:not([type=checkbox]) { width: 100%; min-height: 3rem; padding: 0 .875rem; font: inherit; color: #fff;
-  background: #101010; border: 1px solid #757575; border-radius: .5rem; }
-input[readonly] { color: #b0b0b0; border-color: #363636; }
+  background: #0b0c0e; border: 1px solid #666e77; border-radius: .375rem; }
+input[readonly] { color: #949ba3; border-color: #262a2f; }
 .check { display: flex; align-items: center; gap: .625rem; min-height: 3rem; margin: .25rem 0 .5rem; font-weight: 400; }
-.check input { width: 1.375rem; height: 1.375rem; margin: 0; accent-color: #dc7036; }
-button { width: 100%; min-height: 3rem; font: inherit; font-weight: 600; color: #fff; background: #b9541f; border: 0; border-radius: .5rem; cursor: pointer; }
-button:hover { background: #a84b1a; }
-#leave { margin-top: 1.25rem; background: #363636; }
-a { display: flex; align-items: center; justify-content: center; min-height: 3rem; margin-top: .5rem; color: #e2e2e2; }
-:focus-visible { outline: .1875rem solid #dc7036; outline-offset: .125rem; }
-.note { margin: .375rem 0 0; color: #b0b0b0; font-size: .875rem; }
+.check input { width: 1.375rem; height: 1.375rem; margin: 0; accent-color: #39e7ff; }
+button { width: 100%; min-height: 3rem; font: inherit; font-weight: 600; color: #0b0c0e; background: #39e7ff; border: 0; border-radius: .375rem; cursor: pointer; }
+button:hover { background: #33cde3; }
+#leave { margin-top: 1.25rem; color: #f4f5f6; background: #1c1f23; }
+a { display: flex; align-items: center; justify-content: center; min-height: 3rem; margin-top: .5rem; color: #39e7ff; }
+:focus-visible { outline: .1875rem solid #39e7ff; outline-offset: .125rem; }
+.note { margin: .375rem 0 0; color: #949ba3; font-size: .875rem; }
 form + .note { margin-top: 1rem; }
-.error { margin: 0 0 1rem; padding: .75rem .875rem; color: #fff; background: #47201b; border: 1px solid #e06c60; border-radius: .5rem; }
+.error { margin: 0 0 1rem; padding: .75rem .875rem; color: #fff; background: #47201b; border: 1px solid #ff7a70; border-radius: .375rem; }
 [hidden] { display: none !important; }${PAD_STYLE}`;
 
 /**
@@ -61,7 +62,8 @@ export const LOGIN_PAGE_POLICY = [
   "form-action 'self'", "base-uri 'none'", "frame-ancestors 'none'",
 ].join('; ');
 
-const LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 13.5a4 4 0 0 1-4 4H9.8l-4.2 3.4c-.7.57-1.6.06-1.6-.83V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z" fill="#dc7036"/><path d="M11 7.9v4.7c0 .7.76 1.13 1.36.78l4.05-2.35c.6-.35.6-1.21 0-1.56L12.36 7.1c-.6-.34-1.36.09-1.36.8Z" fill="#fff"/></svg>';
+/** The wordmark of the brand, white because the page is dark. */
+const LOGO = '<svg viewBox="0 0 840 328" fill="#fff" role="img" aria-label="CTD"><path d="M280.99-.17l-8.61,72.55c-31.97,0-51.65-1.23-84.85,1.23-60.34,4.47-102.01,38.28-102.01,93.86,0,52.63,37.4,86.58,91.98,88.05,21.87.59,105.65,1.11,140.37,1.32l-8.61,71.32h-143.88C68.49,328.17.43,266.83.43,171.41S77.34-.17,177.69-.17h103.3Z"/><path d="M460.01,72.26l-31.97,255.78h-82.64l31.48-255.78h-69.85L315.89-.04h222.82l-8.85,72.31h-69.85Z"/><path d="M573.96-.04h92.97c46.24,0,95.92,7.87,131.33,40.83,28.04,26.07,41.32,62.96,41.32,110.67,0,71.32-26.07,110.18-55.09,134.28-49.68,40.83-109.2,42.3-142.65,42.3h-108.21L573.96-.04ZM648.23,72.26l-22.63,183.47h25.09c42.79,0,65.42-17.22,73.78-25.09,18.2-16.72,29.51-44.27,29.51-75.26,0-29.02-9.35-51.16-23.61-64.44-17.71-16.23-41.32-18.69-59.52-18.69h-22.63Z"/></svg>';
 
 const ESCAPES: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escaped = (text: string) => text.replace(/[&<>"']/g, (character) => ESCAPES[character]!);
@@ -81,12 +83,12 @@ function page({ text, layout }: Visit, title: string, content: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
-<title>${title} · OpenChatCut</title>
+<title>${title} · ${APP_NAME}</title>
 <style>${STYLE}</style>
 </head>
 <body>
 <main>
-<header>${LOGO}OpenChatCut</header>
+<header>${LOGO}${APP_NAME.replace('CTD ', '')}</header>
 <h1>${title}</h1>
 <noscript><p class="error">${text.needsScript}</p></noscript>
 ${content}

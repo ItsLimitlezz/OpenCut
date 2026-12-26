@@ -67,8 +67,8 @@ const hasMacSigningCertificate = Boolean(process.env.CSC_LINK || process.env.CSC
 
 export default {
   appId: 'dev.openchatcut.app',
-  productName: 'OpenChatCut',
-  artifactName: '${productName}-${version}-${arch}.${ext}',
+  productName: 'CTD Edit Studio',
+  artifactName: 'CTD-Edit-Studio-${version}-${arch}.${ext}',
   directories: { output: 'release' },
   // 7z LZMA maximum compression for the distributable installers (dmg/zip/nsis/AppImage).
   // Trade-off: noticeably slower packaging time in exchange for a smaller final download.
@@ -78,7 +78,7 @@ export default {
   publish: [{
     provider: 'github',
     owner: 'ItsLimitlezz',
-    repo: 'OpenCut',
+    repo: 'ctd-edit-studio',
     channel: updateChannel,
   }],
   files: [
@@ -142,7 +142,7 @@ export default {
   nsis: {
     oneClick: false,
     allowToChangeInstallationDirectory: true,
-    // Adds the "OpenChatCut Handheld" Start menu shortcut.
+    // Adds the "CTD Edit Studio Handheld" Start menu shortcut.
     include: 'desktop/installer.nsh',
   },
   linux: {
@@ -158,7 +158,7 @@ export default {
     desktop: {
       entry: { Actions: 'handheld;' },
       desktopActions: {
-        handheld: { Name: 'OpenChatCut Handheld', Exec: 'AppRun --no-sandbox --handheld' },
+        handheld: { Name: 'CTD Edit Studio Handheld', Exec: 'AppRun --no-sandbox --handheld' },
       },
     },
   },

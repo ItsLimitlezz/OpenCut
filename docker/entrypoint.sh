@@ -1,5 +1,5 @@
 #!/bin/sh
-# Container entrypoint for the OpenChatCut web editor.
+# Container entrypoint for the CTD Edit Studio web editor.
 #
 # Why the socat bridge: editor-only endpoints (uploads, project store, agent
 # bridge) accept requests only from a loopback socket with a localhost Host/Origin
@@ -27,6 +27,6 @@ fi
 
 socat "TCP-LISTEN:${PUBLIC_PORT},fork,reuseaddr,bind=0.0.0.0" "TCP:127.0.0.1:${INTERNAL_PORT}" &
 
-echo "[OpenChatCut] data: ${OPENCHATCUT_DATA_DIR:-$HOME/.openchatcut} · open http://localhost:${PUBLIC_PORT}"
+echo "[CTD Edit Studio] data: ${OPENCHATCUT_DATA_DIR:-$HOME/.openchatcut} · open http://localhost:${PUBLIC_PORT}"
 exec node node_modules/vite/bin/vite.js --config config/vite.config.ts \
   --host 127.0.0.1 --port "$INTERNAL_PORT" --strictPort

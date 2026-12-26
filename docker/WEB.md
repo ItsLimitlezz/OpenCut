@@ -1,8 +1,8 @@
 # The web editor on your own server
 
-One computer runs OpenChatCut. You and the people you invite open it in a browser, log in, and edit there: from a laptop, a tablet, a phone or a handheld. Projects, media and exports stay on that computer.
+One computer runs CTD Edit Studio. You and the people you invite open it in a browser, log in, and edit there: from a laptop, a tablet, a phone or a handheld. Projects, media and exports stay on that computer.
 
-This guide starts with nothing and ends with a login. You type commands into a terminal on the server, but you need not know what they do. For everything else about the service, such as storage and backups, see [Headless OpenChatCut](HEADLESS.md).
+This guide starts with nothing and ends with a login. You type commands into a terminal on the server, but you need not know what they do. For everything else about the service, such as storage and backups, see [Headless CTD Edit Studio](HEADLESS.md).
 
 ## 1. Choose how people reach the server
 
@@ -21,18 +21,18 @@ The editor works at one address only. If you want to use it at home and elsewher
 You need a Linux computer with a processor from Intel or AMD that stays switched on. It needs no screen.
 
 1. Install Docker: follow [the instructions for your Linux](https://docs.docker.com/engine/install/). Then follow [the first section here](https://docs.docker.com/engine/install/linux-postinstall/), so that you can use it without `sudo`, and log in to the server again.
-2. Get OpenChatCut:
+2. Get CTD Edit Studio:
 
    ```sh
-   git clone https://github.com/ItsLimitlezz/OpenCut.git
-   cd OpenCut
+   git clone https://github.com/ItsLimitlezz/ctd-edit-studio.git
+   cd ctd-edit-studio
    ```
 
-   Until [pull request 11](https://github.com/ItsLimitlezz/OpenCut/pull/11) is merged, the web editor is only on its branch. Get that one instead:
+   Until [pull request 11](https://github.com/ItsLimitlezz/ctd-edit-studio/pull/11) is merged, the web editor is only on its branch. Get that one instead:
 
    ```sh
-   git clone -b feat/handheld-server https://github.com/ItsLimitlezz/OpenCut.git
-   cd OpenCut
+   git clone -b feat/handheld-server https://github.com/ItsLimitlezz/ctd-edit-studio.git
+   cd ctd-edit-studio
    ```
 
 Run every command in this guide in that folder. The settings of the server go into a file with the name `.env` in it. If there is one already, add the lines to it.
@@ -146,7 +146,7 @@ If both are equal, letter by letter, choose *Trust this server*. The app remembe
 - **Without a network** you can go on editing in a window that is open. Your changes stay in that browser and are saved when the connection is back. Uploads go on by themselves too.
 - **Exports are made on the server.** You can close the window. The file waits for you, and for everybody else in the project, under *Export History*.
 - **Deleted projects** go to the *Trash* above the project list, where you can restore them. They stay there and keep their space on the disk.
-- **On a handheld or a phone** the editor has a layout for small screens, for touch or a controller. The desktop app of a handheld opens it when you [connect to the server](../HANDHELD.md#connect-to-a-server). In a browser it opens by itself on small touch screens; elsewhere add `/?ui=handheld` to the address. A controller is enough, also to log in: press A on a field, and a keyboard appears. Hold a phone sideways to edit. More in [OpenChatCut on a handheld](../HANDHELD.md#this-device-or-a-server).
+- **On a handheld or a phone** the editor has a layout for small screens, for touch or a controller. The desktop app of a handheld opens it when you [connect to the server](../HANDHELD.md#connect-to-a-server). In a browser it opens by itself on small touch screens; elsewhere add `/?ui=handheld` to the address. A controller is enough, also to log in: press A on a field, and a keyboard appears. Hold a phone sideways to edit. More in [CTD Edit Studio on a handheld](../HANDHELD.md#this-device-or-a-server).
 - **Language, colours and shortcuts** are yours alone, and each browser keeps its own.
 
 Drafts for JianYing and exports of single motion graphics are only in the desktop app.

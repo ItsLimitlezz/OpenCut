@@ -21,7 +21,7 @@
 .cc-semantic-panel > header strong { font-size:12px; font-weight:600; line-height:1.35; }
 .cc-semantic-panel > header span { color:var(--cc-text-dim); font-size:10px; line-height:1.35; }
 
-/* Buttons — one vocabulary: 28px, 4px radius, 11px Geist, subtle border */
+/* Buttons — one vocabulary: 28px, 4px radius, 11px "Hanken Grotesk", subtle border */
 .cc-semantic-panel button {
   min-height:28px; display:inline-flex; align-items:center; justify-content:center;
   gap:5px; padding:0 10px; border:0.5px solid var(--cc-border); border-radius:4px;

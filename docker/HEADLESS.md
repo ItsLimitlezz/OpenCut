@@ -1,4 +1,4 @@
-# Headless OpenChatCut
+# Headless CTD Edit Studio
 
 The service runs the offline editing tools and the renderer on a CPU-only Linux server, without a desktop, web editor or user accounts. One trusted operator runs it. To edit in a browser, with a login for each person, add the [web editor](WEB.md). Other machines work on its projects over SSH with [keys that can be limited and revoked](REMOTE.md). The renderer uses a bundled headless Chromium process. The container has no network, so cloud providers and other outbound services are unavailable unless you [open it](#model-providers). Speech is recognized on the server itself. An export or a transcription that a restart interrupts goes on by itself: see [Jobs and restarts](#jobs-and-restarts).
 
@@ -53,7 +53,7 @@ To edit from another machine with the CLI, an MCP client or the HTTP API, follow
 The operator can also run every `occ` command on the server, without a key and with full access. Use an SSH account that already has permission to administer Docker on the host. Docker access grants broad host privileges. Keep it limited to trusted operators. For example, configure a stdio MCP client to run the following command, replacing the host and checkout path.
 
 ```sh
-ssh -T operator@server 'cd /srv/OpenCut && docker compose -f docker-compose.headless.yml exec -T server occ mcp --no-launch'
+ssh -T operator@server 'cd /srv/ctd-edit-studio && docker compose -f docker-compose.headless.yml exec -T server occ mcp --no-launch'
 ```
 
 For a regular CLI session, replace `occ mcp --no-launch` with a command such as `occ project list --json`. The bridge reads the operator token from the library. Keep TTY allocation disabled for MCP.
@@ -170,7 +170,7 @@ echo 'OCC_BACKUP_DIR=/mnt/second-disk/occ-backup' >> .env
 Then add this line to the crontab of a user who may use Docker. It makes a backup every night and keeps the newest 14:
 
 ```
-15 3 * * * cd /srv/OpenCut && docker compose -f docker-compose.headless.yml exec -T server sh -c 'occ backup create --to /backup && occ backup prune --from /backup --keep 14' >> $HOME/occ-backup.log 2>&1
+15 3 * * * cd /srv/ctd-edit-studio && docker compose -f docker-compose.headless.yml exec -T server sh -c 'occ backup create --to /backup && occ backup prune --from /backup --keep 14' >> $HOME/occ-backup.log 2>&1
 ```
 
 The first backup reads all media. Later ones only read what is new or has changed. To protect against the loss of the whole server, copy the folder elsewhere with a tool such as `rsync` or `restic`, but not while a backup is being made.
@@ -307,7 +307,7 @@ These lines in the file with the provider keys decide what it uses:
   ```
 
   Without `cacheRead` and `cacheWrite`, those tokens count at the price of `input`. The service does not start if the line is not valid.
-- `AGENT_MODEL_CAPABILITY_OVERRIDES` describes a model that OpenChatCut does not know. Without its context window, a task with it is refused: `[{"backend":"api","provider":"openai","modelId":"MODEL","contextWindowTokens":128000,"supportsImages":true}]`. The agent looks at frames only if its model takes images.
+- `AGENT_MODEL_CAPABILITY_OVERRIDES` describes a model that CTD Edit Studio does not know. Without its context window, a task with it is refused: `[{"backend":"api","provider":"openai","modelId":"MODEL","contextWindowTokens":128000,"supportsImages":true}]`. The agent looks at frames only if its model takes images.
 
 What it may do:
 

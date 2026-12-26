@@ -17,6 +17,7 @@ import { parseServerAddress, type ServerAddress } from './server-address.ts';
 import { rootOf, TrustedServers } from './server-trust.ts';
 import { focusExistingWindow } from './single-instance.ts';
 import { installTextContextMenu } from './text-context-menu.ts';
+import { APP_NAME } from '../shared/brand.ts';
 import { trustedDesktopHandler } from './trusted-ipc.ts';
 import { installResponsiveWindowScale, isHandheldWindow, resolveInitialDesktopWindowBounds, setHandheldWindow } from './window-scale.ts';
 
@@ -149,7 +150,7 @@ async function openWindow({ origin, url }: ServerAddress, ses: Session, parent: 
     ...resolveInitialDesktopWindowBounds(screen.getDisplayMatching(parent.getBounds()).workArea),
     show: false,
     backgroundColor: '#101010',
-    title: 'OpenChatCut',
+    title: APP_NAME,
     webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   installResponsiveWindowScale(win);

@@ -382,6 +382,8 @@ export default {
   '如 Inter / 得意黑': 'เช่น Inter / Smiley Sans',
   '从清单选择字体': 'เลือกฟอนต์จากรายการ',
   '皮肤': 'สกิน',
+  'CTD 夜间': 'CTD Night',
+  'CTD 日间': 'CTD Paper',
   '石墨': 'Graphite',
   '墨黑': 'Midnight',
   '摩卡': 'Mocha',

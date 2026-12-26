@@ -1,4 +1,5 @@
 import { BrowserWindow } from 'electron';
+import { APP_NAME } from '../shared/brand.ts';
 
 const RECOVERY_TIMEOUT_MS = 10_000;
 // A fresh BrowserWindow cold-boots a whole renderer (parse, locale dict, lazy
@@ -17,7 +18,7 @@ async function crashAndWait(win: BrowserWindow): Promise<void> {
   win.webContents.forcefullyCrashRenderer();
   await recovered;
   const title = await win.webContents.executeJavaScript('document.title') as unknown;
-  if (title !== 'OpenChatCut') throw new Error(`renderer recovered with unexpected title: ${String(title)}`);
+  if (title !== APP_NAME) throw new Error(`renderer recovered with unexpected title: ${String(title)}`);
 }
 
 async function waitForTranscript(win: BrowserWindow, name: string): Promise<void> {

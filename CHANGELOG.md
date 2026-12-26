@@ -1,6 +1,6 @@
 # Changelog / 更新日志
 
-All notable changes to OpenChatCut are documented here.  
+All notable changes to CTD Edit Studio, and to OpenChatCut that it is built on, are documented here.  
 OpenChatCut 的重要变更记录在此。
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use [Semantic Versioning](https://semver.org/).  
@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added / 新增
 
+- The app is now **CTD Edit Studio** by CineTech Digital, with its own icon, colours, typeface and two themes, CTD Night and CTD Paper. Existing projects, settings, commands (`occ`) and MCP connections go on working. / 应用更名为 **CTD Edit Studio**，并采用 CineTech Digital 的图标、配色、字体和日间/夜间主题。现有工程、设置、`occ` 命令和 MCP 连接不受影响。
 - **AI 审片 (Cut Review)** — 新增内置 `cut-review` 工作流：用画面抽帧、音频试听（`listen_media`）与 `verify_export` 技术 QA，按时间线锚点输出有证据的审片报告，并可把修复落成最小编辑操作。支持可配置抽帧频率/分辨率与切点检查（#317, #318, #319）。
   Built-in `cut-review` workflow: evidence-based review with configurable frame sampling, optional audio listening (`listen_media`), export QA and time-anchored findings; merges the vision/audio tooling from #317–#319.
 - **生成式局部改片** — `submit_video` 新增 `mode: "edit"`：按源素材/片段与时间范围调用 Fal 的 Kling O3 Edit 或 Wan 2.7 Edit，结果作为候选 take 入库，不覆盖原素材。来源信息保留在资产 props 中。

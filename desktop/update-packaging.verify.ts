@@ -26,7 +26,7 @@ const arm64 = await configFor('darwin-arm64');
 assert.deepEqual(arm64.publish, [{
   provider: 'github',
   owner: 'ItsLimitlezz',
-  repo: 'OpenCut',
+  repo: 'ctd-edit-studio',
   channel: 'latest-arm64',
 }]);
 assert.deepEqual(arm64.mac?.target, ['dmg', 'zip'], 'macOS updates need a zip artifact in addition to the DMG');
@@ -109,9 +109,13 @@ assert.ok(
 );
 
 const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as {
+  name: string;
+  productName?: string;
   scripts: Record<string, string>;
   devDependencies: Record<string, string>;
 };
+// Electron names the folder of the settings after these. With another name, an update would start without them.
+assert.deepEqual([packageJson.name, packageJson.productName], ['openchatcut', undefined], 'the settings folder keeps its name');
 assert.equal(
   packageJson.devDependencies['electron-builder'],
   '26.15.7',
@@ -171,7 +175,7 @@ for (const blockmap of [
   'x64.exe.blockmap',
 ]) {
   assert.ok(
-    workflow.includes(`release-files/OpenChatCut-\${EXPECTED_VERSION}-${blockmap}`),
+    workflow.includes(`release-files/CTD-Edit-Studio-\${EXPECTED_VERSION}-${blockmap}`),
     `release gate must require ${blockmap}`,
   );
 }
@@ -183,7 +187,7 @@ assert.match(workflow, /release-files\/\*/, 'GitHub Release must publish install
 
 assert.doesNotMatch(
   workflow,
-  /find release -type d -name OpenChatCut\.app|(?:mac|win|linux)-unpacked\b/,
+  /find release -type d -name CTD Edit Studio\.app|(?:mac|win|linux)-unpacked\b/,
   'desktop smoke tests must never launch unpacked electron-builder output',
 );
 assert.equal(
@@ -204,23 +208,23 @@ assert.match(
 assert.match(workflow, /hdiutil attach[\s\S]*?"\$\{dmgs\[0\]\}"/, 'macOS smoke must mount the generated DMG');
 assert.match(
   workflow,
-  /"\$mounted_app\/Contents\/MacOS\/OpenChatCut"/,
+  /"\$mounted_app\/Contents\/MacOS\/CTD Edit Studio"/,
   'macOS smoke must launch the app from the mounted DMG',
 );
 assert.match(workflow, /unzip -tq "\$\{zips\[0\]\}"/, 'macOS smoke must validate the generated update ZIP');
 assert.match(
   workflow,
-  /OpenChatCut\.app\/Contents\/MacOS\/OpenChatCut/,
+  /CTD Edit Studio\.app\/Contents\/MacOS\/CTD Edit Studio/,
   'macOS update ZIP must contain the application executable',
 );
 assert.match(
   workflow,
-  /OpenChatCut\.app\/Contents\/Frameworks\/Electron Framework\.framework\/Versions\/A\/Electron Framework/,
+  /CTD Edit Studio\.app\/Contents\/Frameworks\/Electron Framework\.framework\/Versions\/A\/Electron Framework/,
   'macOS update ZIP must contain the Electron runtime',
 );
 assert.match(
   workflow,
-  /render_runtime="OpenChatCut\.app\/Contents\/Resources\/chrome-headless-shell\//,
+  /render_runtime="CTD Edit Studio\.app\/Contents\/Resources\/chrome-headless-shell\//,
   'macOS update ZIP must contain the packaged render runtime',
 );
 assert.match(

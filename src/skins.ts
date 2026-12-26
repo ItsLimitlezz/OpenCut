@@ -1,7 +1,7 @@
 // Skinning engine: skin = a set of design token values. The tokens of theme.ts are all
 // var(--cc-*) indirect reference, the true value is the SKINS registry here; when booting, initSkins() puts all
 // The skin is generated into a <style> and injected into the head, switch = change an attribute of <html data-cc-skin>,
-// Hundreds of inline styles with zero changes and zero re-rendering. Persistence localStorage('cc.skin').
+// Hundreds of inline styles with zero changes and zero re-rendering. Persistence localStorage('ctd.skin').
 // Security boundary (audited): The theme token is not consumed in synthesis/GL/canvas, and export and burning are not affected by the skin;
 // Full position without hex splicing (`${theme.x}22`) and SVG attribute bit (fill= attribute does not parse var).
 // Translucent "ink" (--cc-ink-rgb) and accent glow (--cc-accent-rgb) with R,G,B bare triples
@@ -32,6 +32,7 @@ export interface SkinTokens {
   select: string;
   success: string;
   danger: string;
+  magenta: string;     // Second colour of the brand, as text: the small label above a title
   tlTrack: string;
   tlSidePanel: string;
   trackVideo: string;
@@ -50,17 +51,41 @@ export interface SkinDef {
   tokens: SkinTokens;
 }
 
-// Graphite = default skin (consistent with the look and feel before the skin-changing system was implemented).
+// Graphite = the default before the CTD brand. The other skins start from it.
 const GRAPHITE: SkinTokens = {
   bg: '#101010', inset: '#141414', panel: '#181818', panelAlt: '#212121', hover: '#2c2c2c',
   border: '#363636', borderLight: '#4a4a4a',
   text: '#e2e2e2', textMuted: '#b0b0b0', textDim: '#808080', textStrong: '#ffffff',
   accent: '#dc7036', accentDeep: '#c45c26', accentRgb: '220,112,54', onAccent: '#ffffff',
   inkRgb: '255,255,255', shadowRgb: '0,0,0', colorScheme: 'dark',
-  gold: '#e6ac42', select: '#3b82f6', success: '#3fae6a', danger: '#e06c60',
+  gold: '#e6ac42', select: '#3b82f6', success: '#3fae6a', danger: '#e06c60', magenta: '#ff4fcb',
   tlTrack: '#25262b', tlSidePanel: '#202126',
   trackVideo: '#3b4bd8', trackAudioA1: '#e8993f', trackAudioA2: '#3fae6a', trackCaption: '#b05bd3',
   clipVideo: '#2d7fb5', clipAudio: '#2f9e5a', clipMg: '#c14d86', clipText: '#c8912f',
+};
+
+// The colours of the CineTech Digital brand: its Night theme, and Paper for a light screen.
+// Cyan is what you can act on or have selected. Text on it is dark.
+const CTD_NIGHT: SkinTokens = {
+  ...GRAPHITE,
+  bg: '#0b0c0e', inset: '#0f1114', panel: '#141619', panelAlt: '#1c1f23', hover: '#262a2f',
+  border: '#262a2f', borderLight: '#3b4149',
+  text: '#f4f5f6', textMuted: '#c2c7cc', textDim: '#949ba3', textStrong: '#ffffff',
+  accent: '#39e7ff', accentDeep: '#33cde3', accentRgb: '57,231,255', onAccent: '#0b0c0e',
+  gold: '#e8b04a', select: '#39e7ff', success: '#45c98a', danger: '#ff7a70', magenta: '#ff4fcb',
+  tlTrack: '#1c1f23', tlSidePanel: '#141619',
+  trackVideo: '#0b7a96', trackCaption: '#c2008c', clipVideo: '#0b7a96', clipMg: '#c2008c',
+};
+
+const CTD_PAPER: SkinTokens = {
+  ...CTD_NIGHT,
+  bg: '#f6f7f8', inset: '#f6f7f8', panel: '#ffffff', panelAlt: '#eceef0', hover: '#dfe2e5',
+  border: '#c9ced3', borderLight: '#7d868f',
+  text: '#15181b', textMuted: '#3d444b', textDim: '#5b636b', textStrong: '#0b0c0e',
+  accent: '#00738f', accentDeep: '#00657e', accentRgb: '0,115,143', onAccent: '#ffffff',
+  inkRgb: '21,24,27', colorScheme: 'light',
+  gold: '#855200', select: '#00738f', success: '#0f7443', danger: '#c0261d', magenta: '#b8006e',
+  tlTrack: '#eceef0', tlSidePanel: '#ffffff',
 };
 
 // Color source (the user named the GitHub theme, the value is the official color palette, MIT):
@@ -71,6 +96,8 @@ const GRAPHITE: SkinTokens = {
 // textDim/panel ≥ 4.5, onAccent/accent ≥ 4.5 (script skin-by-skin assertion, individual official grayscale
 // Fine-tune L to meet the standard). Pastel accent skin (Mocha/Arctic/Tokyo Night/Latte) onAccent uses dark fonts.
 export const SKINS: readonly SkinDef[] = [
+  { id: 'ctd', nameZh: 'CTD 夜间', tokens: CTD_NIGHT },
+  { id: 'paper', nameZh: 'CTD 日间', tokens: CTD_PAPER },
   { id: 'graphite', nameZh: '石墨', tokens: GRAPHITE },
   {
     id: 'midnight', nameZh: '墨黑',
@@ -132,14 +159,17 @@ export const SKINS: readonly SkinDef[] = [
       text: '#4c4f69', textMuted: '#5c5f77', textDim: '#62657b', textStrong: '#282a42',
       accent: '#fe640b', accentDeep: '#e54c00', accentRgb: '254,100,11', onAccent: '#282a42',
       inkRgb: '40,42,66', colorScheme: 'light',
-      gold: '#df8e1d', select: '#1e66f5', success: '#40a02b', danger: '#b00020',
+      gold: '#df8e1d', select: '#1e66f5', success: '#40a02b', danger: '#b00020', magenta: '#b8006e',
       tlTrack: '#d8dde8', tlSidePanel: '#e3e7ef',
     },
   },
 ];
 
-const STORAGE_KEY = 'cc.skin';
-export const DEFAULT_SKIN = 'graphite';
+const STORAGE_KEY = 'ctd.skin';
+/** Its versions wrote down the default, too, so that "graphite" in it says nothing about what somebody chose. */
+const FORMER_KEY = 'cc.skin';
+const FORMER_DEFAULT = 'graphite';
+export const DEFAULT_SKIN = 'ctd';
 
 const kebab = (name: string): string => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -164,6 +194,8 @@ export function getSkin(): string {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved && SKINS.some((s) => s.id === saved)) return saved;
+    const former = localStorage.getItem(FORMER_KEY);
+    if (former && former !== FORMER_DEFAULT && SKINS.some((s) => s.id === former)) return former;
   } catch { /* If storage is not available, use the default*/ }
   return DEFAULT_SKIN;
 }

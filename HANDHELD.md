@@ -1,4 +1,4 @@
-# OpenChatCut on a handheld
+# CTD Edit Studio on a handheld
 
 The handheld editor is the same editor in a layout made for a 7 inch screen. You can
 do everything in it with a controller alone or with touch alone, and it opens the same
@@ -30,15 +30,15 @@ to 100% if the handheld layout looks too large.
 
 ## ROG Ally (Windows)
 
-1. Run the OpenChatCut installer. It adds **OpenChatCut Handheld** to the Start
+1. Run the CTD Edit Studio installer. It adds **CTD Edit Studio Handheld** to the Start
    menu next to the normal shortcut.
-2. Open **OpenChatCut Handheld** from the Start menu once to check that it works.
+2. Open **CTD Edit Studio Handheld** from the Start menu once to check that it works.
 3. Set the Ally's control mode to **Gamepad** while you edit. In Desktop mode the
    sticks and buttons act as a mouse and keyboard, so the app never sees a controller.
 
 ### Add it to Armoury Crate
 
-1. In the Start menu, right-click **OpenChatCut Handheld** and choose
+1. In the Start menu, right-click **CTD Edit Studio Handheld** and choose
    **Open file location**.
 2. In Armoury Crate SE, open the game library, choose **Manage Library** and add
    the shortcut from that folder.
@@ -47,24 +47,24 @@ to 100% if the handheld layout looks too large.
 Menu names differ between Armoury Crate versions. If yours only accepts a program
 file, it starts the normal editor, because it leaves out `--handheld`. In that case
 add the app to Steam instead: choose **Add a Non-Steam Game**, select
-`OpenChatCut.exe`, and enter `--handheld` under **Properties → Launch Options**.
+`CTD Edit Studio.exe`, and enter `--handheld` under **Properties → Launch Options**.
 
 An update restarts the app through the normal shortcut. Close it and open
-**OpenChatCut Handheld** again.
+**CTD Edit Studio Handheld** again.
 
 ## Steam Deck (SteamOS)
 
 1. Hold the power button and choose **Switch to Desktop**.
 2. Download the Linux AppImage and move it to a folder where it can stay, such as
    `~/Applications`.
-3. Rename it to `OpenChatCut.AppImage`, without a version number. Updates keep a name
+3. Rename it to `CTD Edit Studio.AppImage`, without a version number. Updates keep a name
    without a version. With a version in the name, every update renames the file and
    the Steam entry stops working.
 4. Right-click the file, open **Properties → Permissions** and allow it to run as a
    program.
 5. In Steam, choose **Games → Add a Non-Steam Game to My Library → Browse**, show all
-   files and select `OpenChatCut.AppImage`.
-6. Open the new entry's **Properties**, name it `OpenChatCut` and enter this under
+   files and select `CTD Edit Studio.AppImage`.
+6. Open the new entry's **Properties**, name it `CTD Edit Studio` and enter this under
    **Launch Options**:
 
    ```
@@ -83,7 +83,7 @@ env -u SteamDeck -u SteamGamepadUI %command%
 ```
 
 If your desktop has a menu entry for the AppImage, right-click it to find
-**OpenChatCut Handheld**.
+**CTD Edit Studio Handheld**.
 
 ## In a browser
 
@@ -243,7 +243,7 @@ An agent needs an API key or a connected agent, as on the desktop.
 browser opens your folders without any setup, and it works offline except for online
 AI services. This is the setup the handheld layout is made for.
 
-**From your own server.** OpenChatCut can also run on another computer that you and the
+**From your own server.** CTD Edit Studio can also run on another computer that you and the
 people you invite log in to. [The web editor on your own server](docker/WEB.md) explains
 how to set it up. Then [connect to it](#connect-to-a-server) in the app. Without the app, open
 `https://192.168.1.20/?ui=handheld` in a browser, with the address of your server. In both:
@@ -294,10 +294,10 @@ editor were checked with the app on a Linux desktop. These still need a real dev
 ### 启动
 
 - **启动方式**：使用 `--handheld` 参数启动，或在 Steam Deck 上由 Steam 启动，应用会全屏进入掌机界面。
-- **ROG Ally**：安装后从开始菜单打开 **OpenChatCut Handheld**，并把控制模式设为「手柄」。要加入 Armoury Crate，
+- **ROG Ally**：安装后从开始菜单打开 **CTD Edit Studio Handheld**，并把控制模式设为「手柄」。要加入 Armoury Crate，
   请在开始菜单右键该快捷方式打开文件位置，再到游戏库的「管理游戏库」中添加这个快捷方式。如果只能选择程序文件，
-  请改用 Steam 添加 `OpenChatCut.exe`，并把启动选项设为 `--handheld`。
-- **Steam Deck**：在桌面模式下载 AppImage，改名为不带版本号的 `OpenChatCut.AppImage`（否则更新后 Steam 条目会失效），
+  请改用 Steam 添加 `CTD Edit Studio.exe`，并把启动选项设为 `--handheld`。
+- **Steam Deck**：在桌面模式下载 AppImage，改名为不带版本号的 `CTD Edit Studio.AppImage`（否则更新后 Steam 条目会失效），
   允许作为程序运行，再添加为非 Steam 游戏，启动选项填 `--handheld`，控制器布局选择「手柄」。
 - **浏览器**：在地址后加 `?ui=handheld`。高度不超过 864 像素的触屏设备会自动使用掌机界面。在「菜单 → 切换到桌面布局」
   可以切回，桌面版顶栏的手柄按钮可以再切过来。手机请横过来使用，竖屏时只显示工程列表。

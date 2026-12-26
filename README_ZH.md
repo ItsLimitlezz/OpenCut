@@ -1,3 +1,6 @@
+> [!NOTE]
+> 这是 [OpenChatCut](https://github.com/0xsline/OpenChatCut) 的中文说明，CTD Edit Studio 基于该项目开发。下面的下载、社区和赞助链接都属于原项目。CTD Edit Studio 自己的说明请看[英文 README](README.md)。
+
 <p align="center">
   <img src="public/openchatcut-icon.png" width="96" alt="OpenChatCut" />
 </p>

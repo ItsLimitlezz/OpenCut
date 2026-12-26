@@ -6,6 +6,7 @@
 // LLM interface (systemPrompt/tool ​​description/skill content) and persistent dynamic history tags do not enter i18n.
 // Default language: the saved choice wins; otherwise the system language (zh/it/ru/ko/th), and English for everything else.
 import { useSyncExternalStore } from 'react';
+import { branded } from '../../shared/brand';
 import { ensureLocaleDict, localeDictReady, localeDicts } from './dictRegistry';
 
 export { ensureLocaleDict } from './dictRegistry';
@@ -113,7 +114,7 @@ export function prefetchLocaleDicts(): void {
 /** t('Selected {n}', { n: 3 }) - The Chinese original text is the key; the placeholder {name} has the same name in both languages. */
 export function t(zh: string, params?: Record<string, string | number>): string {
   const { ui, uiFallback } = localeDicts(current);
-  const raw = ui[zh] ?? uiFallback[zh] ?? zh;
+  const raw = branded(ui[zh] ?? uiFallback[zh] ?? zh);
   if (!params) return raw;
   return raw.replace(/\{(\w+)\}/g, (match, key: string) => (key in params ? String(params[key]) : match));
 }

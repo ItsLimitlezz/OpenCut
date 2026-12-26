@@ -2,7 +2,7 @@
   "name": "openchatcut",
   "private": true,
   "version": "0.2.18",
-  "description": "Open-source ChatCut alternative: local-first, agent-native AI video editor with MCP.",
+  "description": "CTD Edit Studio: a video editor with a real timeline and AI agents, for the desktop, your own server and handhelds. Built on OpenChatCut.",
   "license": "AGPL-3.0-or-later",
   "author": "OpenChatCut Contributors",
   "type": "module",

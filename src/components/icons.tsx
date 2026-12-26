@@ -1,6 +1,8 @@
 // Monochrome line icons (lucide-style, 24×24 stroke) for the editor
 // toolbar/track-header glyphs — replaces emoji for a consistent editor chrome.
 
+import { APP_NAME } from '../../shared/brand';
+
 export type IconName =
   | 'plus' | 'cursor' | 'trim' | 'trimStart' | 'trimEnd' | 'rateStretch' | 'blade' | 'scissors' | 'magnet' | 'mic' | 'chevronDown' | 'check' | 'brush' | 'cloud' | 'insert'
   | 'play' | 'pause' | 'text' | 'copy' | 'trash' | 'bookmark' | 'prev' | 'next'
@@ -136,35 +138,23 @@ export function Icon({ name, size = 16, color = 'currentColor', strokeWidth = 1.
 
 /** Brand logo: dialogue bubble + play button (conversational video cutting). Bubble = accent color, play button = onAccent
  * (Skin Discipline Guaranteed ≥4.5 vs.). Use this when replacing sparkles before wordmark. */
-export function BrandMark({ size = 16 }: { size?: number }) {
+/** The wordmark of the brand: white on a dark skin, black on a light one, in no other colour, at least 16px tall. */
+export function BrandWordmark({ height = 16 }: { height?: number }) {
   return (
-    <img src="/openchatcut-icon.png" alt="" aria-hidden width={size} height={size} style={{ display: 'block' }} />
+    <svg viewBox="0 0 840 328" height={height} width={Math.round(height * 2.56)} role="img" aria-label="CTD" style={{ display: 'block', flexShrink: 0, fill: 'light-dark(#000, #fff)' }}>
+      <path d="M280.99-.17l-8.61,72.55c-31.97,0-51.65-1.23-84.85,1.23-60.34,4.47-102.01,38.28-102.01,93.86,0,52.63,37.4,86.58,91.98,88.05,21.87.59,105.65,1.11,140.37,1.32l-8.61,71.32h-143.88C68.49,328.17.43,266.83.43,171.41S77.34-.17,177.69-.17h103.3Z" />
+      <path d="M460.01,72.26l-31.97,255.78h-82.64l31.48-255.78h-69.85L315.89-.04h222.82l-8.85,72.31h-69.85Z" />
+      <path d="M573.96-.04h92.97c46.24,0,95.92,7.87,131.33,40.83,28.04,26.07,41.32,62.96,41.32,110.67,0,71.32-26.07,110.18-55.09,134.28-49.68,40.83-109.2,42.3-142.65,42.3h-108.21L573.96-.04ZM648.23,72.26l-22.63,183.47h25.09c42.79,0,65.42-17.22,73.78-25.09,18.2-16.72,29.51-44.27,29.51-75.26,0-29.02-9.35-51.16-23.61-64.44-17.71-16.23-41.32-18.69-59.52-18.69h-22.63Z" />
+    </svg>
   );
 }
 
-/** OpenChatCut word mark: OPEN reverse white badge + Chat Cut solid word mark. */
-export function OpenChatCutWordmark({ width = 126 }: { width?: number }) {
+/** The wordmark with the rest of the name of this app. */
+export function AppWordmark({ size = 15 }: { size?: number }) {
   return (
-    <svg
-      aria-label="OpenChatCut"
-      role="img"
-      width={width}
-      height={width / 4}
-      viewBox="0 0 504 126"
-      style={{ display: 'block', flexShrink: 0 }}
-    >
-      <rect x="0" y="13" width="166" height="92" rx="14" fill="currentColor" />
-      <text
-        fontFamily="Inter, Geist, system-ui, sans-serif"
-        dominantBaseline="alphabetic"
-      >
-        <tspan x="83" y="82" textAnchor="middle" fill="var(--cc-panel)" fontSize="58" fontWeight="850" letterSpacing="-0.045em">
-          OPEN
-        </tspan>
-        <tspan x="188" y="79" fill="currentColor" fontSize="62" fontWeight="720" letterSpacing="-0.045em">
-          Chat Cut
-        </tspan>
-      </text>
-    </svg>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap', color: 'var(--cc-text-strong)', fontSize: size, fontWeight: 600, lineHeight: 1 }}>
+      <BrandWordmark />
+      {APP_NAME.replace('CTD ', '')}
+    </span>
   );
 }

@@ -6,6 +6,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve, win32 } from 'node:path';
 import { probeMcpEndpoint } from '../server/external-agent/mcp-bridge.ts';
+import { APP_NAME } from '../shared/brand.ts';
+
+/** What the installed app is called: this one, and the versions before it got its own name. */
+const DESKTOP_NAMES = [APP_NAME, 'OpenChatCut'];
 
 export const MCP_URL_ENV = 'OPENCHATCUT_MCP_URL';
 export const MCP_LAUNCH_ENV = 'OPENCHATCUT_MCP_LAUNCH';
@@ -99,28 +103,28 @@ export function detectLaunchSpec(options: DetectLaunchOptions = {}): McpLaunchSp
 
   if (platform === 'darwin') {
     const app = desktopExecutable([
-      '/Applications/OpenChatCut.app/Contents/MacOS/OpenChatCut',
-      join(home, 'Applications', 'OpenChatCut.app', 'Contents', 'MacOS', 'OpenChatCut'),
+      ...DESKTOP_NAMES.flatMap((name) => ['/Applications', join(home, 'Applications')]
+        .map((folder) => join(folder, `${name}.app`, 'Contents', 'MacOS', name))),
     ]);
-    if (app) return { command: app, args: [], description: `OpenChatCut desktop app (${app})` };
+    if (app) return { command: app, args: [], description: `${APP_NAME} desktop app (${app})` };
   } else if (platform === 'win32') {
     const localAppData = env.LOCALAPPDATA ?? win32.join(home, 'AppData', 'Local');
     const programFiles = env.ProgramFiles ?? 'C:\\Program Files';
     const app = desktopExecutable([
-      win32.join(localAppData, 'Programs', 'OpenChatCut', 'OpenChatCut.exe'),
-      win32.join(programFiles, 'OpenChatCut', 'OpenChatCut.exe'),
+      ...DESKTOP_NAMES.flatMap((name) => [win32.join(localAppData, 'Programs'), programFiles]
+        .flatMap((folder) => [win32.join(folder, name, `${name}.exe`), win32.join(folder, 'openchatcut', `${name}.exe`)])),
     ]);
-    if (app) return { command: app, args: [], description: `OpenChatCut desktop app (${app})` };
+    if (app) return { command: app, args: [], description: `${APP_NAME} desktop app (${app})` };
   } else {
     const pathDirs = (env.PATH ?? '').split(':').filter(Boolean);
     const app = desktopExecutable([
       join(home, '.local', 'bin', 'openchatcut'),
       '/usr/bin/openchatcut',
       '/usr/local/bin/openchatcut',
-      '/opt/OpenChatCut/openchatcut',
+      ...DESKTOP_NAMES.map((name) => `/opt/${name}/openchatcut`),
       ...pathDirs.map((dir) => join(dir, 'openchatcut')),
     ]);
-    if (app) return { command: app, args: [], description: `OpenChatCut desktop app (${app})` };
+    if (app) return { command: app, args: [], description: `${APP_NAME} desktop app (${app})` };
   }
 
   const repoRoot = options.repoRoot;

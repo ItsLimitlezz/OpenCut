@@ -109,7 +109,7 @@ MCP 客户端只支持 stdio 启动命令时，用 `occ mcp` 作为桥接：
 `http://127.0.0.1:5199/api/external-mcp/mcp`（并自动带上当前 profile 的 MCP token）。
 
 - 端点已启动时：直接桥接。
-- 端点不可达时：自动尝试启动 OpenChatCut——已安装的桌面端（macOS/Windows/Linux）、
+- 端点不可达时：自动尝试启动 CTD Edit Studio——已安装的桌面端（macOS/Windows/Linux）、
   源码目录中已构建的开发态 electron，或 Vite dev server；等待就绪后继续。
 - stdout 只输出协议 JSON，日志与错误全部走 stderr；stdin 关闭时释放远端 MCP 会话。
 

@@ -62,7 +62,7 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   // Looked for in the server's message; the interface has its own text.
   'src/handheld/sheets/fileBrowserModel.ts': ['该路径不在已添加的本地素材目录中'],
   // Said in both languages already.
-  'desktop/main.ts': ['OpenChatCut 启动失败 / failed to start'],
+  'desktop/main.ts': ['17 启动失败 / failed to start'],
   'shared/model-packs/catalog.ts': ['17（27）', '请到 设置 → 本地模型17 下载：27（Settings → Local models37: 47）'],
   // One syllable a provider is asked to speak when a key is tested.
   'server/key-probes.ts': ['测'],

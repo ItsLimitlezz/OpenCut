@@ -47,17 +47,17 @@ export const PAD_STYLE = `
 :root { --key: min(2.75rem, 11vh); --osk: calc(5 * var(--key) + 1.8rem); }
 :root[data-ui=handheld] { font-size: max(1rem, 1.25vw); }
 @media (pointer: coarse) { :root:not([data-ui=desktop]) { font-size: max(1rem, 1.25vw); } }
-[data-pad] :focus { outline: .1875rem solid #dc7036; outline-offset: .125rem; }
+[data-pad] :focus { outline: .1875rem solid #39e7ff; outline-offset: .125rem; }
 :root:has(#osk:not([hidden])) { scroll-padding: 2.5rem 0 calc(var(--osk) + 1rem); }
 :root:has(#osk:not([hidden])) body { padding-bottom: calc(var(--osk) + 1rem); }
-#osk { position: fixed; inset: auto 0 0; padding: .375rem max(.375rem, 50vw - 30rem); background: #181818;
-  border-top: 1px solid #363636; box-shadow: 0 -.5rem 1.75rem #0006; touch-action: manipulation; user-select: none; }
+#osk { position: fixed; inset: auto 0 0; padding: .375rem max(.375rem, 50vw - 30rem); background: #141619;
+  border-top: 1px solid #262a2f; box-shadow: 0 -.5rem 1.75rem #0006; touch-action: manipulation; user-select: none; }
 #osk > div > div { display: flex; gap: .25rem; margin: .125rem 0; }
-#osk button { position: relative; flex: 1 0; min-width: 0; min-height: 0; height: var(--key); padding: 0; border: 1px solid #363636; border-radius: .3125rem;
-  background: #222; color: #e2e2e2; font-size: 1.0625rem; font-weight: 500; }
-#osk button[data-cursor] { outline: 2px solid #dc7036; outline-offset: -1px; background: #363636; }
-#osk[data-upper] [data-do=osk-shift] { color: #dc7036; }
-#osk kbd { position: absolute; top: 0; right: .25rem; color: #b0b0b0; font: 500 .625rem system-ui, sans-serif; }
+#osk button { position: relative; flex: 1 0; min-width: 0; min-height: 0; height: var(--key); padding: 0; border: 1px solid #262a2f; border-radius: .3125rem;
+  background: #1c1f23; color: #f4f5f6; font-size: 1.0625rem; font-weight: 500; }
+#osk button[data-cursor] { outline: 2px solid #39e7ff; outline-offset: -1px; background: #262a2f; }
+#osk[data-upper] [data-do=osk-shift] { color: #39e7ff; }
+#osk kbd { position: absolute; top: 0; right: .25rem; color: #949ba3; font: 500 .625rem system-ui, sans-serif; }
 ${widths.map((rule) => `#osk ${rule}`).join('\n')}`;
 
 const bindings = (context: PadContext, wanted: RegExp) => Object.fromEntries(PAD_ACTIONS

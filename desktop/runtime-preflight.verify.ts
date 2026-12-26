@@ -68,7 +68,7 @@ for (const path of [join(resourcesPath, 'dist', 'index.html'), join(resourcesPat
 }
 assert.match(failure, /杀毒软件/, 'the message names the usual cause in Chinese');
 assert.match(failure, /antivirus/, 'and in English');
-assert.match(failure, /Reinstall OpenChatCut/, 'and tells the user what to do');
+assert.match(failure, /Reinstall CTD Edit Studio/, 'and tells the user what to do');
 
 // Issue #262: a directory satisfies existsSync, so the old check passed it through to
 // the Windows mirror, which copied it as ffmpeg.exe and died with EPERM. A directory

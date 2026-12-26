@@ -19,6 +19,7 @@ import { RUNTIME_ASSET_ADVICE } from './runtime-preflight.ts';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
+import { APP_NAME } from '../shared/brand.ts';
 
 // Remotion renders export frames inside this process (main + headless tabs).
 // Raise the V8 heap ceiling so large/4K exports don't die with "out of memory"
@@ -64,7 +65,7 @@ try { await start(); } catch (error) {
   console.error('[desktop] failed to load the application bundle:', detail);
   if (process.env.CC_SMOKE !== '1') {
     try {
-      dialog.showErrorBox('OpenChatCut 启动失败 / failed to start', [
+      dialog.showErrorBox(`${APP_NAME} 启动失败 / failed to start`, [
         '无法加载程序主体 / could not load the application bundle:',
         '',
         error instanceof Error ? error.message : String(error),

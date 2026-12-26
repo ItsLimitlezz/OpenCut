@@ -14,7 +14,7 @@ Object.defineProperty(globalThis, 'document', {
   value: { documentElement },
 });
 
-const { getLocale, setLocale } = await import('./locale');
+const { getLocale, setLocale, t } = await import('./locale');
 assert.equal(getLocale(), 'it');
 assert.equal(persistedLocale, 'it', 'initialization must preserve the saved language');
 assert.equal(documentElement.lang, 'it', 'the persisted locale must set the initial document language');
@@ -24,5 +24,8 @@ assert.equal(documentElement.lang, 'zh-CN');
 setLocale('ko');
 assert.equal(persistedLocale, 'ko');
 assert.equal(documentElement.lang, 'ko');
+
+setLocale('zh');
+assert.equal(t('OpenChatCut：{file}', { file: 'OpenChatCut.mp4' }), 'CTD Edit Studio：OpenChatCut.mp4', 'texts have the name of this app, and what people wrote stays');
 
 console.log('locale.verify: persisted and changed locales update the document language');

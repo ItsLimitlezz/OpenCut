@@ -3,8 +3,8 @@ import type {
   DesktopUpdateState,
 } from '../../shared/desktop-update';
 
-export const UPSTREAM_LATEST_RELEASE_URL = 'https://api.github.com/repos/ItsLimitlezz/OpenCut/releases/latest';
-export const UPSTREAM_RELEASES_URL = 'https://github.com/ItsLimitlezz/OpenCut/releases/latest';
+export const UPSTREAM_LATEST_RELEASE_URL = 'https://api.github.com/repos/ItsLimitlezz/ctd-edit-studio/releases/latest';
+export const UPSTREAM_RELEASES_URL = 'https://github.com/ItsLimitlezz/ctd-edit-studio/releases/latest';
 
 export const CURRENT_APP_VERSION =
   typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0';

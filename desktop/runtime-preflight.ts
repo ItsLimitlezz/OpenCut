@@ -87,10 +87,10 @@ export function missingRuntimeAssets(
 /** Shared by the asset preflight and the entry bundle's load failure. */
 export const RUNTIME_ASSET_ADVICE = [
   '常见原因：杀毒软件隔离了其中的文件，或安装过程未完成。',
-  '请重新安装 OpenChatCut；若文件再次消失，请把安装目录加入杀毒软件白名单。',
+  '请重新安装 CTD Edit Studio；若文件再次消失，请把安装目录加入杀毒软件白名单。',
   '',
   'Most often antivirus software quarantined part of the install, or the',
-  'installer did not finish. Reinstall OpenChatCut, and add the installation',
+  'installer did not finish. Reinstall CTD Edit Studio, and add the installation',
   'directory to your antivirus exclusions if the files disappear again.',
 ].join('\n');
 

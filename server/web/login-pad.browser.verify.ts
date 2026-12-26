@@ -254,7 +254,7 @@ await forget();
 await page.send('Emulation.setScriptExecutionDisabled', { value: true });
 await page.goto('/?ui=handheld');
 await arrives('/login?ui=handheld');
-await page.shows('OpenChatCut needs JavaScript.');
+await page.shows('CTD Edit Studio needs JavaScript.');
 await fits('no-script');
 await logInWithKeys();
 await arrives('/?ui=handheld');

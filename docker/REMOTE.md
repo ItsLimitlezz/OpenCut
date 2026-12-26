@@ -1,8 +1,8 @@
 # Edit from another machine
 
-This guide is for someone who has the service running (see [Headless OpenChatCut](HEADLESS.md)) and wants to work on its projects from another machine. Projects, media and rendering stay on the server. The other machine needs one file, Node.js 24, SSH access to the server and, for the examples, `jq`.
+This guide is for someone who has the service running (see [Headless CTD Edit Studio](HEADLESS.md)) and wants to work on its projects from another machine. Projects, media and rendering stay on the server. The other machine needs one file, Node.js 24, SSH access to the server and, for the examples, `jq`.
 
-Run the commands in order, in one shell on your own machine. Replace `operator@server` with your SSH login and `/srv/OpenCut` with the checkout on the server.
+Run the commands in order, in one shell on your own machine. Replace `operator@server` with your SSH login and `/srv/ctd-edit-studio` with the checkout on the server.
 
 ## 1. Reach the server
 
@@ -12,7 +12,7 @@ If the service runs in the container:
 
 ```sh
 occ_server() {
-  ssh -n operator@server "cd /srv/OpenCut && docker compose -f docker-compose.headless.yml exec -T server occ $*"
+  ssh -n operator@server "cd /srv/ctd-edit-studio && docker compose -f docker-compose.headless.yml exec -T server occ $*"
 }
 ```
 
@@ -20,7 +20,7 @@ If `occ serve` runs directly on the server, log in as the account that runs it:
 
 ```sh
 occ_server() {
-  ssh -n operator@server "cd /srv/OpenCut && node cli-dist/occ.mjs $*"
+  ssh -n operator@server "cd /srv/ctd-edit-studio && node cli-dist/occ.mjs $*"
 }
 ```
 
@@ -38,13 +38,13 @@ occ() { node ~/.config/occ/occ.mjs "$@"; }
 Copy the file from the container:
 
 ```sh
-ssh operator@server 'cd /srv/OpenCut && docker compose -f docker-compose.headless.yml exec -T server cat cli-dist/occ.mjs' > ~/.config/occ/occ.mjs
+ssh operator@server 'cd /srv/ctd-edit-studio && docker compose -f docker-compose.headless.yml exec -T server cat cli-dist/occ.mjs' > ~/.config/occ/occ.mjs
 ```
 
 Or, if `occ serve` runs directly on the server:
 
 ```sh
-scp operator@server:/srv/OpenCut/cli-dist/occ.mjs ~/.config/occ/
+scp operator@server:/srv/ctd-edit-studio/cli-dist/occ.mjs ~/.config/occ/
 ```
 
 Create a key. The token goes into a file on your machine and is never shown again. The rest, including the key id, appears on the terminal.
@@ -161,7 +161,7 @@ The container cannot reach Google Fonts, but it holds the fonts of every built-i
 
 > Anton, Archivo Black, Bangers, Barlow Condensed, Bowlby One, Caveat, Cormorant Garamond, DM Sans, Dancing Script, Fraunces, Fredoka, Inter, Inter Tight, Libre Baskerville, Montserrat, Mulish, Newsreader, Nunito, Oswald, Pinyon Script, Playfair Display, Roboto, Sora, Space Mono, Special Elite, Unbounded, VT323
 
-For Chinese there are Noto Sans SC and the display fonts that come with the app, such as Smiley Sans. Some templates name a font that OpenChatCut has nowhere, such as Lora, or name it where OpenChatCut does not look, such as in a constant. Here and in the editor, their text is in a substitute font, unless something else on the timeline loads the right one. The four large Chinese fonts LXGW WenKai TC, Noto Serif SC, Noto Serif TC and ZCOOL QingKe HuangYou still come from Google. In the container, frames and exports with one of them fail with `export_rejected` or a failed job that names the font.
+For Chinese there are Noto Sans SC and the display fonts that come with the app, such as Smiley Sans. Some templates name a font that CTD Edit Studio has nowhere, such as Lora, or name it where CTD Edit Studio does not look, such as in a constant. Here and in the editor, their text is in a substitute font, unless something else on the timeline loads the right one. The four large Chinese fonts LXGW WenKai TC, Noto Serif SC, Noto Serif TC and ZCOOL QingKe HuangYou still come from Google. In the container, frames and exports with one of them fail with `export_rejected` or a failed job that names the font.
 
 Two templates, Speaker Intro Card and Company Introduction — Split Layout, show a photo from the internet. In the container, frames and exports with them fail because of missing media until you set their `photoUrl` to a picture of your project.
 

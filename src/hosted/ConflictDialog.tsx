@@ -41,7 +41,7 @@ export function ConflictDialog({ conflict, projectName, refresh }: {
   return (
     <div style={{
       position: 'fixed', inset: 0, zIndex: 190, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
-      background: themeAlpha.shadow(0.55), fontFamily: 'Geist, system-ui, sans-serif',
+      background: themeAlpha.shadow(0.55), fontFamily: '"Hanken Grotesk", system-ui, sans-serif',
     }}>
       <div
         ref={dialogRef}
