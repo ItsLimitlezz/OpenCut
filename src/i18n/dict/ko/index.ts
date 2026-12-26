@@ -9,6 +9,7 @@ import editor from './editor';
 import exportPanel from './exportPanel';
 import fx from './fx';
 import hostedSession from './hostedSession';
+import serverPrograms from './serverPrograms';
 import handheld from './handheld';
 import library from './library';
 import media from './media';
@@ -21,7 +22,7 @@ import topbar from './topbar';
 import transcript from './transcript';
 
 export const KO: Record<string, string> = Object.assign(
-  {}, hostedSession,
+  {}, hostedSession, serverPrograms,
   agentRuns, audio, captions, chat, components, editor, exportPanel, fx,
   handheld, library, media, review, settings, timeline, topbar, transcript, hostedTransfer, serverConnection,
 );

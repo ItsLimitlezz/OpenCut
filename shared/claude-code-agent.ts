@@ -10,6 +10,16 @@ export interface ClaudeCodeAgentStatus {
   readonly version: string | null;
   readonly account: ClaudeCodeAccountSummary | null;
   readonly error?: string;
+  /** Only where the editor runs on a server that can install it: its people have no other way. */
+  readonly serverInstall?: ClaudeCodeServerInstall;
+}
+
+export interface ClaudeCodeServerInstall {
+  readonly running: boolean;
+  /** Why the last attempt failed. */
+  readonly error?: string;
+  /** For a terminal of the server. */
+  readonly signInCommand: string;
 }
 
 export interface ClaudeCodeAgentModel {

@@ -28,6 +28,11 @@ export function fetchClaudeCodeStatus(): Promise<ClaudeCodeAgentStatus> {
   return requestJson<ClaudeCodeAgentStatus>('/api/claude-code/status');
 }
 
+/** Installs it on the server, or its newest version. The status says when that has ended. */
+export function installClaudeCodeOnServer(): Promise<ClaudeCodeAgentStatus> {
+  return requestJson<ClaudeCodeAgentStatus>('/api/claude-code/install', { method: 'POST' });
+}
+
 export function fetchClaudeCodeModels(): Promise<ClaudeCodeAgentModelsResponse> {
   return requestJson<ClaudeCodeAgentModelsResponse>('/api/claude-code/models');
 }

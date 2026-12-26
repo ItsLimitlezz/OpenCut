@@ -34,7 +34,11 @@ function pathCandidates(name: string): string[] {
 
 function configuredCandidates(): string[] {
   const configured = process.env.OPENCHATCUT_CLAUDE_CODE_PATH?.trim();
-  if (!configured) return [];
+  if (!configured) {
+    // Where the server installs it: see install.ts.
+    const folder = process.env.OPENCHATCUT_CLAUDE_CODE_DIR?.trim();
+    return folder ? [join(folder, 'bin', 'claude')] : [];
+  }
   if (isAbsolute(configured) || configured.includes(sep) || configured.includes('/')) {
     return [resolve(configured)];
   }

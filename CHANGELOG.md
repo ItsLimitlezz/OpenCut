@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added / 新增
 
+- On a server, an administrator installs Claude Code with a button in Settings and uses their own Claude subscription in the chat. / 服务器版可在设置中一键安装 Claude Code，用自己的 Claude 订阅驱动聊天。
 - The app is now **CTD Edit Studio** by CineTech Digital, with its own icon, colours, typeface and two themes, CTD Night and CTD Paper. Existing projects, settings, commands (`occ`) and MCP connections go on working. / 应用更名为 **CTD Edit Studio**，并采用 CineTech Digital 的图标、配色、字体和日间/夜间主题。现有工程、设置、`occ` 命令和 MCP 连接不受影响。
 - **AI 审片 (Cut Review)** — 新增内置 `cut-review` 工作流：用画面抽帧、音频试听（`listen_media`）与 `verify_export` 技术 QA，按时间线锚点输出有证据的审片报告，并可把修复落成最小编辑操作。支持可配置抽帧频率/分辨率与切点检查（#317, #318, #319）。
   Built-in `cut-review` workflow: evidence-based review with configurable frame sampling, optional audio listening (`listen_media`), export QA and time-anchored findings; merges the vision/audio tooling from #317–#319.

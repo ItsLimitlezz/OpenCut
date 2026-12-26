@@ -14,6 +14,7 @@ import {
   MINIMUM_CLAUDE_CODE_VERSION,
   type ClaudeCodeInstallation,
 } from '../claude-code/installation.ts';
+import { claudeCodeServerInstall, startClaudeCodeInstall } from '../claude-code/install.ts';
 import { FALLBACK_CLAUDE_CODE_MODELS, listClaudeCodeModels } from '../claude-code/models.ts';
 import { runClaudeCodeTurn } from '../claude-code/turn-runner.ts';
 
@@ -143,6 +144,13 @@ async function readAuthStatus(claudePath: string): Promise<ClaudeCodeAccountSumm
 }
 
 async function claudeCodeStatus(): Promise<ClaudeCodeAgentStatus> {
+  const serverInstall = claudeCodeServerInstall();
+  // Half of the files are there while it installs, so there is nothing to ask yet.
+  const status = serverInstall?.running ? { installed: false, version: null, account: null } : await inspectClaudeCode();
+  return { ...status, ...(serverInstall ? { serverInstall } : {}) };
+}
+
+async function inspectClaudeCode(): Promise<ClaudeCodeAgentStatus> {
   const installation = await inspectClaudeCodeInstallation();
   if (!installation.installed) return { installed: false, version: null, account: null };
   if (!installation.supported || !installation.path) {
@@ -252,7 +260,11 @@ async function handleClaudeCodeRequest(req: IncomingMessage, res: ServerResponse
   if (path === '/status' && req.method === 'GET') return sendJson(res, 200, await claudeCodeStatus());
   if (path === '/models' && req.method === 'GET') return sendJson(res, 200, await claudeCodeModels());
   if (path === '/turn' && req.method === 'POST') return streamTurn(req, res, await readJson(req));
-  const known = ['/status', '/models', '/turn'];
+  if (path === '/install' && req.method === 'POST') {
+    if (!startClaudeCodeInstall()) throw new HttpError(404, 'not found');
+    return sendJson(res, 202, await claudeCodeStatus());
+  }
+  const known = ['/status', '/models', '/turn', '/install'];
   if (known.includes(path)) throw new HttpError(405, 'method not allowed');
   throw new HttpError(404, 'not found');
 }

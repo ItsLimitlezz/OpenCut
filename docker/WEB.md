@@ -163,6 +163,18 @@ If both are equal, letter by letter, choose *Trust this server*. The app remembe
 
 Drafts for JianYing and exports of single motion graphics are only in the desktop app.
 
+### Use your Claude subscription in the chat
+
+An admin can let the chat in the editor work with their own Claude account, without an API key:
+
+1. Open *Settings*, choose *Anthropic · Claude Code* and click *Install Claude Code*. The server downloads the official program from Anthropic, about 300 MB. A Claude Code that is already on the server computer does not help, because the editor runs in a container and cannot see it.
+2. The page then shows a command. Run it in a terminal of the server. It prints a link: open it on any device, sign in, and paste the code that you get back into the terminal.
+3. Click *Run again* on the page. Then choose Claude Code as the model of the chat.
+
+You sign in with Claude Code itself, so the editor never sees your password or the code. The sign-in stays on the server and survives updates. To sign out, run the same command with `logout` in place of `login`.
+
+The chat of every admin of the server uses this account. A Claude subscription is for one person, so if somebody else is an admin too, use an API key instead.
+
 ## Add people
 
 Everybody gets an account of their own:
@@ -243,7 +255,7 @@ Always add `--web`, also when another guide says to run `install-headless.sh` or
 
 Make a backup every night on another disk: see [Backup and restore](HEADLESS.md#backup-and-restore). It has all projects and media, the accounts with their passwords, and who may open what. After a restore on a new server everybody has to log in again, and somebody whom you had disabled after the backup is no longer disabled, so look at `occ_server user list`. A library that has accounts keeps its own.
 
-Not in it are the keys of providers, the file `.env` and the certificate. Keep a copy of `.env`. After a move to another server, repeat step 5.
+Not in it are the keys of providers, the sign-in of Claude Code, the file `.env` and the certificate. Keep a copy of `.env`. After a move to another server, repeat step 5.
 
 For the commands in that guide, use these two in place of the ones it defines:
 

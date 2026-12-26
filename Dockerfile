@@ -88,7 +88,7 @@ RUN ln -s occ.mjs cli-dist/occ && chmod +x cli-dist/occ.mjs && occ doctor
 COPY --chown=node:node docker/headless-smoke.mjs docker/remote-smoke.mjs docker/speech-smoke.mjs docker/
 # A new named volume takes the owner of the folder it is mounted on.
 USER root
-RUN install -d -o node -g node -m 700 /backup && install -d -o node -g node /run/occ
+RUN install -d -o node -g node -m 700 /backup /home/node/.claude-code && install -d -o node -g node /run/occ
 USER node
 ENTRYPOINT ["/usr/bin/tini", "--", "occ"]
 CMD ["serve"]
@@ -100,6 +100,10 @@ COPY --chown=node:node config/ config/
 RUN npx vite build --config config/vite.config.ts
 
 FROM headless AS headless-web
+# A person can install Claude Code here from the settings: server/claude-code/install.ts. It is not part of the image.
+ENV OPENCHATCUT_CLAUDE_CODE_DIR=/home/node/.claude-code \
+    CLAUDE_CONFIG_DIR=/home/node/.claude-code/config \
+    PATH="/home/node/.claude-code/bin:${PATH}"
 COPY --from=editor --chown=node:node /app/dist/ dist/
 # The editor listens on loopback only, and the proxy in the other container cannot reach that.
 ENTRYPOINT ["/usr/bin/tini", "--", "/bin/sh", "-c", "socat TCP-LISTEN:5201,fork,reuseaddr TCP:127.0.0.1:5200 & exec occ \"$@\"", "occ"]

@@ -8,12 +8,13 @@ import type { ClaudeCodeSettingsController } from './useClaudeCodeSettings';
 
 const COPY_FEEDBACK_MS = 1_600;
 
-type AccountState = 'loading' | 'missing' | 'signed-out' | 'signed-in' | 'error';
+type AccountState = 'loading' | 'installing' | 'missing' | 'signed-out' | 'signed-in' | 'error';
 
 function accountState(controller: ClaudeCodeSettingsController): AccountState {
   const { status } = controller;
   if (controller.loading && !status) return 'loading';
   if (!status) return 'error';
+  if (status.serverInstall?.running) return 'installing';
   if (!status.installed) return 'missing';
   if (status.account?.loggedIn) return 'signed-in';
   if (status.error || controller.error) return 'error';
@@ -23,15 +24,19 @@ function accountState(controller: ClaudeCodeSettingsController): AccountState {
 export function ClaudeCodeAccountCard({ controller }: {
   controller: ClaudeCodeSettingsController;
 }) {
+  const t = useT();
   const state = accountState(controller);
   return (
     <section style={card} aria-live="polite">
       <StatusSummary state={state} controller={controller} />
-      {state === 'signed-out' && <SignInCommands />}
+      {state === 'signed-out' && <SignInCommands command={controller.status?.serverInstall?.signInCommand} />}
       <ActionRow state={state} controller={controller}
         onLoadModels={() => { void controller.discoverModels(); }} />
       {state !== 'error' && (controller.error ?? controller.status?.error) && (
         <div role="alert" style={errorText}>{tMessage(controller.error ?? controller.status?.error ?? '')}</div>
+      )}
+      {state !== 'installing' && controller.status?.serverInstall?.error && (
+        <div role="alert" style={errorText}>{t('安装失败：{message}', { message: controller.status.serverInstall.error })}</div>
       )}
       {state === 'signed-in' && controller.modelError && <div role="alert" style={errorText}>{controller.modelError}</div>}
     </section>
@@ -43,11 +48,18 @@ function StatusSummary({ state, controller }: {
 }) {
   const t = useT();
   const status = controller.status;
+  const onServer = status?.serverInstall !== undefined;
   const copy: Record<AccountState, readonly [string, string]> = {
+    installing: [t('正在服务器上安装 Claude Code…'), t('约需一分钟。你可以关闭此窗口，安装会继续。')],
     loading: [t('正在检查 Claude Code CLI…'), t('正在读取本机 Claude Code 运行时状态。')],
-    missing: [t('未检测到 Claude Code CLI'), t('请先安装官方 Claude Code CLI，然后刷新状态。')],
-    'signed-out': [t('尚未登录 Claude'), t('在终端完成登录后点击“重新检测”。')],
-    'signed-in': [t('已登录 Claude'), t('凭据与续期均由 Claude Code CLI 管理。')],
+    missing: onServer
+      ? [t('服务器上还没有 Claude Code'), t('服务器会从 Anthropic 下载官方版本，约 300 MB。之后用你自己的 Claude 账号登录。')]
+      : [t('未检测到 Claude Code CLI'), t('请先安装官方 Claude Code CLI，然后刷新状态。')],
+    'signed-out': [t('尚未登录 Claude'), onServer
+      ? t('在服务器的终端运行此命令，打开它显示的链接，登录后把代码粘贴回终端。然后点击“重新检测”。')
+      : t('在终端完成登录后点击“重新检测”。')],
+    'signed-in': [t('已登录 Claude'), onServer
+      ? t('此服务器的所有管理员都使用这个 Claude 账号。') : t('凭据与续期均由 Claude Code CLI 管理。')],
     error: [t('Claude Code 暂时不可用'), controller.error ?? status?.error ?? t('请刷新后重试。')],
   };
   const [title, detail] = copy[state];
@@ -78,8 +90,9 @@ function AccountMetadata({ status }: { status: ClaudeCodeAgentStatus }) {
   );
 }
 
-function SignInCommands() {
+function SignInCommands({ command }: { command: string | undefined }) {
   const t = useT();
+  if (command) return <div style={loginDetails}><ValueRow label={t('登录')} value={command} prominent /></div>;
   return (
     <div style={loginDetails}>
       <ValueRow label={t('登录')} value="claude auth login" prominent />
@@ -105,16 +118,22 @@ function ActionRow({ state, controller, onLoadModels }: {
 }) {
   const t = useT();
   const busy = controller.loading || controller.modelBusy;
+  const canInstall = controller.status?.serverInstall !== undefined;
   if (state === 'signed-in') {
     return (
       <div style={actions}>
         <ActionButton primary disabled={busy} onClick={onLoadModels}>{controller.modelBusy ? t('读取中…') : t('读取模型')}</ActionButton>
         <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('重新检测')}</ActionButton>
+        {canInstall && <ActionButton disabled={busy} onClick={() => { void controller.install(); }}>{t('更新 Claude Code')}</ActionButton>}
       </div>
     );
   }
+  if (state === 'installing') return null;
   return (
     <div style={actions}>
+      {canInstall && state !== 'signed-out' && (
+        <ActionButton primary disabled={busy} onClick={() => { void controller.install(); }}>{t('安装 Claude Code')}</ActionButton>
+      )}
       <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('重新检测')}</ActionButton>
     </div>
   );

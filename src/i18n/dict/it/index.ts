@@ -3,6 +3,7 @@
 import components from './components';
 import captions from './captions';
 import hostedSession from './hostedSession';
+import serverPrograms from './serverPrograms';
 import handheld from './handheld';
 import connection from './connection';
 import localModels from './localModels';
@@ -15,6 +16,6 @@ import topbar from './topbar';
 import transcript from './transcript';
 
 export const IT: Record<string, string> = Object.assign(
-  {}, hostedSession,
+  {}, hostedSession, serverPrograms,
   captions, components, connection, handheld, localModels, media, settings, mcpGuide, topbar, transcript, hostedTransfer, serverConnection,
 );

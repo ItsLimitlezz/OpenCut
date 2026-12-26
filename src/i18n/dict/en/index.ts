@@ -11,6 +11,7 @@ import exportPanel from './exportPanel';
 import fx from './fx';
 import generate from './generate';
 import hostedSession from './hostedSession';
+import serverPrograms from './serverPrograms';
 import handheld from './handheld';
 import library from './library';
 import media from './media';
@@ -28,7 +29,7 @@ import topbar from './topbar';
 import transcript from './transcript';
 
 export const EN: Record<string, string> = Object.assign(
-  {}, hostedSession,
+  {}, hostedSession, serverPrograms,
   agentRuns, audio, captions, catalog, chat, components, editor, exportPanel, fx, generate,
   handheld, library, media, messages, products, progress, review, script, settings, timeline, toolErrors, topbar, transcript,
   hostedTransfer, serverConnection,
