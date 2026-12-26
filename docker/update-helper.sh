@@ -132,6 +132,7 @@ run() {
 
 units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 install_unit() {
+  ./docker/may-use-docker.sh
   ./docker/server-image.sh > /dev/null
   compose config --quiet
   mkdir -p "$units"

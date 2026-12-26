@@ -99,6 +99,7 @@ const line = args.join(' ').replace(/^compose( -f \\S+)+/, 'compose');
 appendFileSync(file + '.log', line + '\\n');
 appendFileSync(file + '.files', (args.join(' ').match(/ -f \\S+/g) ?? ['']).join('') + '\\n');
 const [first, second] = args;
+if (first === 'info') process.exit(0);
 if (first === 'tag') name(args[2], imageOf(second));
 else if (first === 'rmi') delete tags[second];
 else if (first === 'start') container.running || start();
@@ -158,7 +159,7 @@ function serverWith(changes = {}) {
   const bin = join(folder, 'bin');
   mkdirSync(join(folder, 'docker'), { recursive: true });
   mkdirSync(bin);
-  for (const name of ['upgrade-headless.sh', 'install-headless.sh', 'server-image.sh']) {
+  for (const name of ['upgrade-headless.sh', 'install-headless.sh', 'server-image.sh', 'may-use-docker.sh']) {
     copyFileSync(join(import.meta.dirname, name), join(folder, 'docker', name));
   }
   writeFileSync(join(folder, 'docker-compose.headless.yml'), '');

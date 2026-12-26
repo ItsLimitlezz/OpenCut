@@ -4,6 +4,18 @@ One computer runs CTD Edit Studio. You and the people you invite open it in a br
 
 This guide starts with nothing and ends with a login. You type commands into a terminal on the server, but you need not know what they do. For everything else about the service, such as storage and backups, see [Headless CTD Edit Studio](HEADLESS.md).
 
+## The short way, at home
+
+On a Linux computer, one command does steps 2 to 4 for a server in your own network. On Ubuntu it also installs Docker. On another Linux, [install Docker](https://docs.docker.com/engine/install/) first.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh
+```
+
+Run it as your normal user, without `sudo`. It ends with a link, where you choose your password. Then go on with [step 5](#5-trust-the-server). If it stops, it says why, and you can run it again. Downloading the image with `docker pull` is not enough: the server also needs its settings, a second container and its storage.
+
+For a private network or a public domain, or to decide everything yourself, start here:
+
 ## 1. Choose how people reach the server
 
 | | Where it works | What you need |
@@ -20,7 +32,7 @@ The editor works at one address only. If you want to use it at home and elsewher
 
 You need a Linux computer with a processor from Intel or AMD that stays switched on. It needs no screen.
 
-1. Install Docker: follow [the instructions for your Linux](https://docs.docker.com/engine/install/). Then follow [the first section here](https://docs.docker.com/engine/install/linux-postinstall/), so that you can use it without `sudo`, and log in to the server again.
+1. Install Docker: follow [the instructions for your Linux](https://docs.docker.com/engine/install/). Then follow [the first section here](https://docs.docker.com/engine/install/linux-postinstall/), so that you can use it without `sudo`, and log in to the server again. `docker compose version` has to print a version: the package `docker.io` of Ubuntu needs `docker-compose-v2` next to it.
 2. Get CTD Edit Studio:
 
    ```sh
@@ -28,10 +40,10 @@ You need a Linux computer with a processor from Intel or AMD that stays switched
    cd ctd-edit-studio
    ```
 
-   Until [pull request 11](https://github.com/ItsLimitlezz/ctd-edit-studio/pull/11) is merged, the web editor is only on its branch. Get that one instead:
+   Until this version is in `main`, get its branch instead:
 
    ```sh
-   git clone -b feat/handheld-server https://github.com/ItsLimitlezz/ctd-edit-studio.git
+   git clone -b feat/ctd-brand https://github.com/ItsLimitlezz/ctd-edit-studio.git
    cd ctd-edit-studio
    ```
 
@@ -287,6 +299,9 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 
 | What you see | What to do |
 | --- | --- |
+| `unknown shorthand flag: 'f' in -f` | Docker Compose is missing. On Ubuntu: `sudo apt-get install docker-compose-v2`. |
+| `permission denied while trying to connect to the docker API` | `sudo usermod -aG docker $USER`, then restart the server computer (`sudo reboot`). |
+| `mismatched image rootfs and manifest layers` | `docker pull` with the tag `cache` is not the server. Use the installer: step 4. |
 | The installer says `Set OCC_WEB_HOST` | Write the address into `.env`: step 3. |
 | The installer says `port is already allocated` or `address already in use` | Another program has the port: [use other ones](#change-the-address). |
 | The browser says that the connection is not private | At home and in a private network: step 5. On a public domain, see the next line. |

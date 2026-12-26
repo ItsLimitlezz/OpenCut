@@ -50,10 +50,16 @@ jobs:
             NODE_IMAGE=node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
           push: true
           provenance: false
-          tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
+          # "latest" is only what the page of the package offers for a download by hand. A server never uses it.
+          tags: |
+            ${{ steps.name.outputs.image }}:${{ github.sha }}
+            ${{ steps.name.outputs.image }}:latest
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           # Layers that did not change keep their name, and a server does not download them again.
-          cache-from: type=registry,ref=${{ steps.name.outputs.image }}:cache
-          cache-to: type=registry,ref=${{ steps.name.outputs.image }}:cache,mode=max
+          # They are in a package of their own: in that of the server, its page would tell people to download them.
+          cache-from: |
+            type=registry,ref=${{ steps.name.outputs.image }}-build-cache:cache
+            type=registry,ref=${{ steps.name.outputs.image }}:cache
+          cache-to: type=registry,ref=${{ steps.name.outputs.image }}-build-cache:cache,mode=max

@@ -15,6 +15,8 @@ writeFileSync(join(DIR, 'docker'), `#!/bin/sh
 echo "$*" >> '${LOG}'
 case " $* " in
   *" --images "*) echo openchatcut-web:0.2.18 ;;
+  " compose version ") exit "\${COMPOSE-0}" ;;
+  " info ") [ -z "\${DENIED-}" ] || { echo 'permission denied while trying to connect to the docker API' >&2; exit 1; } ;;
   " pull "*) exit "\${PULL-0}" ;;
   *" config "*) [ -z "\${BROKEN-}" ] || { echo 'OCC_PROVIDER_KEYS_FILE is missing' >&2; exit 1; } ;;
   *"{{.Service}}"*) echo "\${SERVICES-server}" ;;
@@ -34,12 +36,20 @@ function install(options, env = {}) {
   const { status, stdout, stderr } = spawnSync('sh', [join(ROOT, 'docker/install-headless.sh'), ...options], {
     encoding: 'utf8', env: { PATH: `${DIR}:${process.env.PATH}`, ...env },
   });
-  return { status, stdout, stderr, calls: readFileSync(LOG, 'utf8').trim().split('\n') };
+  return { status, stdout, stderr, calls: readFileSync(LOG, 'utf8').trim().split('\n').filter((call) => !['compose version', 'info'].includes(call)) };
 }
 const up = ({ status, stderr, calls }) => {
   assert.equal(status, 0, stderr);
   return calls.find((call) => call.includes(' up '));
 };
+
+// A new computer: Ubuntu's Docker has no Compose, and its user may not use Docker before the next login.
+for (const [env, reason] of [[{ COMPOSE: '1' }, /docker-compose-v2/], [{ DENIED: 'yes' }, /restart this computer/i]]) {
+  const { status, stderr, calls } = install(['--web', '--download'], env);
+  assert.equal(status, 1);
+  assert.match(stderr, reason);
+  assert.deepEqual(calls, [], 'nothing else is tried');
+}
 
 const base = 'compose -f docker-compose.headless.yml';
 const agent = `${base} -f docker-compose.headless.agent.yml`;
@@ -62,7 +72,7 @@ for (const [options, prefix, image] of [
   assert.equal(status, 0, stderr);
   assert.deepEqual(calls.filter((call) => call.includes(' up ')), [
     `${prefix} up ${image} ${rest}`,
-    `${prefix} up ${image} --detach --wait --wait-timeout 60 --no-deps --force-recreate web`,
+    `${prefix} up --pull missing --detach --wait --wait-timeout 60 --no-deps --force-recreate web`,
   ]);
   assert(calls.every((call) => call.startsWith(prefix)));
 }
@@ -82,7 +92,7 @@ assert(!forgotten.calls.some((call) => call.includes(' up ')), 'nothing has chan
   assert.deepEqual(calls.slice(at, at + 3), [`pull ${ref}`, `tag ${ref} openchatcut-web:0.2.18`, `rmi ${ref}`]);
   assert.deepEqual(calls.filter((call) => call.includes(' up ')), [
     `${web} up --no-build --pull never ${rest}`,
-    `${web} up --no-build --pull never --detach --wait --wait-timeout 60 --no-deps --force-recreate web`,
+    `${web} up --pull missing --detach --wait --wait-timeout 60 --no-deps --force-recreate web`,
   ]);
   for (const env of [{ PULL: '1' }, { ASR_MODEL: 'tiny' }]) {
     const failed = install(['--web', '--download'], env);

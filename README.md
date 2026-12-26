@@ -69,7 +69,13 @@ Then open `http://localhost:5199`. For the desktop window, run `npm run desktop:
 
 ### On your own server
 
-You need a Linux computer with Docker. [The guide](docker/WEB.md) goes through every step, from an empty server to your first login: at home, over Tailscale or on your own domain. After that you update it with a button in the editor.
+You need a Linux computer. On Ubuntu this also installs Docker; elsewhere, [install Docker](https://docs.docker.com/engine/install/) first. It installs the server in your own network and gives you a link to your first login:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh
+```
+
+[The guide](docker/WEB.md) explains every step, and also how to do it over Tailscale or on your own domain. After that you update it with a button in the editor.
 
 ### On a ROG Ally or Steam Deck
 

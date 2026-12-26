@@ -21,7 +21,11 @@ done
 compose() {
   docker compose -f docker-compose.headless.yml $agent $web "$@"
 }
-compose version >/dev/null
+docker compose version > /dev/null 2>&1 || {
+  echo 'Docker Compose is missing. On Ubuntu: sudo apt-get install docker-compose-v2. Elsewhere: https://docs.docker.com/compose/install/linux/' >&2
+  exit 1
+}
+./docker/may-use-docker.sh
 compose config --quiet # Otherwise each command below repeats what is missing in .env.
 if [ -z "$web" ] && compose ps --all --format '{{.Service}}' | grep -qx web; then
   printf '%s\n' 'This server has the web editor. Add --web to keep it, or remove it first:' \
@@ -44,9 +48,9 @@ if ! compose up "$@" --detach --wait --wait-timeout 120 server; then
 fi
 compose exec -T server occ doctor
 if [ -n "$web" ]; then
-  # Always a new container, because Docker does not notice a change of the Caddyfile.
-  # shellcheck disable=SC2086
-  if ! compose up $image --detach --wait --wait-timeout 60 --no-deps --force-recreate web; then
+  # Always a new container, because Docker does not notice a change of the Caddyfile. Nobody builds the image
+  # of the proxy, so a new computer has to download it, whatever the options say about the server.
+  if ! compose up --pull missing --detach --wait --wait-timeout 60 --no-deps --force-recreate web; then
     compose logs --tail 20 web >&2
     exit 1
   fi
