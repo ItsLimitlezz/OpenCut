@@ -19,7 +19,7 @@ if [ -f '${ROOT}/broken' ]; then echo 'npm error code ENOTFOUND' >&2; echo 'npm 
 mkdir -p '${FOLDER}/bin'
 cat > '${FOLDER}/bin/claude' <<'END'
 #!/bin/sh
-case "$1" in --version) echo '2.9.0 (Claude Code)' ;; auth) echo '{"loggedIn":false,"authMethod":"none"}' ;; esac
+case "$1" in --version) echo '2.9.0 (Claude Code)' ;; auth) echo '{"loggedIn":false,"authMethod":"none"}'; exit 1 ;; esac
 END
 chmod +x '${FOLDER}/bin/claude'
 `);
@@ -78,7 +78,7 @@ await sleep(300);
 assert(!existsSync(join(ROOT, 'args')), 'a second click starts no second one');
 writeFileSync(join(ROOT, 'go'), '');
 const after = await ended();
-assert.deepEqual([after.installed, after.version, after.account?.loggedIn, after.serverInstall!.error], [true, '2.9.0', false, undefined]);
+assert.deepEqual([after.installed, after.version, after.account?.loggedIn, after.error, after.serverInstall!.error], [true, '2.9.0', false, undefined, undefined]);
 
 rmSync(join(ROOT, 'env'));
 await ask('POST', '/install');

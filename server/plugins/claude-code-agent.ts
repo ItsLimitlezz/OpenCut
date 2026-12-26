@@ -131,8 +131,8 @@ async function readAuthStatus(claudePath: string): Promise<ClaudeCodeAccountSumm
     maxBuffer: 64 * 1024,
     windowsHide: true,
     windowsVerbatimArguments: command.windowsVerbatimArguments,
-  }, (error, stdout) => {
-    if (error) { resolve(null); return; }
+  }, (_error, stdout) => {
+    // Claude Code ends with an error when nobody is signed in, and answers all the same.
     try {
       const parsed = object(JSON.parse(stdout));
       resolve(parsed ? accountSummary(parsed) : null);
