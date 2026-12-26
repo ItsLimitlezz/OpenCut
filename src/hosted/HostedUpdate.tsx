@@ -77,11 +77,13 @@ export function HostedUpdate({ onClose }: { onClose: () => void }) {
           {result === 'overdue' && <p role="alert" style={{ ...text, color: theme.danger }}>{t('更新时间过长。请在服务器上查看日志：')} docker/.update-log</p>}
           {status && !status.helper && !isUpdating && !result && <NotSetUp />}
           {isIdle && <Status status={status} />}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-            {isIdle && <NoteButton disabled={isChecking} onClick={() => void askForUpdate('check')}>{isChecking ? t('检查中…') : t('检查更新')}</NoteButton>}
-            {isIdle && status.latest && <NoteButton isMain disabled={isChecking} onClick={() => void askForUpdate('update')}>{t('立即更新')}</NoteButton>}
-            {result === 'done' && <NoteButton isMain onClick={() => void reloadPage()}>{t('重新加载')}</NoteButton>}
-          </div>
+          {(isIdle || result === 'done') && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+              {isIdle && <NoteButton disabled={isChecking} onClick={() => void askForUpdate('check')}>{isChecking ? t('检查中…') : t('检查更新')}</NoteButton>}
+              {isIdle && status.latest && <NoteButton isMain disabled={isChecking} onClick={() => void askForUpdate('update')}>{t('立即更新')}</NoteButton>}
+              {result === 'done' && <NoteButton isMain onClick={() => void reloadPage()}>{t('重新加载')}</NoteButton>}
+            </div>
+          )}
         </div>
       </div>
     </div>
