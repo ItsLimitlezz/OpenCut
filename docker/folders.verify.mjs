@@ -55,7 +55,8 @@ writeFileSync(join(bin, 'setfacl'), `#!/bin/sh
 echo "setfacl $*" >> '${LOG}'
 [ -n "\${HAS_ACL-}" ]
 `);
-for (const name of ['docker', 'findmnt', 'getent', 'uname', 'stat', 'setfacl']) chmodSync(join(bin, name), 0o755);
+writeFileSync(join(bin, 'sync'), '#!/bin/sh\n');
+for (const name of ['docker', 'findmnt', 'getent', 'uname', 'stat', 'setfacl', 'sync']) chmodSync(join(bin, name), 0o755);
 
 const DISK = '/ / ext4 shared rw';
 function run(script, args, { cwd = root, ...env } = {}) {

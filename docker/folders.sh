@@ -109,6 +109,8 @@ save() {
     rm -f "$file.new"
     refuse 'Docker does not accept this, so nothing has changed.'
   }
+  # A power cut could leave it empty otherwise, and then nothing here would start.
+  sync "$file.new" 2> /dev/null || :
   mv "$file.new" "$file"
 }
 

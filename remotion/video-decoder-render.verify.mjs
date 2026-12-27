@@ -67,11 +67,13 @@ async function rgbFrames(path, scaleFilter = []) {
     (_, index) => stdout.subarray(index * FRAME_BYTES, (index + 1) * FRAME_BYTES));
 }
 
+/** How far apart two frames are in brightness: an export halves the resolution of colours, which are noise here. */
 function meanSquaredError(left, right) {
   let total = 0;
   let samples = 0;
-  for (let index = 0; index < left.length; index += 5) {
-    const delta = left[index] - right[index];
+  for (let index = 0; index + 2 < left.length; index += 6) {
+    const delta = 0.2126 * (left[index] - right[index]) + 0.7152 * (left[index + 1] - right[index + 1])
+      + 0.0722 * (left[index + 2] - right[index + 2]);
     total += delta * delta;
     samples += 1;
   }
