@@ -149,7 +149,12 @@ async function tryWith(input: 'pad' | 'touch' | 'desktop'): Promise<void> {
     await wait(500);
     await shoot('5-library');
     if (input !== 'desktop') {
-      await hands.choose('Manage A walk by the sea', '.cc-library-panel');
+      // A note about missing models can come in above the video at this moment, and move it away from under the finger.
+      for (let missed = 0, isOpen = false; !isOpen; missed += 1) {
+        assert.ok(missed < 3, 'the menu of the video does not open');
+        await hands.choose('Manage A walk by the sea', '.cc-library-panel');
+        isOpen = await until(`document.querySelector('.cc-asset-menu-portal')`, 'the menu', 5).then(() => true, () => false);
+      }
       await until(`[...document.querySelectorAll('.cc-asset-menu-portal button')].some((button) => button.textContent === 'Open source page')`, 'the way to the source');
     }
     assert.ok(readNotes(notes).some(({ args }) => args?.some((arg) => arg.startsWith('lang,res:720'))), 'the chosen quality');
