@@ -162,7 +162,7 @@ function serverWith(changes = {}) {
   const bin = join(folder, 'bin');
   mkdirSync(join(folder, 'docker'), { recursive: true });
   mkdirSync(bin);
-  for (const name of ['upgrade-headless.sh', 'install-headless.sh', 'server-image.sh', 'may-use-docker.sh']) {
+  for (const name of ['upgrade-headless.sh', 'install-headless.sh', 'server-image.sh', 'pull-image.sh', 'may-use-docker.sh']) {
     copyFileSync(join(import.meta.dirname, name), join(folder, 'docker', name));
   }
   writeFileSync(join(folder, 'docker-compose.headless.yml'), '');
@@ -170,7 +170,8 @@ function serverWith(changes = {}) {
   // Time passes, and a container that was starting is ready.
   writeFileSync(join(bin, 'sleep'), `#!/bin/sh\nsed -i 's/"starting"/"healthy"/' "$FAKE_DOCKER"\n`);
   writeFileSync(join(bin, 'git'), '#!/bin/sh\ncase "$1" in config) echo https://github.com/Some/App.git ;; *) echo 1234 ;; esac\n');
-  for (const name of ['docker', 'sleep', 'git']) chmodSync(join(bin, name), 0o755);
+  writeFileSync(join(bin, 'sync'), '#!/bin/sh\n'); // The real one waits for everything else on this computer, too.
+  for (const name of ['docker', 'sleep', 'git', 'sync']) chmodSync(join(bin, name), 0o755);
   const file = join(folder, 'world.json');
   const world = () => JSON.parse(readFileSync(file, 'utf8'));
   const change = (values) => writeFileSync(file, JSON.stringify({ ...world(), ...values }));

@@ -91,7 +91,7 @@ may_use_sudo() {
   # With "-", because root otherwise does not find its own programs.
   allow="usermod -aG $admins $user"
   if ! command -v sudo > /dev/null; then
-    ! command -v apt-get > /dev/null || allow="apt-get install -y sudo && $allow"
+    ! command -v apt-get > /dev/null || allow="apt-get update && apt-get install -y sudo && $allow"
     stop 'This computer has no "sudo", with which a normal user may install programs. This line changes that:' "  su - -c '$allow'" \
       'It asks for the password of "root", which was chosen when Linux was installed. Then restart the computer.' "$AGAIN"
   fi
@@ -116,8 +116,25 @@ check_space() {
 
 has_all() { command -v git > /dev/null && command -v curl > /dev/null && docker compose version > /dev/null 2>&1; }
 
-# Waits while the computer updates itself, as a new one does right after its first start.
+# A new computer updates itself right after its first start, and only one program at a time can do that. apt-get waits
+# for its turn when it installs, but not when it gets the lists of what there is.
 apt() { sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=900 "$@"; }
+
+get_lists() {
+  tries=180
+  while :; do
+    output=$(sudo env LC_ALL=C apt-get update -q 2>&1) || :
+    case "$output" in *'Could not get lock'* | *'Unable to lock'*) ;; *) break ;; esac
+    [ "$tries" != 180 ] || say 'This computer updates itself at the moment. Waiting until it is done.'
+    [ $((tries -= 1)) -gt 0 ] || break
+    sleep "${OCC_RETRY_SECONDS:-5}"
+  done
+  [ -n "$(apt-cache show docker.io 2> /dev/null)" ] && return
+  printf '%s\n' "$output" >&2
+  set -- 'The list of programs that this computer can install does not arrive, or has no Docker.' 'Check the internet connection.'
+  ! command -v add-apt-repository > /dev/null || set -- "$@" 'If that works, this line switches on the part of Ubuntu in which Docker is:' '  sudo add-apt-repository -y universe'
+  stop "$@" "$AGAIN"
+}
 
 # Compose has another name in each distribution, and version 1 does not know this server.
 compose_package() {
@@ -134,7 +151,7 @@ install_programs() {
   command -v apt-get > /dev/null || by_hand
   say 'Installing what the server needs. sudo may ask for your password. While you type it, the terminal may show nothing.'
   may_use_sudo
-  apt update -q || :
+  get_lists
   set -- git curl
   if ! docker compose version > /dev/null 2>&1; then
     # Docker from its makers brings its own Compose, and does not go together with that of the distribution.
@@ -296,8 +313,14 @@ has_people() {
     ?*) return 0 ;;
   esac
   [ ! -f docker/.upgrade-state ] && [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/openchatcut-update.service" ] || return 0
-  docker inspect --format '{{.State.StartedAt}}' "$(compose ps --all --quiet server | head -n 1)" | grep -qv '^0001-'
+  ! has_never_run
 }
+has_never_run() {
+  container=$(compose ps --all --quiet server | head -n 1)
+  [ -n "$container" ] && docker inspect --format '{{.State.StartedAt}}' "$container" | grep -q '^0001-'
+}
+
+start_server() { OCC_BRIEF=yes "./docker/$script" --web --download; }
 
 install() {
   # Docker knows a server by its name, not by its folder, so another copy would take the place of the first.
@@ -318,13 +341,12 @@ install() {
   script=install-headless.sh
   if [ -n "$(compose ps --all --quiet server)" ] && has_people; then script=upgrade-headless.sh; fi
   say 'Downloading and starting the server. This is about 2 GB, so it can take some minutes.'
-  if ! OCC_BRIEF=yes "./docker/$script" --web --download; then
-    # An image that does not even start may be broken. With this note the next run downloads it anew: see pull-image.sh.
-    if [ "$script" = install-headless.sh ] && [ -n "$(compose ps --all --quiet server)" ] && [ -z "$(compose ps --quiet --status running server)" ]; then
-      echo unknown > docker/.download-server
-    fi
-    stop 'The server does not run yet. The reason is above.' "$AGAIN" 'If it ends here once more, send the lines above to somebody who can help you.'
-  fi
+  # A container that has never run may have a broken image, for example from a power cut.
+  start_server || {
+    [ "$script" = install-headless.sh ] && has_never_run \
+      && say 'The server cannot even start, so its download may be broken. It comes once more, from the beginning.' \
+      && ./docker/pull-image.sh --forget "$(compose config --images server)" && start_server
+  } || stop 'The server does not run yet. The reason is above.' "$AGAIN" 'If it ends here once more, send the lines above to somebody who can help you.'
 
   # Without it the server still works, and is updated with a command.
   ./docker/update-helper.sh install || say 'The server works, but its update button does not yet. See "Update" in docker/WEB.md.'

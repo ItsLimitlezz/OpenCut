@@ -12,7 +12,7 @@ On a Linux computer, one command does steps 2 to 4 for a server in your own netw
 curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh
 ```
 
-Run it as your normal user, without `sudo`. If it asks for a password, it is the one with which you log in to this computer. If the terminal says that it does not know `curl`, run `sudo apt-get install -y curl` first.
+Run it as your normal user, without `sudo`. If it asks for a password, it is the one with which you log in to this computer. If the terminal says that it does not know `curl`, run `sudo apt-get install -y curl` first, and if it does not know `sudo` either, `su - -c 'apt-get install -y curl'`. If all you see is a line that starts with `curl: (6)`, the computer has no internet.
 
 It ends with a link, where you choose your password. Then go on with [step 5](#5-trust-the-server). If it stops, it says why and what to do. After that, run the same command again: it goes on where it stopped, also if you closed the window or the computer went off in the middle. If you lost the link, the same command prints a new one. You do not have to restart the computer, and when it restarts, the server and its update button start by themselves.
 

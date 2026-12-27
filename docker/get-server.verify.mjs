@@ -13,7 +13,7 @@ const LOG = join(ROOT, 'calls');
 const BIN = join(ROOT, 'bin');
 mkdirSync(BIN);
 const program = (name, body) => writeFileSync(join(BIN, name), `#!/bin/sh\necho "${name} $*" >> '${LOG}'\n${body}\n`, { mode: 0o755 });
-const step = (name) => `printf '#!/bin/sh\\necho "${name} $*" >> "${LOG}"\\n[ -z "\${FAILS-}" ] || exit 1\\n' > "$dir/docker/${name}"; chmod +x "$dir/docker/${name}"`;
+const step = (name) => `printf '#!/bin/sh\\necho "${name} $*" >> "${LOG}"\\n[ "\${FAILS-0}" -lt "\$(grep -c "^${name}" "${LOG}")" ]\\n' > "$dir/docker/${name}"; chmod +x "$dir/docker/${name}"`;
 // HEAD is c3. PUBLISHED names the versions that GitHub has finished.
 program('git', `[ "$1" != -C ] || shift 2
 case "$1" in
@@ -24,6 +24,7 @@ case "$1" in
     ${step('install-headless.sh')}
     ${step('upgrade-headless.sh')}
     ${step('update-helper.sh')}
+    printf '#!/bin/sh\\necho "pull-image.sh $*" >> "${LOG}"\\n' > "$dir/docker/pull-image.sh"; chmod +x "$dir/docker/pull-image.sh"
     printf '#!/bin/sh\\necho "image:$1"\\n' > "$dir/docker/server-image.sh"; chmod +x "$dir/docker/server-image.sh"
     cp '${join(import.meta.dirname, 'get-server.sh')}' "$dir/docker/" ;;
   fetch) [ -z "\${OFFLINE-}" ] ;;
@@ -42,6 +43,7 @@ program('docker', `case " $* " in
   " inspect --format {{.State.StartedAt}} "*) echo "\${STARTED-2026-01-01T00:00:00Z}" ;;
   *" --status running web "*) echo "\${CONTAINER-}" ;;
   *" --status running server "*) ;;
+  *" config --images server ") echo the-image ;;
   *" user list --json "*) [ -z "\${SILENT-}" ] || exit 1; printf '%s\\n' "\${PEOPLE-[]}" ;;
   *" user list "*) [ -z "\${SILENT-}" ] || exit 1; echo "\${PEOPLE-Nobody yet.}" ;;
   *" user add "* | *" user reset "*) echo https://the.link ;;
@@ -58,6 +60,7 @@ program('df', 'printf "head\\n/dev/sda1 1 1 %s 1%% /\\n" "$((${FREE_GB-50} * 104
 program('loginctl', 'case "$*" in *enable-linger*) [ -z "${NO_POLKIT-}" ] ;; *) echo no ;; esac');
 program('sudo', `[ -z "\${NO_SUDO-}" ] || exit 1
 case "$*" in
+  *' update '*) [ "\$(grep -c 'apt-get update' '${LOG}')" -gt "\${LOCKED-0}" ] || { echo 'E: Could not get lock /var/lib/apt/lists/lock'; exit 100; } ;;
   *' install '*) [ -z "\${BROKEN-}" ] || ${HAS('configured')} || exit 100; touch '${ROOT}/compose' ;;
   *'dpkg --configure -a') touch '${ROOT}/configured' ;;
   *'enable --now docker') [ -n "\${NEVER_STARTS-}" ] || touch '${ROOT}/started' ;;
@@ -65,9 +68,10 @@ case "$*" in
 esac`);
 program('dpkg', 'case "$2" in docker-ce) [ -n "${FROM_DOCKER-}" ] ;; esac');
 program('getent', '');
+program('sync', '');
 program('apt-get', '');
 program('apt-cache', `for name; do :; done
-case " \${PACKAGES-docker-compose-v2=2.40.3 docker-cli=} " in *" $name="*) echo "Version: $(printf '%s\\n' \${PACKAGES-docker-compose-v2=2.40.3} | sed -n "s/^$name=//p")" ;; esac`);
+case " \${PACKAGES-docker.io=29 docker-compose-v2=2.40.3 docker-cli=} " in *" $name="*) echo "Version: $(printf '%s\\n' \${PACKAGES-docker-compose-v2=2.40.3} | sed -n "s/^$name=//p")" ;; esac`);
 program('sg', 'sh -c "$3"');
 
 const LINUX = { ubuntu: 'ID=ubuntu\nID_LIKE=debian', debian: 'ID=debian', fedora: 'ID=fedora', rocky: 'ID="rocky"\nID_LIKE="rhel centos fedora"', arch: 'ID=arch', suse: 'ID="opensuse-leap"\nID_LIKE="suse opensuse"', other: 'ID=void' };
@@ -82,7 +86,7 @@ function run({ linux = 'ubuntu', without = [], ...env } = {}, home = join(ROOT, 
   if (without.length) {
     // Of this computer only what the script needs, because it may have what the pretended one lacks.
     bin = join(ROOT, `bin-${count}`);
-    const tools = ['sh', 'sed', 'grep', 'head', 'tail', 'tr', 'cut', 'awk', 'mv', 'rm', 'rmdir', 'mkdir', 'cat', 'cp', 'chmod', 'touch', 'curl', 'sync', ...['git', 'docker', 'id', 'uname', 'ip', 'ss', 'df', 'loginctl', 'sudo', 'dpkg', 'getent', 'apt-get', 'apt-cache', 'sg']];
+    const tools = ['sh', 'sed', 'grep', 'head', 'tail', 'tr', 'cut', 'awk', 'mv', 'rm', 'rmdir', 'mkdir', 'cat', 'cp', 'chmod', 'touch', 'curl', ...['git', 'docker', 'id', 'uname', 'ip', 'ss', 'df', 'loginctl', 'sudo', 'dpkg', 'getent', 'sync', 'apt-get', 'apt-cache', 'sg']];
     const lines = tools.filter((name) => !without.includes(name)).map((name) => `ln -s "$([ -x '${BIN}/${name}' ] && echo '${BIN}/${name}' || command -v ${name})" '${bin}/${name}'`);
     mkdirSync(bin);
     spawnSync('sh', ['-c', lines.join('\n')]);
@@ -150,10 +154,14 @@ assert.match(works(run({ NO_POLKIT: 'yes' })).calls, /sudo loginctl enable-linge
 // Programs: their names in each Linux, an installation that was interrupted, and what to type where it cannot do it.
 const installs = (env, names) => assert(works(run({ NO_COMPOSE: 'yes', ...env })).calls.includes(` install -yq ${names}\n`), names);
 installs({}, 'git curl docker.io docker-compose-v2 docker-cli');
-installs({ PACKAGES: 'docker-compose=2.26.1-4 docker-cli=26' }, 'git curl docker.io docker-compose docker-cli');
+installs({ PACKAGES: 'docker.io=26 docker-compose=2.26.1-4 docker-cli=26' }, 'git curl docker.io docker-compose docker-cli');
 installs({ FROM_DOCKER: 'yes' }, 'git curl docker-compose-plugin');
 installs({ BROKEN: 'yes' }, 'git curl docker.io docker-compose-v2 docker-cli');
-refuses({ NO_COMPOSE: 'yes', linux: 'debian', PACKAGES: 'docker-compose=1.29.2-3' }, /\n {2}curl -fsSL https:\/\/get\.docker\.com \| sudo sh\n/);
+const busy = works(run({ NO_COMPOSE: 'yes', LOCKED: '3', OCC_RETRY_SECONDS: '0' }));
+assert.equal(busy.calls.match(/sudo .*apt-get update/g).length, 4);
+assert.equal(busy.stdout.match(/updates itself/g).length, 1);
+refuses({ NO_COMPOSE: 'yes', PACKAGES: '' }, /Check the internet connection/);
+refuses({ NO_COMPOSE: 'yes', linux: 'debian', PACKAGES: 'docker.io=26 docker-compose=1.29.2-3' }, /\n {2}curl -fsSL https:\/\/get\.docker\.com \| sudo sh\n/);
 for (const [linux, line] of Object.entries({
   fedora: /get\.docker\.com \| sudo sh\n {2}sudo systemctl enable --now docker\n/, rocky: /docker-compose-plugin\n {2}sudo systemctl/, arch: /pacman/, suse: /zypper/, other: /docs\.docker\.com/,
 })) refuses({ NO_COMPOSE: 'yes', linux, without: ['apt-get'] }, line, /Then run the same command again/);
@@ -167,24 +175,26 @@ refuses({ NO_NETWORK: 'yes' }, /no number in a network/);
 refuses({ USER_ID: '0' }, /adduser anna/);
 refuses({ PROCESSOR: 'aarch64' }, /Raspberry Pi/);
 refuses({ NO_COMPOSE: 'yes', NO_SUDO: 'yes' }, /usermod -aG sudo Ana/);
-refuses({ NO_COMPOSE: 'yes', without: ['sudo'] }, /has no "sudo"/);
+refuses({ NO_COMPOSE: 'yes', without: ['sudo'] }, /has no "sudo"/, /su - -c 'apt-get update && apt-get install -y sudo && usermod/);
 
-// A server that does not start. If its container has never run, the image may be broken, and the next run downloads
-// it anew. Once somebody may have worked with it, only the way with a backup is left.
-const note = (dir) => existsSync(join(dir, 'docker/.download-server'));
-const failed = run({ FAILS: 'yes' });
-assert.deepEqual([failed.status, note(failed.dir)], [1, false]);
+// A server that does not start. If its container has never run, the image may be broken and comes once more, but
+// only once. As soon as somebody may have worked with it, only the way with a backup is left.
+const failed = run({ FAILS: '99' });
+assert.equal(failed.status, 1);
 assert.match(failed.stderr, /does not run yet[\s\S]*same command again/);
-const BROKEN = { FAILS: 'yes', CONTAINER: 'c', SILENT: 'yes' };
-const never = run({ ...BROKEN, STARTED: '0001-01-01T00:00:00Z' }, failed.home);
-assert.match(never.calls, /\ninstall-headless/);
-assert(note(never.dir));
-const used = run(BROKEN);
+assert.doesNotMatch(failed.calls, /\npull-image/);
+const BROKEN = { CONTAINER: 'c', SILENT: 'yes', STARTED: '0001-01-01T00:00:00Z' };
+const ONCE_MORE = /\ninstall-headless\.sh [^\n]*\n(?:docker[^\n]*\n)*pull-image\.sh --forget the-image\ninstall-headless\.sh /;
+assert.match(run({ ...BROKEN, FAILS: '1' }).calls, ONCE_MORE);
+const never = run({ ...BROKEN, FAILS: '99' });
+assert.equal(never.status, 1);
+assert.equal(never.calls.match(/^install-headless/gm).length, 2);
+const used = run({ ...BROKEN, FAILS: '99', STARTED: '2026-01-01T00:00:00Z' });
 assert.match(used.calls, /\nupgrade-headless/);
-assert(!note(used.dir));
-mkdirSync(join(failed.home, '.config/systemd/user'), { recursive: true });
-writeFileSync(join(failed.home, '.config/systemd/user/openchatcut-update.service'), '');
-assert.match(run({ ...BROKEN, STARTED: '0001-01-01T00:00:00Z' }, failed.home).calls, /\nupgrade-headless/);
+assert.doesNotMatch(used.calls, /\npull-image/);
+mkdirSync(join(never.home, '.config/systemd/user'), { recursive: true });
+writeFileSync(join(never.home, '.config/systemd/user/openchatcut-update.service'), '');
+assert.match(run({ ...BROKEN, FAILS: '99' }, never.home).calls, /\nupgrade-headless/);
 
 if (spawnSync('shellcheck', ['--version']).status === 0) {
   assert.equal(spawnSync('shellcheck', [join(import.meta.dirname, 'get-server.sh')], { encoding: 'utf8' }).stdout, '');

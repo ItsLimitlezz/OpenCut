@@ -33,6 +33,8 @@ case "$1" in config) echo https://github.com/Some/App.git ;; *) echo 1234 ;; esa
 `);
 chmodSync(join(DIR, 'git'), 0o755);
 
+writeFileSync(join(DIR, 'sync'), '#!/bin/sh\n', { mode: 0o755 });
+
 function install(options, env = {}) {
   writeFileSync(LOG, '');
   const { status, stdout, stderr } = spawnSync('sh', [join(ROOT, 'docker/install-headless.sh'), ...options], {

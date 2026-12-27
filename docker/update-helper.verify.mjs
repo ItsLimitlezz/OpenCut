@@ -54,6 +54,7 @@ function machine() {
   for (const folder of [work, bin, join(work, 'docker'), join(host, 'container')]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(bin, 'docker'), DOCKER);
   chmodSync(join(bin, 'docker'), 0o755);
+  writeFileSync(join(bin, 'sync'), '#!/bin/sh\n', { mode: 0o755 });
   // This user is in the group since after the login. "sg" is asked for that group with a command as one word.
   writeFileSync(join(bin, 'id'), '#!/bin/sh\ncase "$1" in -nG) echo users docker ;; *) echo ana ;; esac\n', { mode: 0o755 });
   writeFileSync(join(bin, 'sg'), '#!/bin/sh\n[ "$1 $2" = "docker -c" ] && THROUGH_SG=yes exec sh -c "$3"\n', { mode: 0o755 });
