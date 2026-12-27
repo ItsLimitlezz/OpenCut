@@ -2,7 +2,7 @@
 import type { ProjectDoc } from '../editor/types';
 import type { EditorView, WriterInfo } from '../../shared/hosted-editor';
 import type { DraftStore } from './drafts';
-import type { CallOperation } from './headlessClient';
+import { OperationError, type CallOperation } from './headlessClient';
 
 export interface OpenedProject {
   readonly doc: ProjectDoc;
@@ -60,6 +60,13 @@ export interface SessionFacts {
   readonly conflictHidden: boolean;
   readonly isOffline: boolean;
   readonly refusal: string | undefined;
+}
+
+/** The document that the server sent, for this page. */
+export function documentFrom(stored: unknown, readDocument: ProjectSessionOptions['readDocument']): ProjectDoc {
+  const doc = readDocument(stored);
+  if (!doc) throw new OperationError('unreadable', 'This project was made by a newer version. Update the server, then open it again.');
+  return doc;
 }
 
 /** What a failed call means for the access to the project, or undefined if it is about something else. */
