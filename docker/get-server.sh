@@ -253,6 +253,9 @@ reach_docker() {
     *)
       say 'Docker does not run yet. Starting it. sudo may ask for your password.'
       may_use_sudo
+      # If Docker was removed and installed again without a restart, its old socket no longer works, and it gave up.
+      sudo systemctl reset-failed docker.socket docker 2> /dev/null || :
+      sudo systemctl restart docker.socket 2> /dev/null || :
       sudo systemctl enable --now docker || :
       sudo docker info > /dev/null || stop 'Docker does not start, for the reason above. Restart this computer.' "$AGAIN" \
         'If it ends here once more, this shows what is wrong:' '  sudo journalctl -u docker -n 30 --no-pager'

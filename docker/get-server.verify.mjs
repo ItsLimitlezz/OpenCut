@@ -151,7 +151,7 @@ assert.doesNotMatch(newInGroup.calls, /restart/);
 assert.match(works(run({ MAY_USE_DOCKER: '', NO_GROUP: 'yes' })).calls, /groupadd --system docker\nsudo snap disable docker\nsudo snap enable docker\n[\s\S]*sudo usermod/);
 assert.doesNotMatch(works(run({ MAY_USE_DOCKER: '', GROUPS_NOW: 'docker' })).calls, /usermod/);
 refuses({ MAY_USE_DOCKER: '', GROUPS_NOW: 'docker', without: ['sg'] }, /Restart this computer/);
-assert.match(works(run({ STOPPED: 'yes' })).calls, /sudo systemctl enable --now docker\n/);
+assert.match(works(run({ STOPPED: 'yes' })).calls, /sudo systemctl restart docker\.socket\nsudo systemctl enable --now docker\n/);
 refuses({ STOPPED: 'yes', NEVER_STARTS: 'yes' }, /Docker does not start/, /journalctl/);
 assert.match(works(run({ NO_POLKIT: 'yes' })).calls, /sudo loginctl enable-linger Ana/);
 
