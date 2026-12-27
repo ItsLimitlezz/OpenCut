@@ -59,3 +59,11 @@ jobs:
           # They are in a package of their own: in that of the server, its page would tell people to download them.
           cache-from: type=registry,ref=${{ steps.name.outputs.image }}-build-cache:cache
           cache-to: type=registry,ref=${{ steps.name.outputs.image }}-build-cache:cache,mode=max,compression=zstd,oci-mediatypes=true
+
+  # The image is of no use to anybody if a new computer cannot install it.
+  new-computer:
+    needs: image
+    if: github.repository == 'ItsLimitlezz/ctd-edit-studio'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/install-server.yml

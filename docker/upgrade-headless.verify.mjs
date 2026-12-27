@@ -116,6 +116,7 @@ else if (line === 'compose config --quiet');
 else if (line === 'compose config --images server') console.log(TAG);
 else if (first === 'run') world.failMount && fail('not a shared or slave mount');
 else if (line === 'compose config') console.log('name: ' + PROJECT + '\\nservices:\\n  server:\\n    container_name: other\\nnetworks:\\n  default:\\n    name: ' + PROJECT + '_default');
+else if (line === 'pull caddy') world.failPull && fail('not found');
 else if (first === 'pull') {
   if (world.failBuild) fail('no such image');
   images[world.checkout.id] = world.checkout;
@@ -130,7 +131,9 @@ else if (first === 'pull') {
   save();
   step('stop');
 } else if (line === 'compose ps --all --format {{.Service}}') console.log(world.web ? 'server\\nweb' : 'server');
-else if (line === 'compose pull web') world.failPull && fail('no network');
+else if (line === 'compose config --images web') console.log('caddy');
+else if (line === 'image inspect caddy') fail('No such image');
+else if (line === 'images --no-trunc --quiet');
 else if (line.startsWith('compose up') && line.endsWith('--no-deps --force-recreate web')) world.web = container.image;
 else if (line.startsWith('compose exec -T server sh -c')) console.log('The web editor is at https://edit.example');
 else if (line === 'compose exec -T server occ user list') console.log('LOGIN  NAME');
@@ -170,7 +173,7 @@ function serverWith(changes = {}, shared = undefined) {
   mkdirSync(bin);
   const home = `${folder}-home`;
   mkdirSync(home);
-  for (const name of ['upgrade-headless.sh', 'install-headless.sh', 'server-image.sh', 'may-use-docker.sh', 'folders.sh']) {
+  for (const name of ['upgrade-headless.sh', 'install-headless.sh', 'server-image.sh', 'pull-image.sh', 'may-use-docker.sh', 'folders.sh']) {
     copyFileSync(join(import.meta.dirname, name), join(folder, 'docker', name));
   }
   writeFileSync(join(folder, 'docker-compose.headless.yml'), '');
@@ -178,7 +181,8 @@ function serverWith(changes = {}, shared = undefined) {
   // Time passes, and a container that was starting is ready.
   writeFileSync(join(bin, 'sleep'), `#!/bin/sh\nsed -i 's/"starting"/"healthy"/' "$FAKE_DOCKER"\n`);
   writeFileSync(join(bin, 'git'), '#!/bin/sh\ncase "$1" in config) echo https://github.com/Some/App.git ;; *) echo 1234 ;; esac\n');
-  for (const name of ['docker', 'sleep', 'git']) chmodSync(join(bin, name), 0o755);
+  writeFileSync(join(bin, 'sync'), '#!/bin/sh\n'); // The real one waits for everything else on this computer, too.
+  for (const name of ['docker', 'sleep', 'git', 'sync']) chmodSync(join(bin, name), 0o755);
   const file = shared ?? join(folder, 'world.json');
   const world = () => JSON.parse(readFileSync(file, 'utf8'));
   const change = (values) => writeFileSync(file, JSON.stringify({ ...world(), ...values }));

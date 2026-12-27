@@ -25,7 +25,7 @@ case "$model" in
   '' | small) ;;
   *) echo "The image has the speech model small, but ASR_MODEL is $model. Leave out --download to build yours." >&2; exit 1 ;;
 esac
-docker pull "$image" >&2
+./docker/pull-image.sh "$image" server
 docker tag "$image" "$name"
 # Otherwise this name would keep every version on the disk.
 docker rmi "$image" > /dev/null

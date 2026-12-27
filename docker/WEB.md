@@ -6,13 +6,19 @@ This guide starts with nothing and ends with a login. You type commands into a t
 
 ## The short way, at home
 
-On a Linux computer, one command does steps 2 to 4 for a server in your own network. On Ubuntu it also installs Docker. On another Linux, [install Docker](https://docs.docker.com/engine/install/) first.
+On a Linux computer, one command does steps 2 to 4 for a server in your own network. The computer needs a processor from Intel or AMD, about 12 GB of free space, and the internet. On Ubuntu and on Debian 13 or newer the command also installs Docker. On another Linux it prints the lines with which you install Docker yourself.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh
 ```
 
-Run it as your normal user, without `sudo`. It also makes a folder "CTD Projects" in your home folder, and lets admins of the editor use [some places of this computer](#approve-folders-of-the-server). It ends with a link, where you choose your password. Then go on with [step 5](#5-trust-the-server). If it stops, it says why, and you can run it again. Downloading the image with `docker pull` is not enough: the server also needs its settings, a second container and its storage.
+Run it as your normal user, without `sudo`. It also makes a folder "CTD Projects" in your home folder, and lets admins of the editor use [some places of this computer](#approve-folders-of-the-server). If it asks for a password, it is the one with which you log in to this computer. If the terminal says that it does not know `curl`, run `sudo apt-get install -y curl` first, and if it does not know `sudo` either, `su - -c 'apt-get install -y curl'`. If all you see is a line that starts with `curl: (6)`, the computer has no internet.
+
+It ends with a link, where you choose your password. Then go on with [step 5](#5-trust-the-server). If it stops, it says why and what to do. After that, run the same command again: it goes on where it stopped, also if you closed the window or the computer went off in the middle. If you lost the link, the same command prints a new one. You do not have to restart the computer, and when it restarts, the server and its update button start by themselves.
+
+Your router should always give this computer the same number: see [At home](#at-home), point 2.
+
+Downloading the image with `docker pull` is not enough: the server also needs its settings, a second container and its storage.
 
 For a private network or a public domain, or to decide everything yourself, start here:
 
@@ -32,7 +38,7 @@ The editor works at one address only. If you want to use it at home and elsewher
 
 You need a Linux computer with a processor from Intel or AMD that stays switched on. It needs no screen.
 
-1. Install Docker: follow [the instructions for your Linux](https://docs.docker.com/engine/install/). Then follow [the first section here](https://docs.docker.com/engine/install/linux-postinstall/), so that you can use it without `sudo`, and log in to the server again. `docker compose version` has to print a version: the package `docker.io` of Ubuntu needs `docker-compose-v2` next to it.
+1. Install Docker: follow [the instructions for your Linux](https://docs.docker.com/engine/install/). Then follow [the first section here](https://docs.docker.com/engine/install/linux-postinstall/), so that you can use it without `sudo`, and log in to the server again. `docker compose version` has to print a version: the package `docker.io` needs `docker-compose-v2` next to it on Ubuntu, and `docker-compose` on Debian 13.
 2. Get CTD Edit Studio:
 
    ```sh
@@ -571,7 +577,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 
 | What you see | What to do |
 | --- | --- |
-| `unknown shorthand flag: 'f' in -f` | Docker Compose is missing. On Ubuntu: `sudo apt-get install docker-compose-v2`. |
+| `unknown shorthand flag: 'f' in -f` | Docker Compose is missing. On Ubuntu: `sudo apt-get install docker-compose-v2`. On Debian 13: `sudo apt-get install docker-compose`. |
 | `permission denied while trying to connect to the docker API` | `sudo usermod -aG docker $USER`, then restart the server computer (`sudo reboot`). |
 | `mismatched image rootfs and manifest layers` | `docker pull` with the tag `cache` is not the server. Use the installer: step 4. |
 | The installer says `Set OCC_WEB_HOST` | Write the address into `.env`: step 3. |

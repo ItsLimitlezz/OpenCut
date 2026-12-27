@@ -25,7 +25,7 @@ compose() {
   docker compose -f docker-compose.headless.yml $agent $web $folders "$@"
 }
 docker compose version > /dev/null 2>&1 || {
-  echo 'Docker Compose is missing. On Ubuntu: sudo apt-get install docker-compose-v2. Elsewhere: https://docs.docker.com/compose/install/linux/' >&2
+  echo 'Docker Compose is missing. On Ubuntu: sudo apt-get install docker-compose-v2. On Debian 13: sudo apt-get install docker-compose. Elsewhere: https://docs.docker.com/compose/install/linux/' >&2
   exit 1
 }
 ./docker/may-use-docker.sh
@@ -54,11 +54,18 @@ if ! compose up "$@" --detach --wait --wait-timeout 120 server; then
   compose exec -T server occ status >&2 || true
   exit 1
 fi
-compose exec -T server occ doctor
+# With OCC_BRIEF, for get-server.sh: only what is wrong, because the person there has nothing to do with the rest.
+if [ -z "${OCC_BRIEF-}" ]; then
+  compose exec -T server occ doctor
+else
+  report=$(compose exec -T server occ doctor) || { printf '%s\n' "$report" >&2; exit 1; }
+fi
 if [ -n "$web" ]; then
+  # Nobody builds the image of the proxy, so a new computer has to download it, whatever the options say about the
+  # server.
+  ./docker/pull-image.sh --if-missing "$(compose config --images web)" proxy
   # Docker does not notice a change of the Caddyfile, so that needs a new container. Without one the proxy goes
-  # on, and an update cuts nobody off a second time. Nobody builds the image of the proxy, so a new computer has
-  # to download it, whatever the options say about the server.
+  # on, and an update cuts nobody off a second time.
   set -- --force-recreate
   if compose exec -T web cat /etc/caddy/Caddyfile < /dev/null 2> /dev/null | cmp -s - docker/Caddyfile; then set --; fi
   if ! compose up --pull missing --detach --wait --wait-timeout 60 --no-deps "$@" web; then
@@ -67,6 +74,7 @@ if [ -n "$web" ]; then
   fi
   # shellcheck disable=SC2016 # The container knows it.
   compose exec -T server sh -c 'echo "The web editor is at $OPENCHATCUT_WEB_ORIGIN"'
+  [ -z "${OCC_BRIEF-}" ] || exit 0
   case "$(compose exec -T server occ user list)" in
     Nobody*) printf '%s\n' 'Make the first account, with a name of your own instead of anna:' \
       'docker compose -f docker-compose.headless.yml exec -T server occ user add anna --admin' ;;

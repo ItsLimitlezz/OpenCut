@@ -1,0 +1,47 @@
+# Installs the server on a computer that has no Docker and no git, with the command that docker/WEB.md gives to people,
+# logs in, starts everything again, and updates once. docker/new-computer-smoke.sh says how.
+# server-image.yml calls it after every image. Once a week it also runs by itself, because Ubuntu and Docker change
+# without us. That takes the newest version of the default branch, as GitHub does for everything on a schedule.
+name: install-server
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    # The installer names this repository, so a copy of it has nothing to test.
+    if: github.repository == 'ItsLimitlezz/ctd-edit-studio'
+    name: On ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The version before this one, which gets updated, is somewhere in the history.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Make room for the image
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Take away what a new computer does not have
+        run: ./docker/new-computer-smoke.sh prepare
+      - name: Install this version and log in
+        run: ./docker/new-computer-smoke.sh install
+      - name: Restart
+        run: ./docker/new-computer-smoke.sh restart
+      - name: Install the version before and update it
+        run: ./docker/new-computer-smoke.sh update
+      - name: What can help
+        if: failure()
+        run: ./docker/new-computer-smoke.sh explain
