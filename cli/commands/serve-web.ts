@@ -39,8 +39,13 @@ export function webFlags(line: CommandLine): WebFlags | undefined {
 /** Not listening yet. Loaded only now, because the editor's routes bring much along that the service alone does not need. */
 export async function openWebServer({ origin, distDir }: WebFlags, api: HeadlessApi): Promise<Server> {
   const { openWebParts } = await import('../../server/web/parts.ts');
+  const { keepMediaInCloud } = await import('../../server/web/cloud-media.ts');
   const { createWebServer } = await import('../../server/web/server.ts');
   const parts = await openWebParts(origin);
   const server = await createWebServer({ ...parts, origin, distDir, api });
-  return server.once('close', () => parts.accounts.close());
+  const stopCopying = keepMediaInCloud();
+  return server.once('close', () => {
+    stopCopying();
+    parts.accounts.close();
+  });
 }

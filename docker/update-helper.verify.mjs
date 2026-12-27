@@ -160,10 +160,12 @@ const cases = {
     // A word that it does not know installs nothing.
     await server.ask('update; touch /tmp/no')();
     assert.deepEqual(server.upgrades(), []);
+    writeFileSync(join(server.checkout, 'docker-compose.folders.yml'), '');
     server.ask('update');
     const after = await server.until('installed', (state) => isIdle(state) && state.installed[0].startsWith(second));
     assert.deepEqual([after.latest, after.error, server.head()], [undefined, undefined, second]);
     assert.deepEqual(server.upgrades(), [`${second} --web --download --agent`]);
+    assert.match(readFileSync(join(server.host, 'docker.log'), 'utf8').split('\n').findLast((line) => line.includes(' exec ')), / -f docker-compose\.web\.yml -f docker-compose\.folders\.yml exec /);
     await stop();
   },
 

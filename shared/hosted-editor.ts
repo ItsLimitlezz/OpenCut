@@ -1,5 +1,6 @@
 // What the web editor and its server say to each other. The page learns from HOSTED_META that it is
 // hosted, before it touches any storage of the browser.
+import type { DirectoryImportMediaKind } from './directory-import.ts';
 
 /** Name of a meta element whose content is a HostedPage as JSON. */
 export const HOSTED_META = 'openchatcut-hosted';
@@ -40,6 +41,85 @@ export interface ServerUpdate {
   readonly detail: readonly string[];
   /** Exports and other jobs that an update interrupts. They go on afterwards. */
   readonly jobs: number;
+}
+
+/**
+ * For an admin: GET answers { folders } with every ApprovedFolder, and with ?folder=<name>&path=<path> an ApprovedFolderListing.
+ * POST with an ApprovedPath and a `name` makes a folder there and answers its ApprovedPath.
+ */
+export const APPROVED_FOLDERS_PATH = '/api/approved-folders';
+
+/** A folder on the machine of the server that its operator approved with docker/folders.sh. */
+export interface ApprovedFolder {
+  readonly name: string;
+  readonly writable: boolean;
+  /** Not while its disk or NAS is away, or closed to the server. */
+  readonly reachable: boolean;
+}
+
+/** Something in an approved folder. `path` has slashes and none at its ends. It is empty for the approved folder itself. */
+export interface ApprovedPath {
+  readonly folder: string;
+  readonly path: string;
+}
+
+export interface ApprovedFolderEntry {
+  readonly name: string;
+  readonly kind: DirectoryImportMediaKind | 'directory';
+  readonly size?: number;
+  /** False for the place of a disk or NAS that is away. */
+  readonly reachable?: false;
+}
+
+/**
+ * Why the server cannot write into a folder. owner: it belongs to somebody else. mount: its disk knows no owners, and an
+ * option of the mount decides. read-only: the disk, or the approval.
+ */
+export type FolderWriteProblem = 'owner' | 'mount' | 'read-only';
+
+export interface ApprovedFolderListing extends ApprovedPath {
+  /** Folders and media files only. */
+  readonly entries: readonly ApprovedFolderEntry[];
+  /** There are more than one answer has. */
+  readonly truncated: boolean;
+  readonly cannotWrite?: FolderWriteProblem;
+}
+
+/** For an admin: GET says where the server keeps its files, POST with a ServerStorageChange moves them and answers { move }. */
+export const SERVER_STORAGE_PATH = '/api/server-storage';
+/** While the server moves its files it knows nobody. The page then shows with this parameter that it may ask. */
+export const MOVE_PARAM = 'move';
+
+/**
+ * fixed: the configuration names the folders. busy: there are unfinished jobs, or another program uses the library.
+ * no-links: the disk cannot do what media needs. import-folder: everybody may import from there. changed: another
+ * program wrote to the library meanwhile.
+ */
+export const SERVER_STORAGE_ERRORS = [
+  'fixed', 'busy', 'low-space', 'occupied', 'network-disk', 'no-links', 'import-folder', 'unreachable', 'changed', 'failed',
+] as const;
+export type ServerStorageError = typeof SERVER_STORAGE_ERRORS[number];
+
+/** The folders in which the server makes its own. Null: projects on its own disk, and media beside the projects. */
+export interface ServerStorageChange {
+  readonly projects: ApprovedPath | null;
+  readonly media: ApprovedPath | null;
+}
+
+export interface ServerStorage extends ServerStorageChange {
+  /** The configuration of the server names the folders, so nobody can change them here. */
+  readonly fixed: boolean;
+  /** Null if unknown. */
+  readonly freeBytes: { readonly projects: number | null; readonly media: number | null };
+  /** Exports and other jobs that have to end before a move. */
+  readonly jobs: number;
+  /** Why the last move did not happen. Everything stayed where it was. */
+  readonly error: ServerStorageError | null;
+}
+
+/** The answer to the same question while the files are being moved. No total yet: it is about to begin. */
+export interface ServerMoveProgress {
+  readonly moving: { readonly phase: 'copying' | 'switching'; readonly doneBytes: number; readonly totalBytes: number };
 }
 
 /** Header that names the project of a request whose address does not. */

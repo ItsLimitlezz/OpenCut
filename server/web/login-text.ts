@@ -26,6 +26,8 @@ const EN = {
   back: 'Back to the editor',
   toApp: 'Back to the app',
   needsScript: 'CTD Edit Studio needs JavaScript. Allow it for this page and load it again.',
+  movingTitle: 'The server is moving its files',
+  moving: 'All projects are being moved to another folder. That can take a while. This page shows the editor again by itself.',
 };
 export type LoginText = Readonly<Record<keyof typeof EN, string>>;
 
@@ -53,6 +55,8 @@ const ZH: LoginText = {
   back: '返回编辑器',
   toApp: '返回应用',
   needsScript: 'CTD Edit Studio 需要 JavaScript。请为此页面启用后重新加载。',
+  movingTitle: '服务器正在移动文件',
+  moving: '所有工程正在移动到另一个文件夹，可能需要一些时间。完成后此页面会自动显示编辑器。',
 };
 
 const IT: LoginText = {
@@ -79,6 +83,8 @@ const IT: LoginText = {
   back: 'Torna all’editor',
   toApp: 'Torna all’app',
   needsScript: 'CTD Edit Studio richiede JavaScript. Consentilo per questa pagina e ricaricala.',
+  movingTitle: 'Il server sta spostando i file',
+  moving: 'Tutti i progetti vengono spostati in un\'altra cartella. Può richiedere un po\' di tempo. Questa pagina mostrerà di nuovo l\'editor da sola.',
 };
 
 const RU: LoginText = {
@@ -105,6 +111,8 @@ const RU: LoginText = {
   back: 'Вернуться в редактор',
   toApp: 'Вернуться в приложение',
   needsScript: 'Для CTD Edit Studio нужен JavaScript. Разрешите его для этой страницы и обновите её.',
+  movingTitle: 'Сервер переносит файлы',
+  moving: 'Все проекты переносятся в другую папку. Это может занять некоторое время. Затем эта страница сама снова покажет редактор.',
 };
 
 const KO: LoginText = {
@@ -131,6 +139,8 @@ const KO: LoginText = {
   back: '편집기로 돌아가기',
   toApp: '앱으로 돌아가기',
   needsScript: 'CTD Edit Studio에는 JavaScript가 필요합니다. 이 페이지에서 허용한 후 새로 고치세요.',
+  movingTitle: '서버가 파일을 옮기는 중입니다',
+  moving: '모든 프로젝트를 다른 폴더로 옮기고 있습니다. 시간이 걸릴 수 있습니다. 끝나면 이 페이지에 편집기가 저절로 다시 표시됩니다.',
 };
 
 const TH: LoginText = {
@@ -157,6 +167,8 @@ const TH: LoginText = {
   back: 'กลับไปที่ตัวแก้ไข',
   toApp: 'กลับไปที่แอป',
   needsScript: 'CTD Edit Studio ต้องใช้ JavaScript อนุญาตสำหรับหน้านี้แล้วโหลดใหม่',
+  movingTitle: 'เซิร์ฟเวอร์กำลังย้ายไฟล์',
+  moving: 'กำลังย้ายโปรเจกต์ทั้งหมดไปยังโฟลเดอร์อื่น ซึ่งอาจใช้เวลาสักครู่ เมื่อเสร็จแล้วหน้านี้จะแสดงตัวแก้ไขอีกครั้งเอง',
 };
 
 const TEXTS: Readonly<Record<string, LoginText>> = { zh: ZH, it: IT, ru: RU, ko: KO, th: TH };

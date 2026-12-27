@@ -124,7 +124,7 @@ function openDatabase(path: string): DatabaseSync {
   try {
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE');
     const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version > VERSION) throw new ApiError('conflict', 'A newer version of OpenChatCut has changed the accounts. Install that version again.');
+    if (version > VERSION) throw new ApiError('conflict', 'A newer version of CTD Edit Studio has changed the accounts. Install that version again.');
     if (version === 0) db.exec(SCHEMA);
     db.exec('COMMIT');
     return db;

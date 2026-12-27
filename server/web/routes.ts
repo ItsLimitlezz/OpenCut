@@ -1,13 +1,15 @@
 // What the web listener answers, and to whom. Every other path gets 403, also when the editor's own
 // server has a route there, so a new route stays closed until somebody puts it into this table.
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { type EditorOperations, SERVER_UPDATE_PATH } from '../../shared/hosted-editor.ts';
+import { APPROVED_FOLDERS_PATH, type EditorOperations, SERVER_STORAGE_PATH, SERVER_UPDATE_PATH } from '../../shared/hosted-editor.ts';
 import { API_PREFIX, ApiError } from '../headless/contract.ts';
 import type { HeadlessApi } from '../headless/http.ts';
-import { isProviderSetting } from '../headless/provider-keys.ts';
+import { isWebSetting } from '../headless/provider-keys.ts';
 import type { RoutePolicy, WebCall } from './contract.ts';
+import { handleApprovedFolders } from './folders.ts';
 import { watchAccess } from './live.ts';
 import { principalFor } from './principal.ts';
+import { handleServerStorage } from './storage.ts';
 import { handleServerUpdate } from './updates.ts';
 
 export interface RouteParts {
@@ -77,7 +79,7 @@ function headlessRoutes({ api, sessionToken }: RouteParts): readonly RoutePolicy
 /** Where the server keeps its files, and what it may read, is up to whoever starts it. */
 function requireOwnSettings(call: WebCall, settings: unknown = call.body): readonly string[] {
   requireAdmin(call);
-  const place = Object.keys(Object(settings)).find((name) => !isProviderSetting(name));
+  const place = Object.keys(Object(settings)).find((name) => !isWebSetting(name));
   if (place) throw new ApiError('forbidden', `${place} can only be changed in the configuration of the server.`);
   return [];
 }
@@ -125,6 +127,8 @@ export function routeTable(parts: RouteParts): readonly RoutePolicy[] {
     },
     { methods: READ, path: /^\/api\/system-fonts$/, authorize: () => [] },
     { methods: ['GET', 'POST'], path: new RegExp(`^${SERVER_UPDATE_PATH}$`), json: true, authorize: requireAdmin, handle: handleServerUpdate },
+    { methods: ['GET', 'POST'], path: new RegExp(`^${APPROVED_FOLDERS_PATH}$`), json: true, authorize: requireAdmin, handle: handleApprovedFolders },
+    { methods: ['GET', 'POST'], path: new RegExp(`^${SERVER_STORAGE_PATH}$`), json: true, authorize: requireAdmin, handle: handleServerStorage },
     ...ADMIN_ROUTES,
   ];
 }

@@ -12,7 +12,7 @@ On a Linux computer, one command does steps 2 to 4 for a server in your own netw
 curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh
 ```
 
-Run it as your normal user, without `sudo`. It ends with a link, where you choose your password. Then go on with [step 5](#5-trust-the-server). If it stops, it says why, and you can run it again. Downloading the image with `docker pull` is not enough: the server also needs its settings, a second container and its storage.
+Run it as your normal user, without `sudo`. It also makes a folder "CTD Projects" in your home folder, and lets admins of the editor use [some places of this computer](#approve-folders-of-the-server). It ends with a link, where you choose your password. Then go on with [step 5](#5-trust-the-server). If it stops, it says why, and you can run it again. Downloading the image with `docker pull` is not enough: the server also needs its settings, a second container and its storage.
 
 For a private network or a public domain, or to decide everything yourself, start here:
 
@@ -159,7 +159,7 @@ If both are equal, letter by letter, choose *Trust this server*. The app remembe
 - **Exports are made on the server.** You can close the window. The file waits for you, and for everybody else in the project, under *Export History*.
 - **Deleted projects** go to the *Trash* above the project list, where you can restore them. They stay there and keep their space on the disk.
 - **On a handheld or a phone** the editor has a layout for small screens, for touch or a controller. The desktop app of a handheld opens it when you [connect to the server](../HANDHELD.md#connect-to-a-server). In a browser it opens by itself on small touch screens; elsewhere add `/?ui=handheld` to the address. A controller is enough, also to log in: press A on a field, and a keyboard appears. Hold a phone sideways to edit. More in [CTD Edit Studio on a handheld](../HANDHELD.md#this-device-or-a-server).
-- **Language, colours and shortcuts** are yours alone, and each browser keeps its own.
+- **Language, colours, shortcuts and the size of the interface** are yours alone, and each browser keeps its own. The size is in the account menu at the top right. The layout for handhelds has none, because it fits itself to the screen.
 
 Drafts for JianYing and exports of single motion graphics are only in the desktop app.
 
@@ -247,6 +247,117 @@ So this is made for you, your friends or your team. It is not made for strangers
 - **Too many wrong passwords:** after ten, that login has to wait 15 minutes, and after thirty, everybody behind the same internet connection. Windows that are open go on working. Whoever can see the login page can keep somebody out in this way, but not get in.
 - **On a device that is not yours,** log out when you are done. Otherwise you stay logged in until you have not used it for 14 days, and for at most 30.
 
+## Approve folders of the server
+
+Admins can choose files and folders of the server in the editor, such as footage on a NAS. Nobody else can. The editor only sees the places that are approved. These are approved by themselves, for reading and writing, so that you can choose a folder without a terminal:
+
+- **CTD Projects** in the home folder of whoever installed the server. The installer makes it.
+- **mnt** and **media**, which are `/mnt` and `/media`. This is where Linux has other disks, memory sticks and a NAS. A disk that you mount there later appears by itself.
+
+Your home folder itself is never approved by itself, because it has your keys and sign-ins. If the home folder of somebody is on a disk below `/mnt` or `/media`, that place is left out. So is one that has this program in it. [Approve a part of it](#approve-other-folders) yourself then.
+
+This happens once: when you install the server, or with the first [update](#update) that knows it. What you had approved before stays as it is. If you had approved a folder below `/mnt` or `/media` for reading only, that place is left out too, so that the server still cannot write there.
+
+### If you do not want this
+
+Take away what you do not want. No update brings it back:
+
+```sh
+./docker/folders.sh remove /mnt
+./docker/folders.sh remove /media
+./docker/folders.sh remove "$HOME/CTD Projects"
+```
+
+Each prints a second command. Run that once at the end. The files stay.
+
+To have none of them from the start, write `OCC_USUAL_FOLDERS=none` into `.env` before you install or update. With the short way, put it in front of `sh`: `curl … | OCC_USUAL_FOLDERS=none sh`. For other places than `/mnt` and `/media`, write them there instead, separated by colons: `OCC_USUAL_FOLDERS=/srv/films:/data`.
+
+Whoever is an admin in the editor can look into every folder of these places that the server can open, and the server can write into those that belong to the user with the number 1000. So make only people an admin whom you would let use these disks.
+
+### If the server cannot write into a folder
+
+The server works as the user with the number 1000. On most computers this is the first person who got an account there. `id -u` shows your number. If yours is another one, the installer still lets the server write into *CTD Projects*, or says what to do.
+
+The editor says so if you choose a folder into which the server cannot write:
+
+| The folder is | What helps |
+| --- | --- |
+| `/mnt` or `/media` itself, or the top of a new disk | Make a folder for the server there: `sudo install -d -o 1000 -g 1000 "/mnt/disk/CTD Projects"`. Do not give it all of `/mnt`. |
+| a folder of somebody else | The same, in that folder. Or let both use it: `sudo setfacl -R -m u:1000:rwX,d:u:1000:rwX /mnt/disk/films`, from the package `acl`. |
+| on a disk with exFAT or NTFS, or on a Windows share | These do not know who owns a file. Add `uid=1000,gid=1000` to the options of the disk in `/etc/fstab`, and mount it again. |
+| on a NAS with NFS | Change the permissions on the NAS. |
+
+### Approve other folders
+
+For anything else, approve the folder on the server:
+
+```sh
+./docker/folders.sh add /mnt/nas/Videos
+```
+
+It prints a second command. Run that too, so that the server starts again with the folder. Exports that are running go on afterwards.
+
+| To | Use |
+| --- | --- |
+| let the server also write into a folder | `./docker/folders.sh add /mnt/nas/Videos --writable`. Without it, it only reads. |
+| see what is approved | `./docker/folders.sh list` |
+| take a folder away | `./docker/folders.sh remove /mnt/nas/Videos`. The files stay. |
+
+Everybody sees a folder by the last part of its path, here "Videos". The rest of the path stays on the server. A link in the folder that leads out of it is not followed. You cannot approve `/`, or a folder that contains this program and its settings. Before the script writes anything down, it lets Docker try the folder, so that one that cannot be mounted does not keep the server from starting.
+
+### A folder on a NAS
+
+Mount the NAS on the server itself, with a line in `/etc/fstab`. Use a folder below `/mnt`, then you need not approve anything. For example, with the option `nofail`, so that the machine also starts without the NAS:
+
+```
+nas:/volume1/media  /mnt/nas  nfs  nofail,_netdev  0  0
+```
+
+- **If the NAS is off when the server starts,** the server starts anyway. The folder is shown as "Not reachable now" until the NAS is mounted, and the server neither reads nor writes there meanwhile.
+- **Once it is mounted,** it appears by itself if `/mnt` is approved, or the folder at which the NAS is mounted, here `/mnt/nas`. If you approved only a folder further inside, such as `/mnt/nas/Videos`, that one appears after `occ_compose restart server`, because Linux tells the container only about the first two. The script reminds you of this.
+- **How the server knows that a disk is missing:** without its disk, `/mnt/nas` is an ordinary empty folder. What the server wrote there would fill the wrong disk and disappear once the NAS is back. So the server remembers every disk that it has seen in an approved place, and `folders.sh` tells it those in `/etc/fstab`. If you no longer have such a disk and want to use its folder as an ordinary one, rename the folder, or approve it by itself: `./docker/folders.sh add /mnt/nas --writable`.
+- **A new line in `/etc/fstab`** for a disk that was never mounted while the server ran is the only thing that it cannot know. Mount the disk once before you choose a folder on it.
+- **With `x-systemd.automount`** in that line, the NAS is only mounted when somebody opens the folder. Below an approved `/mnt` this works, and the server starts without the NAS. But if you approve `/mnt/nas` itself and it is off, Docker does not start the server at all, not even later. So the script refuses that. Use `nofail` instead. If the NAS is always on and you prefer to start the server by hand after a problem, add `--on-demand`.
+- **After you unplugged a disk and plugged it in again,** use `occ_compose restart server` if its folder does not appear by itself.
+- **Reading only** is ensured twice: by Docker, and by the server itself. If the NAS is mounted only after the server has started, Docker does not do its part until the next restart. To be sure in any case, mount the NAS with the option `ro`.
+
+`occ_compose` is defined under [Backups](#backups). The approvals are in the file `docker-compose.folders.yml`, which updates keep. The files in approved folders are not in your backups, except for what the server itself keeps there: see the next section.
+
+## Choose where the projects are
+
+At first everything is on the disk on which Docker keeps its volumes. An admin can choose another folder in the editor:
+
+1. Open *Settings*, *Storage*, *Default project location*.
+2. Click *Choose folder* at *Projects folder*, open one of the places, such as **CTD Projects**, and choose the folder. You can also make a new one there.
+3. Click *Move files*.
+
+The server then restarts, copies everything, checks each copy, and only then uses the new folder. Until that is done, nobody can use the editor. The page shows how far it is and comes back by itself. Changes that somebody has not saved yet stay in that browser. Exports and other jobs have to end first. Machine keys, accounts and logins go along.
+
+The places are those that are [approved](#approve-folders-of-the-server). If the server cannot write into the folder that you want, the editor says [what helps](#if-the-server-cannot-write-into-a-folder).
+
+- **It makes a folder of its own** with the name `CTD Edit Studio` in the one that you chose. Do not change anything in it. For the media it is `CTD Edit Studio media`.
+- **The projects cannot be on a NAS** or anything else that is reached over the network, because the database could be damaged there. The server refuses that. It has to be a disk in the server or connected to it.
+- **The media can be on a NAS.** That is what people upload, what is generated, and what is converted for the browser. Choose a folder for the media only. Some shares cannot do what this needs (hard links, which many Windows shares lack), and then the server says so. If the NAS is slow, so is the editor.
+- **If something goes wrong,** such as a full disk or a power cut, everything stays as it was, or the server finishes the move at the next start. Settings says why a move did not happen.
+- **If the disk is missing when the server starts,** the server does not start, and says so in its log. It never begins with an empty library instead. Mount the disk, and it starts by itself. The same holds for the NAS with the media.
+- **The old files stay** as a second copy, and need their space until you delete them. In the volume of Docker they are in a folder whose name begins with `moved-`. Once everything works:
+
+  ```sh
+  occ_compose exec -T server sh -c 'ls -d ~/.openchatcut/moved-*'
+  occ_compose exec -T server sh -c 'rm -r ~/.openchatcut/moved-*'
+  ```
+
+  After a later move from an approved folder, look for `moved-…` in the `CTD Edit Studio` folder there, or for `CTD Edit Studio media-moved-…` beside that of the media.
+- **To go back** to the disk of Docker, choose *Use the server's own disk*. Do that before you go back to a version of the program that is older than this function. `upgrade-headless.sh --rollback` reminds you.
+
+`folders.sh remove` refuses a folder as long as the server has its files there. Backups go on as before, with the same commands. If you have set `OPENCHATCUT_DATA_DIR` or `MEDIA_DIR` yourself, that counts, and Settings cannot change it.
+
+### A copy of the media in the cloud
+
+In *Settings*, *Storage*, *Cloudflare R2*, an admin can enter a bucket and test it. From then on, the server copies everything in its media folder there in the background, within a minute or so: what people upload, what is generated, and what is converted. If a file is missing on the server, it is fetched from the bucket when somebody needs it. The keys are stored on the server, and no browser gets to see them.
+
+This does not replace a backup. Not in the bucket are the projects, the accounts, finished exports, originals that only the import folder has, and files over 5 GB. What is deleted on the server stays in the bucket, so clean it up there from time to time. Use a bucket for this server alone.
+
 ## Update
 
 ### With a button in the editor
@@ -280,13 +391,14 @@ Always add `--web`, also when another guide says to run `install-headless.sh` or
 
 Make a backup every night on another disk: see [Backup and restore](HEADLESS.md#backup-and-restore). It has all projects and media, the accounts with their passwords, and who may open what. After a restore on a new server everybody has to log in again, and somebody whom you had disabled after the backup is no longer disabled, so look at `occ_server user list`. A library that has accounts keeps its own.
 
-Not in it are the keys of providers, the sign-ins of Claude Code, Codex and Copilot, the file `.env` and the certificate. Keep a copy of `.env`. After a move to another server, repeat step 5.
+Not in it are the keys of providers, the sign-ins of Claude Code, Codex and Copilot, the file `.env`, the approvals in `docker-compose.folders.yml` and the certificate. Keep a copy of these two files. After a move to another server, repeat step 5.
 
 For the commands in that guide, use these two in place of the ones it defines:
 
 ```sh
 occ_compose() {
-  docker compose -f docker-compose.headless.yml -f docker-compose.web.yml "$@"
+  docker compose -f docker-compose.headless.yml -f docker-compose.web.yml \
+    $([ ! -f docker-compose.folders.yml ] || echo -f docker-compose.folders.yml) "$@"
 }
 occ_server() {
   occ_compose exec -T server occ "$@" < /dev/null
@@ -295,7 +407,7 @@ occ_server() {
 
 ## Choose the folder for projects
 
-Docker keeps the projects, media and exports in a place of its own. To have them in a folder that you choose, for example on a larger disk, do this on the server:
+Do this [in the editor](#choose-where-the-projects-are). To have the settings, the keys and the generated token in a folder of your own too, instead of a volume of Docker, name it in `.env`. This is easiest on a new server:
 
 1. Make the folder. `1000` is the user that the editor runs as:
 
@@ -317,7 +429,7 @@ Docker keeps the projects, media and exports in a place of its own. To have them
    ./docker/install-headless.sh --web --reuse-image
    ```
 
-Choose a folder on a disk of the server itself. On a network drive, the database of the projects can be damaged. This can only be set on the server, not in the editor. The desktop app has it under *Settings*, *Storage*, *Default project location*.
+Choose a folder on a disk of the server itself. On a network drive, the database of the projects can be damaged.
 
 ## Change the address
 
@@ -346,6 +458,9 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 | No connection at home | Is the device in the same network, and not in one for guests? Does `hostname -I` still show the number in `.env`? |
 | The desktop app says that the certificate has expired or belongs to another address | Use the address in `.env`, and check the clock of the device. |
 | *Update server* says that I have to run something first | The helper does not run: `systemctl --user status openchatcut-update`, or [start it](#with-a-button-in-the-editor). |
+| The installer says `error while creating mount source path` or `not a shared or slave mount` | An approved folder is gone or cannot be opened. Mount its disk again, or take it away with `./docker/folders.sh remove`, and run the installer again. |
+| A folder is "Not reachable now" | Is its disk or NAS mounted? `ls` on the server shows it. If it is, use `occ_compose restart server`. If that does not help, the user with the number 1000 may not open it. |
+| After a move of the files, the server does not start again | `occ_compose logs --tail 50 server` says what is missing, usually a disk that is not mounted. |
 | `502` | The service is starting or has stopped. `occ_server status` says what is wrong, and `occ_compose logs --tail 50 server` shows its last messages. |
 | The link to choose a password has expired or was used | `occ_server user reset <login>` prints a new one. |
 | An empty page, or an error about SSL, at another address of the server | The editor answers only at the address in `.env`. Use that one. |
@@ -354,7 +469,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 
 ## How it is protected
 
-Everything goes through [Caddy](https://caddyserver.com), a second container that encrypts the connection. It is the only one that others can reach, and it passes on only what is meant for the editor. The address for machine keys and for the operator stays closed, as without `--web`. Passwords are stored as scrypt hashes, and sessions and links only as checksums.
+Everything goes through [Caddy](https://caddyserver.com), a second container that encrypts the connection. It is the only one that others can reach, and it passes on only what is meant for the editor. The address for machine keys and for the operator stays closed, as without `--web`. The container has only the disks that Docker gives it and the [approved folders](#approve-folders-of-the-server). Passwords are stored as scrypt hashes, and sessions and links only as checksums.
 
 With `--web` the service itself can reach the internet and your local network, because agents, generation and online media need that. Without it, [it cannot](HEADLESS.md#model-providers).
 

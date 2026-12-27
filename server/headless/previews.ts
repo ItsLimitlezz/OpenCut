@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DerivativeQueue, derivativeQueue, type DerivativeLease } from '../derivative-queue.ts';
 import { directoryMediaKind } from '../directory-watch-import.ts';
-import { resolveUploadFile, uploadDir } from '../media-dir.ts';
+import { resolveOrHydrateUploadFile, resolveUploadFile, uploadDir } from '../media-dir.ts';
 import { readNormalizeDestinationSpace } from '../media-normalization-space.ts';
 import { acquireDerivative, atomicPreviewBuild, previewCachePath, setPreviewCacheSize } from '../plugins/media-preview.ts';
 import {
@@ -47,7 +47,7 @@ const pathOf = ({ name, source }: PreviewHit, profile: LightProfile, kind = 'pro
   previewCachePath(name, source, `${profile}.${kind}`, extension));
 
 async function mediaFile(name: string): Promise<PreviewHit | null> {
-  const file = resolveUploadFile(name);
+  const file = resolveUploadFile(name) ?? (await resolveOrHydrateUploadFile(name))?.file;
   const info = file && await stat(file).catch(() => null);
   return info ? { name, file, source: { size: info.size, mtimeMs: info.mtimeMs } } : null;
 }

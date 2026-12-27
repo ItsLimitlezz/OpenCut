@@ -3,13 +3,16 @@
 // Coverage grows incrementally.
 import agentRuns from './agentRuns';
 import hostedSession from './hostedSession';
+import hostedFolders from './hostedFolders';
 import serverPrograms from './serverPrograms';
+import hostedStorage from './hostedStorage';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
 
 export const RU: Record<string, string> = {
   ...agentRuns,
   ...hostedSession,
+  ...hostedFolders, ...hostedStorage,
   ...serverPrograms,
   ...hostedTransfer,
   ...serverConnection,
