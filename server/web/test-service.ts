@@ -9,6 +9,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
+import { RESTART_EXIT_CODE } from './storage.ts';
 import { offlineBrowser, pageBuild } from '../../src/hosted/testBrowser.ts';
 
 const RENDERER = process.env.CC_REMOTION_BUNDLE ?? join(TEST_ROOT, 'renderer');
@@ -22,7 +23,7 @@ process.prependListener('exit', (code) => {
 });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => process.exit(1));
 
-function startNode(args: readonly string[], env: Record<string, string> = {}) {
+function startNode(args: readonly string[], env: NodeJS.ProcessEnv = {}) {
   const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
   children.add(child);
   child.once('exit', () => children.delete(child));
@@ -82,9 +83,10 @@ interface WebServiceOptions {
   readonly origin?: string;
   /** Without exports it starts sooner. */
   readonly canExport?: boolean;
+  readonly env?: NodeJS.ProcessEnv;
 }
 
-export async function startWebService({ settings = '', origin: address, canExport = true }: WebServiceOptions = {}): Promise<WebService> {
+export async function startWebService({ settings = '', origin: address, canExport = true, env = {} }: WebServiceOptions = {}): Promise<WebService> {
   const settingsFile = process.env.OPENCHATCUT_SETTINGS_FILE!;
   mkdirSync(dirname(settingsFile), { recursive: true });
   writeFileSync(settingsFile, settings);
@@ -94,13 +96,21 @@ export async function startWebService({ settings = '', origin: address, canExpor
   writeFileSync(noProgram, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const [dist, launcher, port] = await Promise.all([pageBuild(TEST_ROOT), offlineBrowser(TEST_ROOT), freePort(), canExport && buildRenderer()]);
   const origin = address ?? `http://127.0.0.1:${port}`;
-  const service = startNode([
+  const start = () => startNode([
     '--import', 'tsx', join(import.meta.dirname, '../../cli/main.ts'), 'serve', '--port', '0', '--json',
     '--web-dir', dist, '--web-origin', origin, '--web-port', String(port),
   ], {
     NODE_OPTIONS: `--import ${preload}`, CC_REMOTION_BUNDLE: RENDERER, CC_BROWSER_EXECUTABLE: launcher, TMPDIR: TEST_ROOT,
-    OPENCHATCUT_CLAUDE_CODE_PATH: noProgram, OPENCHATCUT_CODEX_PATH: noProgram, OPENCHATCUT_COPILOT_PATH: noProgram,
+    OPENCHATCUT_CLAUDE_CODE_PATH: noProgram, OPENCHATCUT_CODEX_PATH: noProgram, OPENCHATCUT_COPILOT_PATH: noProgram, ...env,
   });
+  let service = start();
+  // As Docker does, when the service wants it.
+  const startAgain = () => service.once('exit', (code) => {
+    if (code !== RESTART_EXIT_CODE) return;
+    service = start();
+    startAgain();
+  });
+  startAgain();
   await Promise.race([once(service.stdout, 'data'), once(service, 'exit').then(() => assert.fail('the service did not start'))]);
   return {
     origin,

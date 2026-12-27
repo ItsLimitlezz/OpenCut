@@ -85,6 +85,43 @@ export interface ApprovedFolderListing extends ApprovedPath {
   readonly cannotWrite?: FolderWriteProblem;
 }
 
+/** For an admin: GET says where the server keeps its files, POST with a ServerStorageChange moves them and answers { move }. */
+export const SERVER_STORAGE_PATH = '/api/server-storage';
+/** While the server moves its files it knows nobody. The page then shows with this parameter that it may ask. */
+export const MOVE_PARAM = 'move';
+
+/**
+ * fixed: the configuration names the folders. busy: there are unfinished jobs, or another program uses the library.
+ * no-links: the disk cannot do what media needs. import-folder: everybody may import from there. changed: another
+ * program wrote to the library meanwhile.
+ */
+export const SERVER_STORAGE_ERRORS = [
+  'fixed', 'busy', 'low-space', 'occupied', 'network-disk', 'no-links', 'import-folder', 'unreachable', 'changed', 'failed',
+] as const;
+export type ServerStorageError = typeof SERVER_STORAGE_ERRORS[number];
+
+/** The folders in which the server makes its own. Null: projects on its own disk, and media beside the projects. */
+export interface ServerStorageChange {
+  readonly projects: ApprovedPath | null;
+  readonly media: ApprovedPath | null;
+}
+
+export interface ServerStorage extends ServerStorageChange {
+  /** The configuration of the server names the folders, so nobody can change them here. */
+  readonly fixed: boolean;
+  /** Null if unknown. */
+  readonly freeBytes: { readonly projects: number | null; readonly media: number | null };
+  /** Exports and other jobs that have to end before a move. */
+  readonly jobs: number;
+  /** Why the last move did not happen. Everything stayed where it was. */
+  readonly error: ServerStorageError | null;
+}
+
+/** The answer to the same question while the files are being moved. No total yet: it is about to begin. */
+export interface ServerMoveProgress {
+  readonly moving: { readonly phase: 'copying' | 'switching'; readonly doneBytes: number; readonly totalBytes: number };
+}
+
 /** Header that names the project of a request whose address does not. */
 export const PROJECT_HEADER = 'x-openchatcut-project';
 

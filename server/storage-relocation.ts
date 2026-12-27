@@ -11,7 +11,8 @@ import { mergeEnvText } from './env-text.ts';
 import { copyDatabase } from './storage/sqlite-copy.ts';
 
 const DATABASE = 'project-store-v1.sqlite3';
-const ENTRIES = [DATABASE, `${DATABASE}.receipt.json`, 'project-store-v1', 'project-store-v1.json',
+/** What a library consists of, besides its media. */
+export const ENTRIES = [DATABASE, `${DATABASE}.receipt.json`, 'project-store-v1', 'project-store-v1.json',
   'project-store-auth-v1', 'deleted-projects-v1.json', 'generation-operations-v1.json', 'upload-post-publishes.json',
   // Uploads, proposals, jobs and finished exports of the remote service.
   'headless',
@@ -38,7 +39,7 @@ export interface RelocationPreview {
   source: string; destination: string; sourceMedia: string; destinationMedia: string;
   bytes: number; files: number; availableBytes: number; requiredBytes: number;
 }
-type CopyEntry = { source: string; destination: string; bytes: number; database: boolean };
+export type CopyEntry = { source: string; destination: string; bytes: number; database: boolean };
 const pendingPath = (home: string) => join(home, '.openchatcut', 'pending-relocation.json');
 const pathKey = (path: string) => process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path);
 const same = (a: string, b: string) => pathKey(a) === pathKey(b);
@@ -50,7 +51,7 @@ const contains = (parent: string, child: string) => {
   const rel = relative(key(parent), key(child));
   return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
 };
-async function entryStat(path: string) {
+export async function entryStat(path: string) {
   try { return await lstat(path); } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
@@ -87,17 +88,23 @@ export async function readPendingRelocation(home = homedir()): Promise<StorageRe
       || !v.previousMediaLines.every(line => typeof line === 'string' && /^\s*MEDIA_DIR\s*=[^\r\n]*$/.test(line))))) throw new StorageError('STORAGE_RELOCATION_INVALID', '待迁移任务格式无效。');
   return v;
 }
-async function filesIn(source: string, destination: string, entries: CopyEntry[], database = false): Promise<void> {
+interface Walk {
+  readonly isDatabase?: (path: string) => boolean;
+  readonly isLeftOut?: (path: string) => boolean;
+}
+export async function filesIn(source: string, destination: string, entries: CopyEntry[], walk: Walk = {}): Promise<void> {
   const info = await lstat(source);
   if (info.isSymbolicLink()) throw new StorageError('STORAGE_RELOCATION_CONFLICT', `迁移目录含符号链接，请先检查：${source}`);
   if (info.isDirectory()) {
     for (const item of await readdir(source, { withFileTypes: true })) {
+      if (walk.isLeftOut?.(join(source, item.name))) continue;
       // Never follow links into the original media library or unrelated directories.
       if (item.isSymbolicLink()) throw new StorageError('STORAGE_RELOCATION_CONFLICT', `迁移目录含符号链接，请先检查：${join(source, item.name)}`);
       if (item.name === '.multipart' || item.name.endsWith('.sync')) continue;
-      await filesIn(join(source, item.name), join(destination, item.name), entries);
+      await filesIn(join(source, item.name), join(destination, item.name), entries, walk);
     }
   } else if (info.isFile()) {
+    const database = walk.isDatabase?.(source) ?? false;
     const walBytes = database ? await stat(`${source}-wal`).then(value => value.size).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return 0; throw error;
     }) : 0;
@@ -124,7 +131,7 @@ async function copyEntries(plan: StorageRelocation): Promise<CopyEntry[]> {
   const entries: CopyEntry[] = [];
   if (!same(source, destination)) for (const name of ENTRIES) {
     const path = join(source, name);
-    if (await entryStat(path)) await filesIn(path, join(destination, name), entries, name === DATABASE);
+    if (await entryStat(path)) await filesIn(path, join(destination, name), entries, { isDatabase: () => name === DATABASE });
   }
   const mediaNames = new Map<string, { root: string; reference: boolean }>();
   for (const root of mediaRoots) {
@@ -157,7 +164,7 @@ export async function availableStorageBytes(path: string): Promise<number> {
   const info = await statfs(existing);
   return Number(info.bavail) * Number(info.bsize);
 }
-async function checkSpace(entries: CopyEntry[], freeBytes = availableStorageBytes) {
+export async function checkSpace(entries: CopyEntry[], freeBytes = availableStorageBytes) {
   const groups = new Map<number, { path: string; bytes: number; maxEntryBytes: number }>();
   const volumes = new Map<string, number>();
   for (const entry of entries) {
@@ -193,18 +200,18 @@ export async function queueStorageRelocation(plan: StorageRelocation, home = hom
   await previewStorageRelocation(plan);
   await atomicJson(pendingPath(home), { ...plan, state: 'queued', error: undefined });
 }
-async function digest(path: string): Promise<string> {
+export async function digest(path: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest('hex');
 }
 /** With the mode of the original, so that the keys do not become open to others, but always writable for this copy. */
-async function makeFolderLike(original: string, folder: string): Promise<void> {
+export async function makeFolderLike(original: string, folder: string): Promise<void> {
   if (await entryStat(folder)) return;
   await makeFolderLike(dirname(original), dirname(folder));
   await mkdir(folder, { mode: ((await stat(original)).mode & 0o777) | 0o700 });
 }
-async function databaseFingerprint(source: string): Promise<string> {
+export async function databaseFingerprint(source: string): Promise<string> {
   return JSON.stringify(await Promise.all([source, `${source}-wal`].map(async path => {
     try { const value = await stat(path); return [value.size, value.mtimeMs]; }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }

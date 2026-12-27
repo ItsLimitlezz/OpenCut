@@ -23,6 +23,7 @@ case " $* " in
   *" config "*) [ -z "\${BROKEN-}" ] ;;
   *" image inspect "*) [ -n "\${HAS_IMAGE-}" ] ;;
   *" run "*" type=bind,"*"\${BAD_MOUNT-no such}"*) echo 'not a shared or slave mount' >&2; exit 125 ;;
+  *" run "*) [ -z "\${BROKEN_RUN-}" ] && echo "\${POINTER-}" ;;
   *" --quiet server "*) echo "\${CONTAINER-}" ;;
   *"{{.Service}}"*) echo "\${SERVICES-server}" ;;
   *"{{json .Config.Env}}"*) echo "\${KEYS-[]}" ;;
@@ -138,6 +139,19 @@ assert(composed.length > 5 && composed.every((call) => call.startsWith(`compose 
 assert.match(works(['add', odd]).stdout, /from the installation on/);
 assert.match(works(['add', odd], { CONTAINER: 'c1' }).stdout, /\n\.\/docker\/install-headless\.sh --reuse-image\n$/);
 assert.match(works(['add', odd], { CONTAINER: 'c1', SERVICES: 'server\nweb', KEYS: '["OPENCHATCUT_PROVIDER_KEYS_FILE=x"]' }).stdout, /--reuse-image --agent --web\n$/);
+
+// ── Where the server keeps its own files ──
+{
+  const pointer = (key, name) => ({ CONTAINER: 'c1', POINTER: JSON.stringify({ dataDir: '/home/node/.openchatcut', [key]: `/folders/${name}/a/CTD Edit Studio` }) });
+  const kept = readFileSync(FILE, 'utf8');
+  for (const env of [pointer('dataDir', 'Videos'), pointer('mediaDir', 'Videos')]) {
+    for (const args of [['remove', paths[0]], ['add', paths[0]]]) assert.match(folders(args, env).stderr, /keeps its own projects or media/);
+  }
+  assert.match(folders(['remove', paths[0]], { CONTAINER: 'c1', BROKEN_RUN: '1' }).stderr, /cannot say/);
+  assert.equal(readFileSync(FILE, 'utf8'), kept);
+  works(['add', paths[0], '--writable'], pointer('dataDir', 'Videos'));
+  works(['add', paths[0]], pointer('dataDir', 'Videos-2')); // Another one.
+}
 
 // ── Taking it back, also when the folder is gone ──
 rmSync(odd, { recursive: true });

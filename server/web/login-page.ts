@@ -158,3 +158,5 @@ export function problemPage(visit: Visit, error: string): string {
   const { text } = visit;
   return page(visit, text.logInTitle, `${alert(error)}<a href="/login${visit.layout}">${text.logIn}</a>`);
 }
+
+export const movingPage = (visit: Visit): string => page(visit, visit.text.movingTitle, `<p>${visit.text.moving}</p>`);

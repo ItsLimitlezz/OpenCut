@@ -35,7 +35,7 @@ chmodSync(join(DIR, 'git'), 0o755);
 // In a checkout of its own, because the installer also approves folders of the machine.
 const CHECKOUT = join(DIR, 'checkout');
 mkdirSync(join(CHECKOUT, 'docker'), { recursive: true });
-for (const name of ['install-headless.sh', 'server-image.sh', 'may-use-docker.sh', 'folders.sh']) copyFileSync(join(import.meta.dirname, name), join(CHECKOUT, 'docker', name));
+for (const name of ['install-headless.sh', 'server-image.sh', 'may-use-docker.sh', 'folders.sh', 'Caddyfile', 'WEB.md']) copyFileSync(join(import.meta.dirname, name), join(CHECKOUT, 'docker', name));
 
 function install(options, env = {}) {
   writeFileSync(LOG, '');

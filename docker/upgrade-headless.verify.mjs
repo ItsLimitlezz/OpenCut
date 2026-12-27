@@ -69,7 +69,7 @@ const start = () => {
 const occ = (image, [command, sub, ...rest]) => {
   if (!images[image].tools) fail('unknown command ' + command);
   if (command === 'where' && world.failWhere) fail('no space left on device');
-  if (command === 'where') return console.log(JSON.stringify({ rootDir: '/library', libraryFormat: library.format }, null, 2));
+  if (command === 'where') return console.log(JSON.stringify({ rootDir: '/library', libraryFormat: library.format, isMoving: Boolean(world.isMoving), isMoved: Boolean(world.isMoved) }, null, 2));
   if (command === 'backup' && sub === 'create') {
     if (world.failBackup && !--world.failBackup) fail('the backup disk is full');
     const id = 'backup-' + (Object.keys(backups).length + 1);
@@ -108,6 +108,7 @@ else if (first === 'rmi') {
 } else if (first === 'ps') world.failPs ? fail('no answer') : console.log([PROJECT, ...world.neighbours ?? []].join('\\n'));
 else if (first === 'start') container.running || start();
 else if (first === 'inspect' && args.includes('{{json .Config.Env}}')) console.log(JSON.stringify(['HOME=/home/node', ...container.agent ? ['OPENCHATCUT_PROVIDER_KEYS_FILE=/run/secrets/provider-keys.env'] : []]));
+else if (line.startsWith('image inspect --format {{json')) console.log(JSON.stringify(images[args.at(-1)].env ?? []));
 else if (first === 'inspect') console.log(container.image);
 else if (line.startsWith('image inspect')) console.log(imageOf(args.at(-1)));
 else if (line === 'compose version') console.log('v2.24');
@@ -135,6 +136,7 @@ else if (line.startsWith('compose exec -T server sh -c')) console.log('The web e
 else if (line === 'compose exec -T server occ user list') console.log('LOGIN  NAME');
 else if (line.startsWith('compose ps --all')) console.log('openchatcut-headless-server-run-1f\\n' + (container ? 'openchatcut-headless-server-1' : ''));
 else if (line.startsWith('compose ps')) console.log(container?.running ? container.health : '');
+else if (line.startsWith('compose run --rm --no-deps -T --entrypoint sh server -c cat')); // Nobody has moved the library.
 else if (line.startsWith('compose run --rm --no-deps -T server')) occ(imageOf(TAG), args.slice(args.indexOf('server') + 1));
 else if (line.startsWith('compose up')) {
   if (!line.includes('--no-build')) fail('this would build again');
@@ -259,6 +261,23 @@ const ON_NEW = [NEW.id, 'healthy', 2, 'first,migrated'];
   assert.deepEqual(host.world().library.replaced, ['first', 'migrated', 'later']);
   const twice = await host.run('--rollback');
   assert.deepEqual([twice.code, twice.output], [1, 'There is no upgrade to go back from.\n']);
+  assert.deepEqual(outcome(host), ON_OLD);
+}
+
+// Files in a folder that was chosen in Settings: a version that does not know this must not start beside them.
+{
+  const host = serverWith();
+  await host.run();
+  for (const [changes, reason] of [[{ isMoving: true }, /is moving its files/], [{ isMoving: false, isMoved: true }, /only knows the own disk/]]) {
+    host.change(changes);
+    const { code, output } = await host.run('--rollback');
+    assert.equal(code, 1);
+    assert.match(output, reason);
+    assert.deepEqual(outcome(host), ON_NEW, 'it goes on');
+  }
+  const { images } = host.world();
+  host.change({ images: { ...images, [OLD.id]: { ...OLD, env: ['OPENCHATCUT_DEFAULT_DATA_DIR=/library'] } } });
+  assert.equal((await host.run('--rollback')).code, 0);
   assert.deepEqual(outcome(host), ON_OLD);
 }
 

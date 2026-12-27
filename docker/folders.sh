@@ -206,6 +206,19 @@ what_next() {
     "./docker/install-headless.sh --reuse-image$options"
 }
 
+# Whether the server keeps its own files in the folder with this name: server/library-move. Without them it would not start.
+holds_files_of_server() {
+  [ -n "$(compose ps --all --quiet server | head -n 1)" ] || return 1
+  # shellcheck disable=SC2016 # HOME is that of the container.
+  pointer=$(compose run --rm --no-deps -T --entrypoint sh server -c 'cat "$HOME/.openchatcut/data-dir.json" 2> /dev/null || :' < /dev/null) \
+    || refuse 'Docker cannot say whether the server keeps its own files in this folder, so nothing has changed.'
+  printf %s "$pointer" | grep -qF -e "\"/folders/$1/"
+}
+keep_files_of_server() {
+  ! holds_files_of_server "$1" || refuse 'The server keeps its own projects or media in this folder.' \
+    'First move them to another place, in the web editor under Settings, Storage.'
+}
+
 add() {
   path=$(cd -P -- "$(absolute "$1")" 2> /dev/null && pwd -P) || refuse "$1 is not a folder that you can open."
   [ "$path" != / ] || refuse 'All of this machine is too much. Approve only the folder that you need.'
@@ -221,6 +234,7 @@ add() {
   known=$(printf '%s\n' "$records" | while IFS=$tab read -r _ name _ _ other; do [ "$other" != "$path" ] || printf %s "$name"; done)
   records=$(others "$path")
   if [ -n "$known" ]; then name=$known; else choose_name; fi
+  [ -z "$known" ] || [ "$mode" = rw ] || keep_files_of_server "$name"
   records=$(printf '%s\n%s' "$records" "$mode$tab$name$tab$spread$tab$unmounted$tab$path" | sed '/^$/d')
   save
   echo "Approved: $path, with the name \"$name\", $([ "$mode" = rw ] && echo 'to read and write' || echo 'to read only')."
@@ -232,6 +246,7 @@ remove() {
   path=$(cd -P -- "$path" 2> /dev/null && pwd -P || printf %s "$path")
   left=$(others "${path%/}")
   [ "$left" != "$records" ] || refuse "This folder is not approved: $1. See: $0 list"
+  keep_files_of_server "$(printf '%s\n' "$records" | while IFS=$tab read -r _ name _ _ other; do [ "$other" != "${path%/}" ] || printf %s "$name"; done)"
   records=$left
   save
   offer_no_more "${path%/}"

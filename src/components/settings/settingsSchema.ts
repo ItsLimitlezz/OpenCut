@@ -7,7 +7,7 @@ import { FAL_MODELS } from '../../../shared/fal-models';
 // Security invariant: the secret field only has a Boolean status, and the value will never be backfilled; the model/routing field is a non-secret configuration,
 // The current value is echoed through the models channel of GET /api/keys (server-side NON_SECRET_NAMES whitelist).
 import { t } from '../../i18n/locale';
-import { onOwnMachine } from '../../hosted/availability';
+import { offersSettings } from '../../hosted/availability';
 import { isLocalLlmProvider, llmProviderConfigNames } from '../../../shared/llm-providers';
 import type { CodexAgentStatus } from '../../../shared/codex-agent';
 import type { CopilotAgentStatus } from '../../../shared/copilot-agent';
@@ -105,7 +105,7 @@ export const WEB_SEARCH_PROVIDER_FIELD: SettingsField = {
   ],
 };
 
-/** Where a server keeps its files is decided where it is started, and the scale only changes the window of the desktop app. */
+/** A server has panes of its own for its folders and for the size of the interface: src/hosted/hostedPanes.tsx. */
 export const SETTINGS_CATEGORIES = ([
   {
     key: 'agent', title: 'Agent 模型', icon: 'sparkles',
@@ -366,7 +366,7 @@ export const SETTINGS_CATEGORIES = ([
         ] },
     ],
   },
-] as readonly SettingsCategory[]).filter(({ key }) => onOwnMachine() || (key !== 'cloud' && key !== 'interface'));
+] as readonly SettingsCategory[]).filter(({ key }) => offersSettings(key));
 
 /** Temporary changes: field name in map = temporary storage; '' = clear explicitly (model fields will return to default).*/
 export type StagedValues = Record<string, string>;

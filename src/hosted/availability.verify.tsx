@@ -16,7 +16,7 @@ if (!role) {
 }
 
 registerHooks({ load: (url, context, next) => (
-  url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context)) });
+  /\.(?:css|svg)(?:\?|$)/.test(url) ? { format: 'module', source: 'export default "";', shortCircuit: true } : next(url, context)) });
 // Some stores are only made for the browser. Here everything is drawn once, so what they hold now will do.
 const react = createRequire(import.meta.url)('react') as typeof import('react');
 const { useSyncExternalStore } = react;
@@ -96,7 +96,16 @@ offers(transcript(clip), '导入 SRT', true);
 
 const { SETTINGS_CATEGORIES } = await import('../components/settings/settingsSchema');
 const categories = SETTINGS_CATEGORIES.map(({ key }) => key as string);
-for (const key of ['cloud', 'interface']) assert.equal(categories.includes(key), own, key);
+for (const key of ['cloud', 'interface']) assert(categories.includes(key), key);
+// A server has its own panes there. What only the desktop app can do is not offered.
+const { VendorPane } = await import('../components/settings/settingsVendorPane');
+const pageAt = (key: string) => SETTINGS_CATEGORIES.flatMap(({ groups }) => groups).flatMap(({ vendors }) => vendors).find((vendor) => vendor.key === key)!;
+const pane = (key: string) => renderToStaticMarkup(createElement(VendorPane, {
+  page: pageAt(key), hint: '', ctx: { status: null, values: {}, codex: {}, copilot: {}, claudeCode: {}, modelOptions: {} },
+} as unknown as Parameters<typeof VendorPane>[0]));
+assert.equal(pane('storage/projects').includes('OPENCHATCUT_DATA_DIR') || pane('storage/projects').includes('默认工程位置'), own);
+assert.equal(pane('display/scale').includes('Ctrl/Cmd'), own);
+assert.equal(pane('storage/r2').includes('工程、账户'), !own, 'says what is not copied');
 
 // Nobody without the role asks for keys or models. The gate would refuse, and an error would be shown.
 const { syncAgentBackends } = await import('../app/appShell');

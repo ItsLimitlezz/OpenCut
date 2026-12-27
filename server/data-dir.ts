@@ -48,9 +48,18 @@ export function expandDataDir(raw: string, home: string = homedir()): string | n
   return resolve(expanded);
 }
 
+export interface DataDirPointer {
+  readonly dataDir: string | null;
+  readonly relocationId?: string;
+  /** Media in a folder of its own. Only a server writes this. */
+  readonly mediaDir?: string;
+  /** Written by a server that moved its library there. If it is missing, its disk is, and nothing may start an empty one. */
+  readonly mustExist?: true;
+}
+
 /** Missing means default storage. Invalid authoritative state must never select
  *  an older/default library or be mistaken for a missing relocation receipt. */
-export function readDataDirPointerRecord(home: string = homedir()): { dataDir: string | null; relocationId?: string } | null {
+export function readDataDirPointerRecord(home: string = homedir()): DataDirPointer | null {
   const pointer = dataDirPointerPath(home);
   let text: string;
   try {
@@ -67,11 +76,14 @@ export function readDataDirPointerRecord(home: string = homedir()): { dataDir: s
     const parsed = JSON.parse(text);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.version !== 1
       || (parsed.dataDir !== null && (typeof parsed.dataDir !== 'string' || !expandDataDir(parsed.dataDir, home)))
+      || (parsed.mediaDir !== undefined && (typeof parsed.mediaDir !== 'string' || !isAbsolute(parsed.mediaDir)))
       || (parsed.relocationId !== undefined && (typeof parsed.relocationId !== 'string' || !/^[\da-f-]{36}$/.test(parsed.relocationId)))) {
       throw new Error('invalid pointer');
     }
     return { dataDir: parsed.dataDir === null ? null : expandDataDir(parsed.dataDir, home),
-      ...(parsed.relocationId === undefined ? {} : { relocationId: parsed.relocationId }) };
+      ...(parsed.relocationId === undefined ? {} : { relocationId: parsed.relocationId }),
+      ...(parsed.mediaDir === undefined ? {} : { mediaDir: resolve(parsed.mediaDir) }),
+      ...(parsed.mustExist === true ? { mustExist: true } : {}) };
   } catch (error) {
     throw new StorageError('STORAGE_POINTER_INVALID', '工程位置指针损坏，已停止加载以免打开旧工程库。请保留原目录并检查 data-dir.json。', { cause: error });
   }
@@ -83,7 +95,8 @@ export function readDataDirPointer(home: string = homedir()): string | null {
 }
 
 /** Record the storage root, or clear it (empty value) to return to the default. */
-export async function writeDataDirPointer(dir: string | null, home: string = homedir(), relocationId?: string): Promise<void> {
+export async function writeDataDirPointer(dir: string | null, home: string = homedir(), relocationId?: string,
+  ofServer: Pick<DataDirPointer, 'mediaDir' | 'mustExist'> = {}): Promise<void> {
   const pointer = dataDirPointerPath(home);
   await mkdir(join(home, '.openchatcut'), { recursive: true });
   if (!dir && !relocationId) {
@@ -91,7 +104,7 @@ export async function writeDataDirPointer(dir: string | null, home: string = hom
     return;
   }
   const temporary = `${pointer}.${randomUUID()}.tmp`;
-  await writeFile(temporary, `${JSON.stringify({ version: 1, dataDir: dir, ...(relocationId ? { relocationId } : {}) }, null, 2)}\n`, { mode: 0o600, flush: true });
+  await writeFile(temporary, `${JSON.stringify({ version: 1, dataDir: dir, ...(relocationId ? { relocationId } : {}), ...ofServer }, null, 2)}\n`, { mode: 0o600, flush: true });
   await rename(temporary, pointer);
 }
 

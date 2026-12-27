@@ -9,21 +9,31 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readDataDirPointerRecord } from '../data-dir.ts';
 import { entriesOf } from '../headless/records.ts';
+import { ownRoot } from '../library-move/places.ts';
 import { mcpTokenPath } from '../mcp-token.ts';
 import { isSafeUploadName, uploadDir, uploadReadDirs } from '../media-dir.ts';
 import { mediaReferenceNames, type RecordedMediaSource, recordedMediaSource } from '../media-references.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import type { Area } from './manifest.ts';
 
-export const DATABASE = 'project-store-v1.sqlite3';
-export const RUN_RECOVERY = 'run-recovery-v1.sqlite3';
+export { DATABASE, RUN_RECOVERY } from '../library-move/places.ts';
 /** The people of the web editor. It is beside the machine keys, wherever they are. */
 export const ACCOUNTS = 'accounts.sqlite';
 /** What was published where, so that nothing is published twice. */
 export const PUBLISHED = 'upload-post-publishes.json';
 /** Folders and files of the library that a backup has besides the database and `headless`. */
 export const EXTRAS = [PUBLISHED, 'plugins', 'skills'];
+
+/** Where the plugins and skills are. They stay on the disk of the server when Settings moves its library. */
+export function sharedFolder(): string {
+  const { rootDir } = runtimeProfile();
+  const pointer = readDataDirPointerRecord();
+  return pointer?.mustExist && pointer.dataDir === rootDir ? ownRoot() : rootDir;
+}
+/** The folder that a file of the area "library" is in. */
+export const folderOf = (path: string): string => (/^(?:plugins|skills)(?:\/|$)/.test(path) ? sharedFolder() : areaFolder('library'));
 
 export function areaFolder(area: Area): string {
   const { rootDir, authDir } = runtimeProfile();
@@ -85,9 +95,8 @@ export async function readServiceFiles(): Promise<ServiceFiles> {
 }
 
 export async function extraFiles(): Promise<string[]> {
-  const root = areaFolder('library');
   const found = await Promise.all(EXTRAS.map(async (name) => (
-    await stat(join(root, name)).then((info) => info.isFile(), () => false) ? [name] : filesBelow(root, name, () => false)
+    await stat(join(folderOf(name), name)).then((info) => info.isFile(), () => false) ? [name] : filesBelow(folderOf(name), name, () => false)
   )));
   return found.flat();
 }
