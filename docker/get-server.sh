@@ -265,8 +265,9 @@ reach_docker() {
     may_use_sudo
     if ! getent group docker > /dev/null; then
       sudo groupadd --system docker
-      # The Docker that the installer of Ubuntu Server offers comes without the group, and looks for it when it starts.
-      sudo snap restart docker > /dev/null 2>&1 || sudo systemctl restart docker || :
+      # The Docker that the installer of Ubuntu Server offers comes without the group. It looks for it when it starts,
+      # but after a mere restart it still sees the old list of groups.
+      if sudo snap disable docker > /dev/null 2>&1; then sudo snap enable docker > /dev/null; else sudo systemctl restart docker; fi || :
       tries=60
       until sudo docker info > /dev/null 2>&1 || [ $((tries -= 1)) = 0 ]; do sleep 1; done
     fi
