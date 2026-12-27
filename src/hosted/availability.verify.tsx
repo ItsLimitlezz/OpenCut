@@ -16,7 +16,7 @@ if (!role) {
 }
 
 registerHooks({ load: (url, context, next) => (
-  /\.(?:css|svg)(?:\?|$)/.test(url) ? { format: 'module', source: 'export default "";', shortCircuit: true } : next(url, context)) });
+  /\.(?:css|svg|png)(?:\?|$)/.test(url) ? { format: 'module', source: 'export default "";', shortCircuit: true } : next(url, context)) });
 // Some stores are only made for the browser. Here everything is drawn once, so what they hold now will do.
 const react = createRequire(import.meta.url)('react') as typeof import('react');
 const { useSyncExternalStore } = react;
@@ -57,6 +57,8 @@ const { TopBar } = await import('../components/TopBar');
 const bar = buttons(createElement(TopBar, { projectId: 'p1', projectName: 'Film', canUndo: true, canRedo: true }));
 offers(bar, '账户', !own);
 offers(bar, '外部 Agent 接入 (MCP)', own);
+offers(bar, '连接你自己的 Claude Code', !own);
+offers(bar, '修改建议', !own);
 offers(bar, '生成任务', own || isAdmin);
 offers(bar, '切换面板布局', own || isAdmin);
 offers(bar, '导出历史', true);
@@ -69,6 +71,7 @@ const dashboard = {
 const home = buttons(createElement(Dashboard, dashboard));
 offers(home, '账户', !own);
 offers(home, '外部 Agent 接入 (MCP)', own);
+offers(home, '连接你自己的 Claude Code', !own);
 offers(home, '设置 · API 密钥', own || isAdmin);
 offers(home, '清理素材', own || isAdmin);
 offers(home, '导入工程', true);
@@ -98,10 +101,16 @@ const menu = buttons(createElement(MenuSheet, {
 } as unknown as Parameters<typeof MenuSheet>[0]));
 offers(menu, '退出登录', !own);
 offers(menu, '外部 Agent 接入 (MCP)', own);
+offers(menu, '连接你自己的 Claude Code', !own);
+offers(menu, '修改建议', !own);
 offers(menu, 'Agent', own || isAdmin);
 offers(menu, '设置', own || isAdmin);
 offers(menu, '生成任务', own || isAdmin);
 offers(menu, '导出历史', true);
+
+// Behind one button: the guide for this computer, or the keys of a server.
+const { loadMcpGuideDialog } = await import('../components/settings/mcpGuideLoader');
+assert.equal((await loadMcpGuideDialog()).McpGuideDialog.name, own ? 'McpGuideDialog' : 'HostedAgents');
 
 const { TranscriptPanel } = await import('../transcript/TranscriptPanel');
 const clip = { id: 'c1', kind: 'audio', track: 'track_a1', name: 'Voice', src: '/media/uploads/a.wav', startFrame: 0, durationInFrames: 90 };

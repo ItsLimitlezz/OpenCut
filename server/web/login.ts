@@ -3,15 +3,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ApiError } from '../headless/contract.ts';
 import { loopbackHost } from '../project-store-http-auth.ts';
 import { type AccountStore, SESSION_MS } from './accounts.ts';
+import { countAttempt, forgetAttempt, passwordLimits } from './attempts.ts';
 import { layoutQuery } from './layout.ts';
 import { badInvitationPage, invitationPage, LOGIN_PAGE_POLICY, logInPage, logOutPage, problemPage, type Visit } from './login-page.ts';
 import { loginText } from './login-text.ts';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './passwords.ts';
 
 const MAX_FORM_BYTES = 16 * 1024;
-const WINDOW_MS = 15 * 60_000;
-const FAILURES_PER_LOGIN = 10;
-const FAILURES_PER_ADDRESS = 30;
 
 export interface LoginOptions {
   readonly accounts: AccountStore;
@@ -30,43 +28,6 @@ export function sessionToken(req: IncomingMessage): string | undefined {
 function sessionCookie(req: IncomingMessage, { origin }: LoginOptions, token: string, maxAge: number): string {
   const secure = origin.startsWith('https:') ? ' Secure;' : '';
   return `${cookieName(req)}=${token}; Path=/; HttpOnly;${secure} SameSite=Lax; Max-Age=${maxAge}`;
-}
-
-/** Oldest first, because the time of a key starts with its first failure. */
-const failures = new Map<string, { count: number; readonly until: number }>();
-
-/** Counts an attempt before its outcome is known, or many at the same moment would all pass. Returns how long to wait if there were too many. */
-function countAttempt(limits: ReadonlyArray<readonly [key: string, limit: number]>): number {
-  const now = Date.now();
-  for (const [key, { until }] of failures) {
-    if (until > now) break;
-    failures.delete(key);
-  }
-  const wait = Math.max(0, ...limits.map(([key, limit]) => {
-    const known = failures.get(key);
-    return known && known.count >= limit ? known.until - now : 0;
-  }));
-  if (wait > 0) return wait;
-  for (const [key] of limits) {
-    const known = failures.get(key);
-    if (known) known.count += 1;
-    else failures.set(key, { count: 1, until: now + WINDOW_MS });
-  }
-  return 0;
-}
-
-function forgetAttempt(limits: ReadonlyArray<readonly [key: string, limit: number]>): void {
-  for (const [key] of limits) {
-    const known = failures.get(key);
-    if (known) known.count -= 1;
-  }
-}
-
-/** Only the proxy in front wrote the last entry; the ones before it are what the client claims. */
-function addressOf(req: IncomingMessage): string {
-  const address = String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim() || req.socket.remoteAddress || '';
-  // A home has a whole IPv6 network of 64 bits, and could take another address for every attempt.
-  return address.includes('.') || !address.includes(':') ? address : address.split('::')[0]!.split(':').slice(0, 4).join(':');
 }
 
 /** Undefined when it is too large for a form of these pages. */
@@ -111,7 +72,7 @@ async function logIn(form: Form): Promise<void> {
   const { req, res, options, visit, fields } = form;
   const { text } = visit;
   const login = (fields.get('login') ?? '').trim().slice(0, 64);
-  const limits = [[`login ${login.toLowerCase()}`, FAILURES_PER_LOGIN], [`address ${addressOf(req)}`, FAILURES_PER_ADDRESS]] as const;
+  const limits = passwordLimits(req, login);
   const wait = countAttempt(limits);
   if (wait > 0) {
     res.setHeader('Retry-After', Math.ceil(wait / 1000));

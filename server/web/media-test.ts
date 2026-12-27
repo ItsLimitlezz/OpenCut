@@ -32,6 +32,9 @@ export function accountsOf(grants: Grants): Accounts {
     projectsOf: (user) => new Set(grants.get(user.id)?.keys()),
     peopleOf: unused,
     grantCreated: unused,
+    checkPassword: unused,
+    userOfKey: unused,
+    personOf: unused,
     forgetProject: unused,
     close: unused,
   };

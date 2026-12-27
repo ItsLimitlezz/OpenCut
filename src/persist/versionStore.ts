@@ -16,6 +16,8 @@ export interface ProjectVersion {
   name: string;
   createdAt: number;
   automatic?: boolean;
+  /** Of an automatic version on a server: who changed the project right after it. */
+  changedBy?: { readonly name: string };
   doc: ProjectDoc;
 }
 

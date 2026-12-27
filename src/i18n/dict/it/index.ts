@@ -13,6 +13,7 @@ import media from './media';
 import settings from './settings';
 import hostedExports from './hostedExports';
 import hostedCleanup from './hostedCleanup';
+import hostedAgents from './hostedAgents';
 import hostedFolders from './hostedFolders';
 import hostedStorage from './hostedStorage';
 import hostedImport from './hostedImport';
@@ -27,4 +28,5 @@ export const IT: Record<string, string> = Object.assign(
   hostedExports,
   hostedCleanup,
   hostedImport,
+  hostedAgents,
 );

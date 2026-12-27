@@ -25,6 +25,7 @@ import settings from './settings';
 import timeline from './timeline';
 import hostedExports from './hostedExports';
 import hostedCleanup from './hostedCleanup';
+import hostedAgents from './hostedAgents';
 import hostedFolders from './hostedFolders';
 import hostedStorage from './hostedStorage';
 import hostedImport from './hostedImport';
@@ -42,4 +43,5 @@ export const EN: Record<string, string> = Object.assign(
   hostedExports,
   hostedCleanup,
   hostedImport,
+  hostedAgents,
 );

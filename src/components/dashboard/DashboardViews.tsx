@@ -67,13 +67,14 @@ function ProjectSearch({ value, onChange }: { value: string; onChange: (value: s
 export function DashboardTitlebarContent({ model }: { model: DashboardModel }) {
   const t = useT();
   const hosted = hostedPage();
+  const agents = hosted ? t('连接你自己的 Claude Code') : t('外部 Agent 接入 (MCP)');
   return (
     <>
       <AppWordmark />
       <span className="cc-spare"><span style={{ color: theme.textDim, fontSize: 13 }}>{t('· 我的工程')}</span></span>
       <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
         <DashboardHeaderLinks />
-        {!hosted && <button onClick={() => model.setDialog('mcp', true)} data-tip={t('外部 Agent 接入 (MCP)')} aria-label={t('外部 Agent 接入 (MCP)')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="plug" size={16} /></button>}
+        <button onClick={() => model.setDialog('mcp', true)} data-tip={agents} aria-label={agents} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="plug" size={16} /></button>
         <span className="cc-spare"><button onClick={() => model.setDialog('shortcuts', true)} data-tip={t('编辑快捷键')} aria-label={t('编辑快捷键')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="keyboard" size={16} /></button></span>
         <LocaleToggle />
         <SkinPicker />

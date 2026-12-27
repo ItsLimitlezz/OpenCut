@@ -253,7 +253,7 @@ occ_server user grant ben "Summer trip" --role editor
 | --- | --- |
 | `viewer` | Watch it, look around, and download its media and finished exports. |
 | `editor` | Also edit, upload, export, rename and delete. |
-| `owner` | Also approve or reject what an agent proposes, and delete the project for good. |
+| `owner` | Also accept or reject what an agent suggests, and delete the project for good. |
 
 An **admin** (`user add ... --admin`) opens every project and uses everything that costs money or needs your keys, such as Claude and the generation of images, video and voices. Nobody else can. Make somebody an admin only if you would also give them your keys.
 
@@ -264,21 +264,72 @@ An **admin** (`user add ... --admin`) opens every project and uses everything th
 | take a project away | `occ_server user revoke ben "Summer trip"` |
 | lock somebody out, and let them in again | `occ_server user disable ben`, `occ_server user enable ben` |
 
-What you take away ends within seconds, also in a window that is open. Only an export or an agent that is already at work still finishes. Accounts can only be changed here on the server, not in the editor. This is on purpose: see the next section.
+What you take away ends within seconds, also in a window that is open. Only an export or an agent that is already at work still finishes. This also holds for [the agents that somebody connected](#use-your-own-claude-code-with-this-server). Accounts can only be changed here on the server, not in the editor. This is on purpose: see the next section.
 
 ### Share only with people you trust
 
-Titles, effects and templates in a project are small programs. They run in the browser of everybody who opens the project, with the rights of that person. So somebody who can edit a project with you can, with enough skill, run a program in your session: open your other projects, change them, or use your keys if you are an admin. The program also runs on the server when it exports the project. From there it can reach your network, and media of other projects if it knows their file names, for example from a project that the person could open before.
+Titles, effects and templates in a project are small programs. They run in the browser of everybody who opens the project, with the rights of that person. So somebody who can edit a project with you can, with enough skill, run a program in your session: open your other projects, change them, or use your keys if you are an admin. It cannot make a key for an agent, because that needs your password. The program also runs on the server when it exports the project. From there it can reach your network, and media of other projects if it knows their file names, for example from a project that the person could open before.
 
 Otherwise people who share no project with each other stay apart: they see neither the projects nor the media of the others. This does not hold for an admin, who sees the projects of everybody in the list: opening one runs its programs with everything that an admin may do. And the person who runs the server can see everything.
 
 So this is made for you, your friends or your team. It is not made for strangers who sign up. If you want to look at the project of somebody you do not know well, do it from an account without `--admin` that has no other projects.
 
+## Use your own Claude Code with this server
+
+Everybody with an account can let their own Claude Code work in their projects here. You tell it what you want, such as "cut the pauses in Summer trip", and it does the work on the server. Codex, Cursor and other programs that know MCP can do the same.
+
+You use your own Claude account, on your own computer. Its use counts there and costs the owner of the server nothing. The server never asks for your Claude login. If a page here ever does, do not enter it.
+
+### Connect it
+
+1. On your computer, [install Claude Code](https://code.claude.com/docs/en/setup) and log in to it with your Claude account, as its own guide says.
+2. On the same computer, open the editor in a browser. Choose *Connect your own Claude Code* above the project list. In an open project it is in the bar at the top, and on a handheld in the menu.
+3. Choose *New key*. Give it a name, such as "My laptop". Leave the rest as it is if you are not sure. Enter your password for this server, not the one for Claude.
+4. Choose the system of your computer. The page now shows one or two commands. Copy each into a terminal and press Enter. On Windows, use *PowerShell*. If there is a command for the certificate, run it first: Claude Code does not look at what you told your browser in step 5 of this guide.
+5. Close Claude Code, open a new terminal and start it again. Say: "List my OpenChatCut projects".
+
+The commands contain the key, and the page shows it only once. It is like a password: whoever has it can work in your name. If it got lost, revoke it and make a new one.
+
+### What it may do
+
+At first it can look at your projects and suggest edits. You decide about each of them in the editor, under *Suggested edits*. Only an owner of the project can accept one. If somebody changed the project after a suggestion was made, ask for a new one.
+
+You can allow more when you make the key:
+
+| Right | What it means |
+| --- | --- |
+| *Edit directly* | It changes projects without asking. You can go back with the version history, which shows your name and that of the key. |
+| *Upload media*, *Export videos*, *Create projects* | As the names say. |
+| *Approve by itself* | It accepts suggestions without you. Then nobody checks them any more. |
+
+It is often easier to upload media in the browser first and then to let Claude work with it.
+
+A key never can do more than you. In a project where you are a `viewer`, it can only look. If your role changes, so does what the key can do, at once. Projects that you cannot open stay closed, and so do the settings, the folders of the server, and everything that costs its owner money, such as the generation of images. Claude then says why. Only a key of an admin can have two more rights, which start with a warning: to read the approved folders, and to use the agent of the server, which spends your keys.
+
+While Claude changes a project, nobody else can edit it, as with [two windows](#work-in-the-editor).
+
+### When you do not need it any more
+
+Open the same page and choose *Revoke*. The key stops working at once, also in the middle of something. You also see there when each key was last used. Then run `claude mcp remove --scope user openchatcut-server` on your computer. You need this too before you connect it again with a new key.
+
+A key works for 90 days, unless you choose another time, up to a year. Everybody can have ten. All your keys stop for good when your password changes, and wait while your account is disabled.
+
+**For the admin:** the same page also shows the keys of all others, without their secrets, and you can revoke them. The server has `occ_server key list` and `occ_server key revoke` for this. The keys that you made there [for SSH](REMOTE.md) are not on the page and do not work at the address of the editor.
+
+### If it does not connect
+
+| What Claude Code says | What to do |
+| --- | --- |
+| Something about a `certificate`, such as `self-signed certificate in certificate chain` | The first command did not run, or Claude Code was open meanwhile. Run it again, close all terminals and start Claude Code in a new one. |
+| `401`, or that the key does not work | The key was revoked, has expired, or your password has changed. Make a new one. |
+| `429` | A wrong key was tried too often. Wait 15 minutes. |
+| No connection | Can the browser on that computer open the editor? If not, solve [that](#if-something-does-not-work) first. |
+
 ## Passwords and lost devices
 
 - **Somebody forgot their password:** `occ_server user reset ben` prints a new link. The old password stops working at once, and Ben is logged out everywhere.
 - **You forgot your own:** the same command with your login. Whoever has the terminal of the server always gets in.
-- **A device was lost or stolen:** `occ_server user sessions revoke ben` logs Ben out everywhere. His password stays. If the device knew it, use `reset`.
+- **A device was lost or stolen:** `occ_server user sessions revoke ben` logs Ben out everywhere. His password stays, and so do the keys of his agents. If the device knew the password or had a key, use `reset`, which ends both.
 - **Too many wrong passwords:** after ten, that login has to wait 15 minutes, and after thirty, everybody behind the same internet connection. Windows that are open go on working. Whoever can see the login page can keep somebody out in this way, but not get in.
 - **On a device that is not yours,** log out when you are done. Otherwise you stay logged in until you have not used it for 14 days, and for at most 30.
 
@@ -459,7 +510,7 @@ Always add `--web`, also when another guide says to run `install-headless.sh` or
 
 ## Backups
 
-Make a backup every night on another disk: see [Backup and restore](HEADLESS.md#backup-and-restore). It has all projects and media, the accounts with their passwords, and who may open what. After a restore on a new server everybody has to log in again, and somebody whom you had disabled after the backup is no longer disabled, so look at `occ_server user list`. A library that has accounts keeps its own.
+Make a backup every night on another disk: see [Backup and restore](HEADLESS.md#backup-and-restore). It has all projects and media, the accounts with their passwords, and who may open what. After a restore on a new server everybody has to log in again and make new [keys for their agents](#use-your-own-claude-code-with-this-server) unless you add `--keep-keys`, and somebody whom you had disabled after the backup is no longer disabled, so look at `occ_server user list`. A library that has accounts keeps its own.
 
 A project that was deleted for good comes back, with its media, if you restore a backup from before. If the library kept its accounts, only admins see it at first: give it to the others again with `occ_server user grant`.
 
@@ -541,7 +592,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 
 ## How it is protected
 
-Everything goes through [Caddy](https://caddyserver.com), a second container that encrypts the connection. It is the only one that others can reach, and it passes on only what is meant for the editor. The address for machine keys and for the operator stays closed, as without `--web`. The container has only the disks that Docker gives it and the [approved folders](#approve-folders-of-the-server). Passwords are stored as scrypt hashes, and sessions and links only as checksums.
+Everything goes through [Caddy](https://caddyserver.com), a second container that encrypts the connection. It is the only one that others can reach, and it passes on only what is meant for the editor. The address for the operator and for the keys that you made for SSH stays closed, as without `--web`. Without a login, only one thing gets in: a program with a [key that somebody made for their own agent](#use-your-own-claude-code-with-this-server). Such a key opens nothing but the tools for agents and their files, and a wrong one is slowed down like a wrong password. The container has only the disks that Docker gives it and the [approved folders](#approve-folders-of-the-server). Passwords are stored as scrypt hashes, and sessions and links only as checksums.
 
 With `--web` the service itself can reach the internet and your local network, because agents, generation and online media need that. Without it, [it cannot](HEADLESS.md#model-providers).
 

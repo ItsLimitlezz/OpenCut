@@ -237,7 +237,7 @@ for (const headers of [{}, { authorization: 'Bearer wrong' }, { ...key, origin: 
 // What the routes behind the gate see of a request, also of one whose body the gate has read.
 const readAgain = async (req: IncomingMessage) => Buffer.concat(await req.toArray()).toString();
 const gate = createServer(createGate({
-  origin: ORIGIN, accounts, sessionToken, handleLogin: async () => false, sendEditorFile: async () => false,
+  origin: ORIGIN, accounts, sessionToken, handleLogin: async () => false, sendEditorFile: async () => false, answerKey: async () => false,
   routes: [
     { methods: ['POST'], path: /^\/read$/, json: true, authorize: ({ body }) => { assert.equal(body?.a, 1); return []; } },
     { methods: ['POST'], path: /^\/stream$/, authorize: () => [] },

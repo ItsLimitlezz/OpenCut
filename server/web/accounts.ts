@@ -207,6 +207,11 @@ export function openAccounts(path = accountsPath()): AccountStore {
     SELECT is_admin, role FROM users LEFT JOIN grants ON user_id = id AND project_id = ?
     WHERE id = ? AND disabled_at IS NULL`);
   const selectProjects = db.prepare('SELECT project_id FROM grants JOIN users ON id = user_id WHERE user_id = ? AND disabled_at IS NULL');
+  const selectById = db.prepare('SELECT * FROM users WHERE id = ?');
+  const activeUser = (id: string) => {
+    const user = selectById.get(id) as UserRow | undefined;
+    return user?.disabled_at === null && user.password !== null ? { ...user, password: user.password } : null;
+  };
   const selectInvited = db.prepare(`
     SELECT users.* FROM invitations JOIN users ON users.id = user_id WHERE code_sha256 = ? AND expires_at > ?`);
 
@@ -232,6 +237,20 @@ export function openAccounts(path = accountsPath()): AccountStore {
     grantCreated(userId, projectId) {
       // Never raises a role that somebody already has.
       db.prepare("INSERT INTO grants (user_id, project_id, role) VALUES (?, ?, 'owner') ON CONFLICT DO NOTHING").run(userId, projectId);
+    },
+    async checkPassword({ id }, password) {
+      const stored = activeUser(id)?.password ?? null;
+      if (!await verifyPassword(password, stored)) return null;
+      // Checking took a moment, in which the account can have been disabled or reset.
+      return stored !== null && activeUser(id)?.password === stored ? digest(stored) : null;
+    },
+    userOfKey({ userId, passwordSha256 }) {
+      const user = activeUser(userId);
+      return user && digest(user.password) === passwordSha256 ? userOf(user) : null;
+    },
+    personOf(userId) {
+      const user = selectById.get(userId) as UserRow | undefined;
+      return user ? { login: user.login, name: user.name } : null;
     },
     forgetProject(projectId) {
       db.prepare('DELETE FROM grants WHERE project_id = ?').run(projectId);

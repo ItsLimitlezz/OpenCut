@@ -73,7 +73,7 @@ async function requirePrincipal(identify: Identify, req: IncomingMessage, res: S
   const { projectId } = Object(args) as { projectId?: unknown };
   const principal = await identify(req, typeof projectId === 'string' ? projectId : undefined);
   if (principal) return principal;
-  res.setHeader('WWW-Authenticate', 'Bearer');
+  if (!res.headersSent) res.setHeader('WWW-Authenticate', 'Bearer');
   throw new ApiError('unauthenticated', 'The key is missing, wrong, expired or revoked. Create one on the server with "occ key create".');
 }
 
@@ -154,7 +154,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
 
     if (path === `${API_PREFIX}/mcp`) {
       requireMethod(req, res, 'POST');
-      return handleHeadlessMcp(req, res, () => requirePrincipal(identify, req, res), dispatcher);
+      return handleHeadlessMcp(req, res, { identify: (args) => requirePrincipal(identify, req, res, args), dispatcher, onCreated });
     }
 
     if (uploadProject && uploadId) {

@@ -1,16 +1,19 @@
 // What the web listener answers, and to whom. Every other path gets 403, also when the editor's own
 // server has a route there, so a new route stays closed until somebody puts it into this table.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { AGENT_KEYS_PATH } from '../../shared/agent-keys.ts';
 import {
-  APPROVED_FOLDERS_PATH, type EditorOperations, MEDIA_CLEANUP_PATH, SERVER_IMPORT_PATH, SERVER_MEDIA_SCAN_PATH, SERVER_STORAGE_PATH,
+  APPROVED_FOLDERS_PATH, MEDIA_CLEANUP_PATH, SERVER_IMPORT_PATH, SERVER_MEDIA_SCAN_PATH, SERVER_STORAGE_PATH,
   SERVER_UPDATE_PATH, TRASH_PATH,
 } from '../../shared/hosted-editor.ts';
 import { API_PREFIX, ApiError } from '../headless/contract.ts';
 import type { HeadlessApi } from '../headless/http.ts';
 import { isWebSetting } from '../headless/provider-keys.ts';
+import { handleAgentKeys } from './agent-keys.ts';
 import type { RoutePolicy, WebCall } from './contract.ts';
 import { handleApprovedFolders } from './folders.ts';
 import { watchAccess } from './live.ts';
+import { MEMBER_OPERATIONS } from './member-operations.ts';
 import { principalFor } from './principal.ts';
 import { handleServerImport, handleServerMediaScan } from './server-import.ts';
 import { handleServerStorage } from './storage.ts';
@@ -36,27 +39,6 @@ function requireAdmin({ session }: WebCall): readonly string[] {
   if (!session.user.isAdmin) throw new ApiError('forbidden', 'Only an administrator of this server may use this.');
   return [];
 }
-
-/**
- * What a member may call in the projects they were given. Left out is what spends money, such as the
- * approval of a paid action, and what reads folders or the state of the server.
- */
-const EDITOR_OPERATIONS: Readonly<Record<keyof EditorOperations, true>> = {
-  open_project: true, watch_project: true, read_version_document: true, save_editor_view: true,
-  claim_writer: true, renew_writer: true, release_writer: true, save_project: true, update_project: true,
-  import_project_document: true, publish_upload: true, prepare_previews: true,
-};
-const MEMBER_OPERATIONS: ReadonlySet<string> = new Set([
-  ...Object.keys(EDITOR_OPERATIONS),
-  'list_projects', 'create_project', 'read_timeline', 'list_assets', 'describe_tools', 'inspect', 'apply_edit',
-  'propose_edit', 'list_proposals', 'read_proposal', 'approve_proposal', 'reject_proposal',
-  'list_approvals', 'reject_action', 'list_questions', 'answer_question',
-  'list_versions', 'read_version', 'save_version', 'restore_version', 'delete_version',
-  'list_caption_presets', 'save_caption_preset', 'rename_caption_preset', 'delete_caption_preset',
-  'create_upload', 'get_upload', 'list_uploads', 'complete_upload', 'import_upload', 'cancel_upload',
-  'start_export', 'start_transcription', 'get_job', 'list_jobs', 'cancel_job', 'render_frames',
-  'list_artifacts', 'get_artifact', 'get_export_check', 'delete_artifact',
-]);
 
 function headlessRoutes({ api, sessionToken }: RouteParts): readonly RoutePolicy[] {
   const handle: RoutePolicy['handle'] = ({ req, accounts, session: { user } }, res) => api.handle(req, res, async (_req, projectId) => {
@@ -141,6 +123,8 @@ export function routeTable(parts: RouteParts): readonly RoutePolicy[] {
     { methods: ['GET', 'POST'], path: new RegExp(`^${TRASH_PATH}$`), json: true, authorize: () => [], handle: handleTrash }, // Decides by project.
     { methods: ['POST'], path: new RegExp(`^${SERVER_MEDIA_SCAN_PATH}$`), json: true, authorize: requireAdmin, handle: handleServerMediaScan },
     { methods: ['POST'], path: new RegExp(`^${SERVER_IMPORT_PATH}$`), json: true, authorize: requireAdmin, handle: handleServerImport },
+    // Everybody has keys of their own. The handler decides about those of others.
+    { methods: ['GET', 'POST'], path: new RegExp(`^${AGENT_KEYS_PATH}$`), json: true, authorize: () => [], handle: handleAgentKeys },
     ...ADMIN_ROUTES,
   ];
 }

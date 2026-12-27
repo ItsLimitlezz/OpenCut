@@ -1,5 +1,5 @@
-// `occ key ...` — machine keys for remote clients. Only a terminal on the server can
-// issue or revoke them; the headless API has no operation for it.
+// `occ key ...` — machine keys for remote clients. Only a terminal on the server can issue the ones
+// for SSH. The ones that people make for their own agents in the web editor are listed and revoked here too.
 import { ApiError, SCOPES, type Scope } from '../../server/headless/contract.ts';
 import { issueMachineKey, listMachineKeys, revokeMachineKey, type MachineKey } from '../../server/headless/machine-keys.ts';
 import { flagText, rejectUnknownFlags, type CommandLine } from '../args.ts';
@@ -93,10 +93,11 @@ async function listCommand(line: CommandLine, json: boolean): Promise<void> {
     return;
   }
   writeStdout(renderTable(
-    ['ID', 'NAME', 'SCOPES', 'PROJECT', 'CREATED (UTC)', 'EXPIRES (UTC)', 'STATE'],
+    ['ID', 'NAME', 'FOR', 'SCOPES', 'PROJECT', 'CREATED (UTC)', 'EXPIRES (UTC)', 'STATE'],
     keys.map((key) => [
       key.id,
       key.name,
+      key.userId === undefined ? 'ssh' : 'web',
       key.scopes.join(','),
       key.projectId ?? 'all',
       formatTimestamp(key.createdAt),
