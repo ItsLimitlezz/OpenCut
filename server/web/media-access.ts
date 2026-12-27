@@ -18,6 +18,8 @@ interface ReceivedMedia extends StoredRecord {
   readonly name: string;
 }
 
+const RENEW_AFTER_MS = 60 * 60 * 1000;
+
 const received = recordStore<ReceivedMedia>('web-media', (value) => (
   typeof value.name === 'string' && isSafeUploadName(value.name) ? value as unknown as ReceivedMedia : null
 ));
@@ -114,8 +116,11 @@ export async function recordMedia(projectId: string, name: string): Promise<void
   if (!isSafeUploadName(name)) throw new Error(`not the name of an upload: ${name}`);
   await withLock(`web-media:${projectId}`, async () => {
     const { names } = await knownMedia(projectId);
-    if (names.has(name)) return;
-    await received.write({ id: randomUUID(), projectId, createdAt: Date.now(), name });
+    // What is made again from the same file has its old name. Then it waits for its place in the project once more, and
+    // the clean-up of unused media goes by this time.
+    const before = names.has(name) ? (await received.list(projectId)).find((record) => record.name === name) : undefined;
+    if (before && before.createdAt > Date.now() - RENEW_AFTER_MS) return;
+    await received.write({ id: before?.id ?? randomUUID(), projectId, createdAt: Date.now(), name });
     names.add(name);
   });
 }

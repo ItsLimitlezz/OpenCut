@@ -3,7 +3,7 @@
 import { createTestProject, TEST_ROOT } from './test-library.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { mock } from 'node:test';
@@ -14,6 +14,7 @@ import { DEFAULT_ROOT_DIR as PLUGINS } from '../plugins/extension-store.ts';
 import { getStoredEntry, setStoredEntry, withAtomicProjectStore } from '../plugins/project-store.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import { closeSqliteProjectStore, storePath } from '../storage/sqlite-store.ts';
+import { recordMedia } from '../web/media-access.ts';
 import { deleteUnusedMedia, unusedMedia } from './media-cleanup.ts';
 import { rememberPurged } from './purged-media.ts';
 
@@ -109,6 +110,16 @@ const files = await unusedMedia();
 assert.deepEqual(files.map(({ bytes }) => bytes), [24, 8, 21, 0, 16, 29]);
 assert.deepEqual(files.map(({ isReference }) => isReference), [undefined, undefined, undefined, true, undefined, undefined]);
 
+// Taking the sound out of the same clip again gives the same file. Until the project is saved, only its receipt says so.
+put('sound.m4a');
+mock.timers.setTime(now - 3 * DAY);
+await recordMedia('p1', 'sound.m4a');
+mock.timers.setTime(now);
+assert.deepEqual(await offered(), [...free, 'sound.m4a'].sort((left, right) => left.localeCompare(right)));
+await Promise.all([recordMedia('p1', 'sound.m4a'), recordMedia('p1', 'sound.m4a')]);
+assert.deepEqual(await offered(), free);
+assert.deepEqual(readdirSync(join(runtimeProfile().rootDir, 'headless/web-media/p1')).length, 3);
+
 // Only what was asked for goes, and only what still nothing uses. No name leads out of the folder.
 await setStoredEntry(`project:${id}`, { ...doc, assets: [{ src: src(used.project) }, { src: src(used['for the link']) }, { src: src('left.mp4') }] });
 assert.deepEqual(
@@ -133,7 +144,7 @@ assert(existsSync(outside));
 mock.timers.setTime(now + 2 * DAY);
 assert.deepEqual(await offered(), [
   used.project, used['for the link'], 'left.mp4', ...young, used.deleted, used['origin of a reference'], used.received,
-  'unused music.m4a', 'unused music.m4a.license.json',
+  'unused music.m4a', 'unused music.m4a.license.json', 'sound.m4a',
 ].sort((left, right) => left.localeCompare(right)));
 for (const name of [used.trash, used.version, used.newer, used.damaged, used.chat, used.code]) assert(has(name), name);
 
