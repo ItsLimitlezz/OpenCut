@@ -1,5 +1,6 @@
 import { ProductLibrary } from '../../products/ProductLibrary';
 import { Suspense, useEffect } from 'react';
+import { ConnectAgent } from '../../hosted/ConnectAgent';
 import { HostedAccount } from '../../hosted/HostedAccount';
 import { HostedTrash } from '../../hosted/HostedTrash';
 import { mayUseProviders, onOwnMachine } from '../../hosted/availability';
@@ -202,7 +203,8 @@ export function DashboardContent({ props, model }: { props: DashboardProps; mode
   return (
     <main style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
       <div style={{ maxWidth: 1120, margin: '0 auto', padding: '28px 24px 80px' }}>
-        {model.modelSnapshot.loaded && model.modelSnapshot.choices.length === 0 && <ModelSetupCard onOpen={() => model.setDialog('settings', true)} />}
+        {!onOwnMachine() && <ConnectAgent />}
+        {onOwnMachine() && model.modelSnapshot.loaded && model.modelSnapshot.choices.length === 0 && <ModelSetupCard onOpen={() => model.setDialog('settings', true)} />}
         <ProjectToolbar props={props} model={model} />
         <ProjectGrid props={props} model={model} />
       </div>

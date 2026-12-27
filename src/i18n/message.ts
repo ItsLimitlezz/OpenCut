@@ -8,6 +8,7 @@
 // entry the text comes back unchanged, like t().
 import { getLocale, t } from './locale';
 import { localeDicts } from './dictRegistry';
+import { hostedPage } from '../hosted/hostedMode';
 
 interface MessagePattern {
   readonly key: string;
@@ -69,9 +70,14 @@ function translate(text: string): string {
   return joint ? text.split(joint).map(tMessage).join(joint) : text;
 }
 
+/** Errors of providers name a file for their key, but the people of a server only have its settings. */
+const KEY_FILE = / in \.env\.local(?: and restart)?(?=\.|$)/g;
+
 /** Show a finished Chinese message in the interface language; anything unknown stays as it is. */
 export function tMessage(text: string): string {
-  if (getLocale() === 'zh' || !HAN.test(text)) return text;
+  const isHosted = hostedPage() !== null;
+  if (!HAN.test(text)) return isHosted ? text.replace(KEY_FILE, ' in Settings') : text;
+  if (getLocale() === 'zh' && !isHosted) return text; // On a server, some Chinese texts say something else, too.
   const { memo } = patternsForLocale();
   const known = memo.get(text);
   if (known !== undefined) return known;

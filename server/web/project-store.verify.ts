@@ -103,6 +103,10 @@ await ok(put(olga, 'settings', { theme: 'light' }));
 assert.deepEqual((await get(eddie, 'settings')).value, { theme: 'dark' });
 assert.equal((await get(root, 'settings')).found, false);
 assert.equal((await get(olga, `web-user:${eddie.id}:settings`)).found, false);
+// The names of them can be listed, which the product library needs. Nobody sees those of others or of projects.
+await ok(put(olga, 'product-library:v1:salt', { name: 'Sea salt' }));
+assert.deepEqual((await call(olga, 'GET', '/keys')).json, { keys: ['product-library:v1:salt', 'settings'] });
+assert.deepEqual((await call(eddie, 'GET', '/keys')).json, { keys: ['settings'] });
 await ok(remove(eddie, 'settings'));
 assert.equal((await get(eddie, 'settings')).found, false);
 assert.equal((await get(olga, 'settings')).found, true);

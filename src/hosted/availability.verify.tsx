@@ -63,14 +63,31 @@ offers(bar, '导出历史', true);
 
 const { Dashboard } = await import('../components/Dashboard');
 const nothing = async () => undefined;
-const home = buttons(createElement(Dashboard, {
+const dashboard = {
   projects: [], onOpen() {}, onNew: nothing, onRename: nothing, onDuplicate: nothing, onDelete: nothing, onExport: nothing, onImport: nothing,
-} as unknown as Parameters<typeof Dashboard>[0]));
+} as unknown as Parameters<typeof Dashboard>[0];
+const home = buttons(createElement(Dashboard, dashboard));
 offers(home, '账户', !own);
 offers(home, '外部 Agent 接入 (MCP)', own);
 offers(home, '设置 · API 密钥', own || isAdmin);
 offers(home, '清理素材', own);
 offers(home, '导入工程', true);
+
+// A new server first needs an AI for its chat, and only an administrator can connect one. The chat shows the
+// same three ways, instead of all that is not set up yet.
+const { applyAgentModelStatus } = await import('../agent/model-selection');
+const { CapabilityBanner } = await import('../components/chat/CapabilityGapBanner');
+const WAYS = ['使用 Claude 订阅', '使用 ChatGPT 订阅', '输入 API Key'];
+const chat = () => buttons(createElement(CapabilityBanner, {
+  controller: { t: (key: string) => key, props: { onOpenSettings() {} } } as unknown as Parameters<typeof CapabilityBanner>[0]['controller'],
+}));
+assert.equal(chat().some((label) => WAYS.includes(label)), false, 'not before the models are known');
+applyAgentModelStatus({}, {});
+for (const way of WAYS) {
+  offers(buttons(createElement(Dashboard, dashboard)), way, isAdmin);
+  offers(chat(), way, isAdmin);
+}
+offers(chat(), '去设置配置', !isAdmin);
 
 // The handheld layout leaves out the same things.
 const { SHEET_TABS } = await import('../handheld/sheets/sheets');
@@ -94,7 +111,7 @@ const transcript = (item: object) => buttons(createElement(TranscriptPanel, {
 assert.equal(transcript(clip).some((label) => label.startsWith('转写 ')), own || isAdmin);
 offers(transcript(clip), '导入 SRT', true);
 
-const { SETTINGS_CATEGORIES } = await import('../components/settings/settingsSchema');
+const { fieldPlaceholder, SETTINGS_CATEGORIES } = await import('../components/settings/settingsSchema');
 const categories = SETTINGS_CATEGORIES.map(({ key }) => key as string);
 for (const key of ['cloud', 'interface']) assert(categories.includes(key), key);
 // A server has its own panes there. What only the desktop app can do is not offered.
@@ -106,6 +123,25 @@ const pane = (key: string) => renderToStaticMarkup(createElement(VendorPane, {
 assert.equal(pane('storage/projects').includes('OPENCHATCUT_DATA_DIR') || pane('storage/projects').includes('默认工程位置'), own);
 assert.equal(pane('display/scale').includes('Ctrl/Cmd'), own);
 assert.equal(pane('storage/r2').includes('工程、账户'), !own, 'says what is not copied');
+
+// What the pages of the settings say is true where the server is. Its people sit at another computer.
+const pages = SETTINGS_CATEGORIES.flatMap(({ groups }) => groups).flatMap(({ vendors }) => vendors);
+assert.equal(pages.some(({ key }) => key === 'llm/xai-oauth'), own, 'the session of the Grok CLI on the person\'s own computer');
+if (isAdmin) {
+  const { ensureLocaleDict } = await import('../i18n/dictRegistry');
+  const { t } = await import('../i18n/locale');
+  await ensureLocaleDict('en');
+  setLocale('en');
+  const wrong = /this (?:computer|machine|device)|\.env\.local|development server|desktop app|SuperGrok|\/\/(?:localhost|127\.0\.0\.1)/i;
+  const { hostedNote, hostedPane } = await import('./hostedPanes');
+  for (const { key, note, fields = [] } of pages) {
+    if (hostedPane(key)) continue; // A server has a page of its own there.
+    for (const text of [hostedNote(key) ?? note, ...fields.flatMap((field) => [field.label, field.note, fieldPlaceholder(field, false, false)])]) {
+      if (text) assert.doesNotMatch(t(text), wrong, `the page ${key}`);
+    }
+  }
+  setLocale('zh');
+}
 
 // Nobody without the role asks for keys or models. The gate would refuse, and an error would be shown.
 const { syncAgentBackends } = await import('../app/appShell');
