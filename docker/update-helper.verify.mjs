@@ -17,7 +17,9 @@ process.on('exit', () => {
 
 const DOCKER = `#!/bin/sh
 echo "$*" >> "$HOST/docker.log"
+[ ! -f "$HOST/logged-in-before" ] || [ -n "\${THROUGH_SG-}" ] || { echo 'permission denied while trying to connect' >&2; exit 1; }
 case "$*" in
+  info) ;;
   'manifest inspect '*) grep -qxF "$3" "$HOST/published" ;;
   *' exec -T server sh -c '*)
     [ -d "$HOST/container" ] || exit 1
@@ -52,6 +54,9 @@ function machine() {
   for (const folder of [work, bin, join(work, 'docker'), join(host, 'container')]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(bin, 'docker'), DOCKER);
   chmodSync(join(bin, 'docker'), 0o755);
+  // This user is in the group since after the login. "sg" is asked for that group with a command as one word.
+  writeFileSync(join(bin, 'id'), '#!/bin/sh\ncase "$1" in -nG) echo users docker ;; *) echo ana ;; esac\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'sg'), '#!/bin/sh\n[ "$1 $2" = "docker -c" ] && THROUGH_SG=yes exec sh -c "$3"\n', { mode: 0o755 });
   writeFileSync(join(host, 'published'), '');
   git(host, 'init', '--quiet', '--bare', '-b', 'main', origin);
   git(work, 'init', '--quiet', '-b', 'main');
@@ -140,6 +145,18 @@ const cases = {
     await stop();
   },
 
+  async 'reaches Docker in a login that is older than the right to use it'() {
+    const server = machine();
+    writeFileSync(join(server.host, 'logged-in-before'), '');
+    const stop = server.start('--agent');
+    await server.until('up to date', isIdle);
+    const second = server.commit('second');
+    server.ask('update');
+    await server.until('installed', (state) => isIdle(state) && state.installed[0].startsWith(second));
+    assert.deepEqual(server.upgrades(), [`${second} --web --download --agent`]);
+    await stop();
+  },
+
   async 'goes back when the new version does not start, and keeps what was changed by hand'() {
     const server = machine();
     writeFileSync(join(server.checkout, 'settings.yml'), 'mine\n');
@@ -167,7 +184,8 @@ const cases = {
     const stop = server.start();
     await server.until('is offered', ({ latest }) => latest);
     server.ask('update');
-    for (let left = 200; !server.upgrades().length && left; left -= 1) await sleep(50);
+    // It removes this file once it waits, a moment after it has written down that it runs.
+    for (let left = 400; existsSync(join(server.host, 'pause')) && left; left -= 1) await sleep(50);
     await stop();
     mkdirSync(join(server.host, 'container'), { recursive: true });
     const stopAgain = server.start();
@@ -204,6 +222,8 @@ const cases = {
     await server.until('offline', ({ error }) => error?.[0] === 'offline');
     git(server.checkout, 'config', '--unset', 'url./nowhere.insteadOf');
     git(server.checkout, 'config', `url.${server.origin}.insteadOf`, 'https://github.com/Some/App.git');
+    // As after the start of a machine whose network comes later: nobody has to ask again.
+    await server.until('looks again by itself', (state) => isIdle(state) && !state.error);
     git(server.checkout, 'checkout', '--quiet', '--detach');
     server.ask('check');
     await server.until('no branch', ({ error }) => error?.[0] === 'no-branch');

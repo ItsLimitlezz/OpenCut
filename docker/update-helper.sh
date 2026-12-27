@@ -13,11 +13,20 @@ export GIT_TERMINAL_PROMPT=0
 
 UNIT=openchatcut-update.service
 CHECK_SECONDS=${OCC_UPDATE_CHECK_SECONDS:-21600}
-# While GitHub still builds the newest version.
+# While GitHub still builds the newest version, or does not answer.
 BUILDING_SECONDS=${OCC_UPDATE_BUILDING_SECONDS:-180}
 # The commit from before an update. While this file exists, the update has not ended.
 FROM=docker/.update-from
 LOG=docker/.update-log
+
+# The right to use Docker counts from the next login on, and all services of a user belong to the first one, which
+# with "linger" is the start of the machine. "sg" has the right at once, so nobody has to restart the machine.
+join_docker() {
+  case "$(docker info 2>&1 > /dev/null)" in *'permission denied'*) ;; *) return 0 ;; esac
+  [ -z "${OCC_JOINED-}" ] && command -v sg > /dev/null && id -nG "$(id -un)" | tr ' ' '\n' | grep -qx docker || return 0
+  # shellcheck disable=SC2016 # For the shell that sg starts. The options are words without spaces.
+  OCC_JOINED=yes OCC_SELF=$self OCC_OPTIONS=$* exec sg docker -c 'exec sh -c '"'"'exec "$OCC_SELF" run $OCC_OPTIONS'"'"
+}
 
 # What the web editor shows. See ServerUpdate in shared/hosted-editor.ts.
 phase=idle
@@ -90,7 +99,8 @@ update() {
     error=own-changes
     return 0
   fi
-  # The new version of this file does the rest, also if the machine stops in the middle.
+  # The new version of this file does the rest, also if the machine stops in the middle. For that it has to be on the disk.
+  sync
   exec "$self" run "$@"
 }
 
@@ -111,12 +121,14 @@ finish_update() {
 }
 
 run() {
+  join_docker "$@"
   if [ -f "$FROM" ]; then finish_update "$@"; else look; fi
   while :; do
     # The service is away for a moment after a restart. A new container knows nothing yet.
     until publish; do sleep 5; done
     seconds=$CHECK_SECONDS
-    [ -z "$building" ] || seconds=$BUILDING_SECONDS
+    # Also without a network, which is often not there yet when the machine starts.
+    [ -z "$building" ] && [ "$error" != offline ] || seconds=$BUILDING_SECONDS
     request=$(wait_for_request "$seconds") || { sleep 5; continue; }
     case "$request" in
       update) update "$@" ;;
@@ -132,6 +144,8 @@ run() {
 
 units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 install_unit() {
+  # Not set after "su", for example.
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
   ./docker/may-use-docker.sh
   ./docker/server-image.sh > /dev/null
   compose config --quiet

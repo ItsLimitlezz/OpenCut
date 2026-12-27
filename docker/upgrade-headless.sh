@@ -171,7 +171,7 @@ if [ -n "$download" ]; then
 else
   compose build server || keep_installed 'The build failed.'
 fi
-[ -z "$has_web" ] || compose pull web || keep_installed 'The proxy could not be downloaded.'
+[ -z "$has_web" ] || ./docker/pull-image.sh --if-missing "$(compose config --images web)" proxy || keep_installed 'The proxy could not be downloaded.'
 if [ "$(docker image inspect --format '{{.Id}}' "$image")" = "$previous" ]; then
   let_go
   say 'This version is installed already.'

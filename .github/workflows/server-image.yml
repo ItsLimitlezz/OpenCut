@@ -63,3 +63,11 @@ jobs:
             type=registry,ref=${{ steps.name.outputs.image }}-build-cache:cache
             type=registry,ref=${{ steps.name.outputs.image }}:cache
           cache-to: type=registry,ref=${{ steps.name.outputs.image }}-build-cache:cache,mode=max
+
+  # The image is of no use to anybody if a new computer cannot install it.
+  new-computer:
+    needs: image
+    if: github.repository == 'ItsLimitlezz/ctd-edit-studio'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/install-server.yml

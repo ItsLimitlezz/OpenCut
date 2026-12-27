@@ -17,9 +17,11 @@ case " $* " in
   *" --images "*) echo openchatcut-web:0.2.18 ;;
   " compose version ") exit "\${COMPOSE-0}" ;;
   " info ") [ -z "\${DENIED-}" ] || { echo 'permission denied while trying to connect to the docker API' >&2; exit 1; } ;;
-  " pull "*) exit "\${PULL-0}" ;;
+  " pull "*) [ "\${PULL-0}" = 0 ] || { echo 'not found' >&2; exit 1; } ;;
+  " image inspect "*) [ -z "\${NEW-}" ] ;;
   *" config "*) [ -z "\${BROKEN-}" ] || { echo 'OCC_PROVIDER_KEYS_FILE is missing' >&2; exit 1; } ;;
   *"{{.Service}}"*) echo "\${SERVICES-server}" ;;
+  *" occ doctor "*) echo "\${DOCTOR-}"; exit "\${ILL-0}" ;;
   *" user list "*) echo "\${PEOPLE-Nobody yet.}" ;;
   *" ps "*) echo "\${HEALTH-healthy}" ;;
 esac
@@ -36,7 +38,7 @@ function install(options, env = {}) {
   const { status, stdout, stderr } = spawnSync('sh', [join(ROOT, 'docker/install-headless.sh'), ...options], {
     encoding: 'utf8', env: { PATH: `${DIR}:${process.env.PATH}`, ...env },
   });
-  return { status, stdout, stderr, calls: readFileSync(LOG, 'utf8').trim().split('\n').filter((call) => !['compose version', 'info'].includes(call)) };
+  return { status, stdout, stderr, calls: readFileSync(LOG, 'utf8').trim().split('\n').filter((call) => !/^(compose version|info|images? .*)$/.test(call)) };
 }
 const up = ({ status, stderr, calls }) => {
   assert.equal(status, 0, stderr);
@@ -76,8 +78,18 @@ for (const [options, prefix, image] of [
   ]);
   assert(calls.every((call) => call.startsWith(prefix)));
 }
+// The image of the proxy only comes if it is missing.
+assert.equal(install(['--web']).calls.filter((call) => call.startsWith('pull ')).length, 0);
+assert.equal(install(['--web'], { NEW: 'yes' }).calls.filter((call) => call.startsWith('pull ')).length, 1);
 assert.match(install(['--web']).stdout, /user add anna --admin/);
 assert.doesNotMatch(install(['--web'], { PEOPLE: 'LOGIN  NAME' }).stdout, /user add/);
+// For the installer for people: nothing that they have no use for, unless something is wrong.
+const brief = install(['--web'], { OCC_BRIEF: 'yes', DOCTOR: 'warn agent' });
+assert.deepEqual([brief.status, /user add|warn/.test(brief.stdout + brief.stderr)], [0, false]);
+assert.match(install(['--web'], { DOCTOR: 'warn agent' }).stdout, /warn agent/);
+const ill = install(['--web'], { OCC_BRIEF: 'yes', DOCTOR: 'fail fonts', ILL: '1' });
+assert.equal(ill.status, 1);
+assert.match(ill.stderr, /fail fonts/);
 const forgotten = install([], { SERVICES: 'server\nweb' });
 assert.equal(forgotten.status, 1);
 assert.match(forgotten.stderr, /Add --web/);

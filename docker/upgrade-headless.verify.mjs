@@ -109,6 +109,7 @@ else if (line.startsWith('image inspect')) console.log(imageOf(args.at(-1)));
 else if (line === 'compose version') console.log('v2.24');
 else if (line === 'compose config --quiet');
 else if (line === 'compose config --images server') console.log(TAG);
+else if (line === 'pull caddy') world.failPull && fail('not found');
 else if (first === 'pull') {
   if (world.failBuild) fail('no such image');
   images[world.checkout.id] = world.checkout;
@@ -123,7 +124,9 @@ else if (first === 'pull') {
   save();
   step('stop');
 } else if (line === 'compose ps --all --format {{.Service}}') console.log(world.web ? 'server\\nweb' : 'server');
-else if (line === 'compose pull web') world.failPull && fail('no network');
+else if (line === 'compose config --images web') console.log('caddy');
+else if (line === 'image inspect caddy') fail('No such image');
+else if (line === 'images --no-trunc --quiet');
 else if (line.startsWith('compose up') && line.endsWith('--no-deps --force-recreate web')) world.web = container.image;
 else if (line.startsWith('compose exec -T server sh -c')) console.log('The web editor is at https://edit.example');
 else if (line === 'compose exec -T server occ user list') console.log('LOGIN  NAME');
