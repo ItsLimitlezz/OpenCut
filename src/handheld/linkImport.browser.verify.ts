@@ -62,7 +62,7 @@ const TOO_SMALL = `(() => {
   return found;
 })()`;
 
-async function use(input: 'pad' | 'touch' | 'desktop'): Promise<void> {
+async function tryWith(input: 'pad' | 'touch' | 'desktop'): Promise<void> {
   const app = await startHandheldApp({
     pad: input === 'pad',
     env: { PROXY_URL: internet.proxyUrl, OPENCHATCUT_YTDLP_BUILTIN: writeProgram(join(folder, `yt-dlp-${input}`), YT_DLP_VERSION, notes) },
@@ -165,7 +165,7 @@ async function use(input: 'pad' | 'touch' | 'desktop'): Promise<void> {
 }
 
 try {
-  for (const input of ['pad', 'touch', 'desktop'] as const) if (!process.argv[2] || process.argv[2] === input) await use(input);
+  for (const input of ['pad', 'touch', 'desktop'] as const) if (!process.argv[2] || process.argv[2] === input) await tryWith(input);
   console.log('linkImport.browser.verify: ok');
 } finally {
   internet.close();

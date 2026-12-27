@@ -80,7 +80,8 @@ function Page({ page, quality, onQuality, link }: PageProps) {
 function Tool({ link }: { link: LinkImport }) {
   const t = useT();
   const { tool, updated, isBusy, error } = link;
-  if (!tool) return null;
+  // Its place is kept, so that nothing below moves while somebody points at it.
+  if (!tool) return <div className="cc-link-tool" />;
   const name = tool.version ? `yt-dlp ${tool.version}` : 'yt-dlp';
   return (
     <div className="cc-link-tool">
