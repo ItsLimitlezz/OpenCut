@@ -5,14 +5,15 @@
 
 ## 构建
 
-`npm run build:cli` 在 `cli-dist/` 中生成两个文件：
+`npm run build:cli` 在 `cli-dist/` 中生成以下入口文件（另有服务使用的两个 worker）：
 
 - `occ.mjs`：入口，包含 `occ remote` 所需的全部代码，只依赖 Node 内置模块。
+- `occ-library.mjs`：`occ backup`、`occ user` 和 `occ where`。依赖很少，启动快，因为服务器更新时会在停机期间运行它们。
 - `occ-local.mjs`：其余命令，由 `occ.mjs` 按需加载，需要完整安装（`node_modules`、`public` 等）。
 
 只使用 `occ remote` 的机器装好 Node 24 后，复制 `occ.mjs` 这一个文件即可。因此 `cli/main.ts` 和
 `cli/commands/remote.ts` 引用的模块（包括动态 `import()`）不得依赖 npm 包，`cli/bundle.verify.ts` 会检查这一点。
-两个文件各有一份 `cli/errors.ts`，跨文件判断错误类型时要看 `name`，不能用 `instanceof`。
+每个文件各有一份 `cli/errors.ts`，跨文件判断错误类型时要看 `name`，不能用 `instanceof`。
 
 ## 服务与密钥：`occ serve`、`occ key`
 

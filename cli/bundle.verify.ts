@@ -1,6 +1,6 @@
 // The built CLI. `occ remote` must work on a machine that has nothing but Node and
-// occ.mjs; the other commands live in a second file with its own copy of errors.ts, and
-// the service runs jobs in a third and large projects in a fourth.
+// occ.mjs; the other commands live in two more files with their own copies of errors.ts, and
+// the service runs jobs in a fourth and large projects in a fifth.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, fork } from 'node:child_process';
 import { once } from 'node:events';
@@ -53,13 +53,17 @@ const { metafile } = await build({
   platform: 'node',
   format: 'esm',
   packages: 'external',
-  external: ['./occ-local.mjs'],
+  external: ['./occ-local.mjs', './occ-library.mjs'],
   outdir: ALONE,
   write: false,
   metafile: true,
 });
 const imports = Object.values(metafile.outputs).flatMap((output) => output.imports.map(({ path }) => path));
-assert.deepEqual(imports.filter((path) => !isBuiltin(path)), ['./occ-local.mjs']);
+assert.deepEqual(imports.filter((path) => !isBuiltin(path)).sort(), ['./occ-library.mjs', './occ-local.mjs']);
+
+// An update of the server runs these while nobody can work, so they must not load what draws, renders or talks to a model.
+const libraryCommands = readFileSync(join(DIR, 'cli-dist/occ-library.mjs'), 'utf8');
+assert.doesNotMatch(libraryCommands, /^import .* from "(?:ai|@ai-sdk\/|@remotion\/|@modelcontextprotocol\/|@babel\/|@e2b\/|three|mediabunny)/m);
 
 const TOKEN = 'occ1.verify.secret-token';
 writeFileSync(join(DIR, 'machine.token'), TOKEN);

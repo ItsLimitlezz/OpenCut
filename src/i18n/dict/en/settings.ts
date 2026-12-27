@@ -327,8 +327,8 @@ export default {
   // ── Claude Code account (TODO: not yet translated for it/ru/zh locales) ──
   '内置 Agent 可使用 Anthropic API Key，也可以在下方「Anthropic · Claude Code」页用 Claude 订阅登录（无需 API Key）。独立运行的 Claude Code 会话也可以通过「外部 Agent 接入 (MCP)」驱动 OpenChatCut。':
     'The built-in Agent can use an Anthropic API key, or sign in with a Claude subscription on the “Anthropic · Claude Code” page below (no API key needed). A standalone Claude Code session can also drive OpenChatCut through “External agents (MCP)”.',
-  '使用 Claude 订阅登录，由官方 Claude Code CLI 管理凭据、续期与退出，OpenChatCut 不会读取或显示 OAuth 凭据。在终端运行 claude auth login（或 claude setup-token 获取长期令牌）完成登录后，点击“重新检测”。':
-    'Sign in with a Claude subscription. The official Claude Code CLI manages credentials, renewal, and logout; OpenChatCut never reads or displays OAuth credentials. Run claude auth login (or claude setup-token for a long-lived token) in a terminal, then click “Recheck”.',
+  '使用 Claude 订阅登录，由官方 Claude Code CLI 管理凭据、续期与退出，OpenChatCut 不会读取或显示 OAuth 凭据。在终端运行 claude auth login（或 claude setup-token 获取长期令牌）完成登录后，点击“刷新状态”。':
+    'Sign in with a Claude subscription. The official Claude Code CLI manages credentials, renewal, and logout; OpenChatCut never reads or displays OAuth credentials. Run claude auth login (or claude setup-token for a long-lived token) in a terminal, then click “Refresh status”.',
   'Claude Code 模型': 'Claude Code model',
   'Claude Code 默认模型': 'Claude Code default model',
   '登录后可从可用模型中选择，也可以手动填写别名（如 sonnet / opus / haiku）。':
@@ -338,7 +338,7 @@ export default {
   '未检测到 Claude Code CLI': 'Claude Code CLI was not found',
   '请先安装官方 Claude Code CLI，然后刷新状态。': 'Install the official Claude Code CLI, then refresh the status.',
   '尚未登录 Claude': 'Not signed in to Claude',
-  '在终端完成登录后点击“重新检测”。': 'After signing in from a terminal, click “Recheck”.',
+  '在终端完成登录后点击“刷新状态”。': 'After signing in from a terminal, click “Refresh status”.',
   '已登录 Claude': 'Signed in to Claude',
   '凭据与续期均由 Claude Code CLI 管理。': 'Credentials and renewal are managed by the Claude Code CLI.',
   'Claude Code 暂时不可用': 'Claude Code is temporarily unavailable',

@@ -105,6 +105,11 @@ export function fetchCodexStatus(): Promise<CodexAgentStatus> {
   return requestJson<CodexAgentStatus>('/api/codex/status');
 }
 
+/** Installs it on the server, or its newest version. The status says when that has ended. */
+export function installCodexOnServer(): Promise<CodexAgentStatus> {
+  return requestJson<CodexAgentStatus>('/api/codex/install', { method: 'POST' });
+}
+
 export function fetchCodexModels(): Promise<CodexAgentModelsResponse> {
   return requestJson<CodexAgentModelsResponse>('/api/codex/models');
 }

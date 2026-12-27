@@ -5,7 +5,7 @@ import type {
   CodexTurnRequest,
   CodexTurnStreamEvent,
 } from '../../shared/codex-agent.ts';
-import { CODEX_DISABLED_FEATURES, CodexRpcError, CodexTimeoutError } from './app-server.ts';
+import { disabledFeatures, CodexRpcError, CodexTimeoutError } from './app-server.ts';
 import type { ToolRegistration } from './tool-discovery.ts';
 
 const ERROR_SUMMARY_LIMIT = 500;
@@ -154,7 +154,7 @@ export function threadStartParams(request: CodexTurnRequest, registration: ToolR
     dynamicTools: registration.dynamicTools,
     config: {
       features: {
-        ...Object.fromEntries(CODEX_DISABLED_FEATURES.map((feature) => [feature, false])),
+        ...Object.fromEntries(disabledFeatures().map((feature) => [feature, false])),
         code_mode_host: true,
         ...(registration.nativeSearch ? { code_mode_tool_search: true } : {}),
       },

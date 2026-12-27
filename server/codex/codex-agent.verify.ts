@@ -7,7 +7,8 @@ import type { CodexTurnStreamEvent } from '../../shared/codex-agent.ts';
 import { CODEX_DISABLED_FEATURES, CodexAppServerClient } from './app-server.ts';
 import { codexCommand } from './command.ts';
 import { CodexTurnManager } from './turn-manager.ts';
-import { mapCodexModels, parseCodexTurnRequest } from '../plugins/codex-agent.ts';
+import { mapCodexModels } from './models.ts';
+import { parseCodexTurnRequest } from '../plugins/codex-agent.ts';
 import { KEY_NAMES, seedKeystore } from '../keystore.ts';
 
 seedKeystore({

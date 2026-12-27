@@ -5,8 +5,7 @@ import type { ClaudeCodeAgentModel, ClaudeCodeAgentStatus } from '../../../share
 import { fetchClaudeCodeModels, fetchClaudeCodeStatus, installClaudeCodeOnServer } from '../../agent/claude-code/client';
 import { applyClaudeCodeAgentStatus } from '../../agent/model-selection';
 import { t } from '../../i18n/locale';
-
-const INSTALL_POLL_MS = 2_000;
+import { useServerInstall } from './useServerInstall';
 
 interface RemoteStatusState {
   readonly status: ClaudeCodeAgentStatus | null;
@@ -60,24 +59,7 @@ function useClaudeCodeStatusControl(): RemoteStatusControl {
     }
   }, [mounted]);
   useEffect(() => { void refresh(); }, [refresh]);
-  const install = useCallback(async (): Promise<void> => {
-    setState((current) => ({ ...current, loading: true, error: null }));
-    try {
-      const status = await installClaudeCodeOnServer();
-      if (mounted.current) setState({ status, loading: false, error: null });
-    } catch (error) {
-      if (mounted.current) {
-        setState((current) => ({ ...current, loading: false, error: error instanceof Error ? error.message : String(error) }));
-      }
-    }
-  }, [mounted]);
-  // It goes on when the page is closed, and is found again when somebody opens the page.
-  const isInstalling = state.status?.serverInstall?.running === true;
-  useEffect(() => {
-    if (!isInstalling) return undefined;
-    const timer = window.setInterval(() => { void refresh(true); }, INSTALL_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [isInstalling, refresh]);
+  const install = useServerInstall(installClaudeCodeOnServer, { state, setState, refresh, mounted });
   return { state, refresh, install };
 }
 

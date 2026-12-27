@@ -1,7 +1,7 @@
 // `occ` — OpenChatCut command line. `occ remote` works with a service elsewhere and
 // must run from this file alone, so scripts/build-cli.mjs bundles main.ts with
 // nothing but Node built-ins. Every other command works on the local library and
-// comes from router.ts, which becomes a second file.
+// comes from router.ts or library-router.ts, which become files of their own.
 import { resolve, sep } from 'node:path';
 import { flagBoolean, flagText, parseCommandLine } from './args.ts';
 import { CliError, EXIT_OK, EXIT_USAGE } from './errors.ts';
@@ -153,12 +153,15 @@ async function asCliError(error: unknown): Promise<CliError> {
   return new CliError(`unexpected failure: ${text}`);
 }
 
-/** Dynamic, because importing the router freezes the profile that --data-dir selects. */
-async function loadRouter(): Promise<typeof import('./router.ts')> {
+/** Those of library-router.ts, which starts much faster. */
+const LIBRARY_COMMANDS = ['backup', 'user', 'where'];
+
+/** Dynamic, because importing a router freezes the profile that --data-dir selects. */
+async function loadRouter(group: string): Promise<Pick<typeof import('./router.ts'), 'runCommand'>> {
   // What libraries will drop one day is news for developers, not for everyone who types a command.
   if (!process.noDeprecation) process.noDeprecation = true; // Read-only if the option of Node has set it.
   try {
-    return await import('./router.ts');
+    return await (LIBRARY_COMMANDS.includes(group) ? import('./library-router.ts') : import('./router.ts'));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ERR_MODULE_NOT_FOUND') throw error;
     throw new CliError(
@@ -181,7 +184,7 @@ async function run(argv: readonly string[]): Promise<number> {
       const { runRemoteCommand } = await import('./commands/remote.ts');
       await runRemoteCommand({ positionals, flags }, flagBoolean(commandLine, 'json'));
     } else {
-      const { runCommand } = await loadRouter();
+      const { runCommand } = await loadRouter(group);
       await runCommand(commandLine);
     }
     return EXIT_OK;
