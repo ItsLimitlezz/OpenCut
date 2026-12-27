@@ -19,6 +19,8 @@ export interface GateOptions {
   readonly handleLogin: (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
   readonly sessionToken: (req: IncomingMessage) => string | undefined;
   readonly routes: readonly RoutePolicy[];
+  /** The requests with a key instead of a session. True when it answered. */
+  readonly answerKey: (req: IncomingMessage, res: ServerResponse, pathname: string) => Promise<boolean>;
   /** The editor's own routes. */
   readonly forward: (req: IncomingMessage, res: ServerResponse) => void;
   readonly sendEditorFile: (req: IncomingMessage, res: ServerResponse, pathname: string, user: WebUser) => Promise<boolean>;
@@ -84,6 +86,7 @@ export function createGate(options: GateOptions): (req: IncomingMessage, res: Se
       throw new ApiError('forbidden', 'This server does not answer at this address. A proxy in front of it must keep the Host header.');
     }
     requirePlainPath(pathname);
+    if (await options.answerKey(req, res, pathname)) return;
     if (await options.handleLogin(req, res)) return;
 
     const token = options.sessionToken(req) ?? '';

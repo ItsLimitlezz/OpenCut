@@ -2,6 +2,7 @@
 import { createServer, type Server } from 'node:http';
 import { registerProductAssetRoot } from '../product-assets.ts';
 import { createGate, type GateOptions } from './gate.ts';
+import { createKeyAccess } from './key-access.ts';
 import { mountEditorRoutes } from './mount.ts';
 import { proveOwnCalls } from './own-calls.ts';
 import { sendEditorFile } from './page.ts';
@@ -24,6 +25,7 @@ export async function createWebServer(options: WebServerOptions): Promise<Server
   const gate = createGate({
     ...options,
     routes: routeTable(options),
+    answerKey: createKeyAccess(options),
     forward: await mountEditorRoutes(server),
     sendEditorFile: (req, res, pathname, user) => sendEditorFile(req, res, options.distDir, pathname, user),
   });

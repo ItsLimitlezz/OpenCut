@@ -53,7 +53,7 @@ Create a key. The token goes into a file on your machine and is never shown agai
 (umask 077; occ_server key create laptop --scopes all --expires-in 30d > ~/.config/occ/token)
 ```
 
-`all` is right for yourself. Give anyone else, and every agent, only what they need: see [Scopes](#scopes). Keys can only be made and revoked on the server, not through the API.
+`all` is right for yourself. Give anyone else, and every agent, only what they need: see [Scopes](#scopes). These keys can only be made and revoked on the server, not through the API.
 
 ## 3. Connect
 
@@ -432,6 +432,8 @@ bearer_token_env_var = "OCC_AGENT_TOKEN"
 
 Other clients need the same three things: streamable HTTP, that URL and the `Authorization` header. The older endpoint `/api/external-mcp/mcp` does not accept these keys.
 
+If the server has the web editor, agents can also work without SSH, each with the rights of a person: see [Use your own Claude Code with this server](WEB.md#use-your-own-claude-code-with-this-server). The keys for that are made in the editor and work only at its address. The ones that you make here work only through SSH.
+
 ## HTTP API
 
 `occ remote` is a thin client for this API. `POST /api/headless/v1/<operation>` with JSON arguments runs an operation. `GET /api/headless/v1/operations` lists them with their schemas.
@@ -533,4 +535,6 @@ occ_server key list
 occ_server key revoke KEY_ID
 ```
 
-The next request with that key is refused with exit code 4. The service needs no restart. A job that the key already started continues. A run of the built-in agent that it started ends before its next request to the model, and nothing that it asked for can be approved any more.
+The list also has the keys that people made for their agents in the web editor, with `web` in the column `FOR`, and you revoke them in the same way. After you go back to a version that does not know such keys, it calls their records damaged and refuses them. They work again after the next update.
+
+The next request with a revoked key is refused with exit code 4. The service needs no restart. A job that the key already started continues. A run of the built-in agent that it started ends before its next request to the model, and nothing that it asked for can be approved any more.

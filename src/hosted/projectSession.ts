@@ -99,6 +99,7 @@ export class ProjectSession {
   onDocument(listener: (doc: ProjectDoc) => void): () => void { return this.feed.listen(listener); }
 
   get hasUnsavedChanges(): boolean { return this.unsaved; }
+  get isOwner(): boolean { return this.role === 'owner'; }
 
   /** The unsaved changes, if there are any, are in this browser's storage. */
   get isKept(): boolean { return this.draft.isKept; }

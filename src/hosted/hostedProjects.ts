@@ -55,6 +55,7 @@ export interface HostedVersion {
   readonly name: string;
   readonly createdAt: number;
   readonly automatic: boolean;
+  readonly changedBy?: { readonly name: string };
 }
 
 export function listHostedVersions(projectId: string): Promise<HostedVersion[]> {

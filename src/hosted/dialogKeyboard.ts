@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
-const REACHABLE = 'button:not(:disabled), input:not(:disabled), a[href]';
+const REACHABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, a[href]';
 /** The last one is on top. */
 const dialogs: HTMLElement[] = [];
 

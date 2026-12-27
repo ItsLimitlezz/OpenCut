@@ -6,6 +6,7 @@ import { GenerationActivity } from './GenerationActivity';
 import { SkinPicker } from './settings/SkinPicker';
 import { loadMcpGuideDialog } from './settings/mcpGuideLoader';
 import { HostedAccount } from '../hosted/HostedAccount';
+import { HostedSuggestions } from '../hosted/HostedSuggestions';
 import { HostedExports } from '../hosted/HostedExports';
 import { mayUseProviders } from '../hosted/availability';
 import { hostedPage } from '../hosted/hostedMode';
@@ -99,7 +100,8 @@ export function TopBar({ projectId, projectName, canUndo, canRedo, exporting, ex
       <TopBarIconButton icon="undo" label={t('撤销')} onClick={() => invokeAction('undo', undefined, 'toolbar')} disabled={!canUndo} />
       <TopBarIconButton icon="redo" label={t('重做')} onClick={() => invokeAction('redo', undefined, 'toolbar')} disabled={!canRedo} />
       <span className="cc-spare"><TopBarIconButton icon="keyboard" label={t('编辑快捷键')} onClick={() => invokeAction('keyboard-shortcuts', undefined, 'toolbar')} /></span>
-      {!hosted && <TopBarIconButton icon="plug" label={t('外部 Agent 接入 (MCP)')} onClick={() => setMcpOpen(true)} />}
+      <TopBarIconButton icon="plug" label={hosted ? t('连接你自己的 Claude Code') : t('外部 Agent 接入 (MCP)')} onClick={() => setMcpOpen(true)} />
+      {hosted && <HostedSuggestions projectId={projectId} />}
       <span id="cc-agent-change-log-slot" style={{ display: 'contents' }} />
       <TopBarIconButton icon="palette" label={t('设计风格(品牌)')} onClick={() => invokeAction('open-design', undefined, 'toolbar')} />
       <SkinPicker />

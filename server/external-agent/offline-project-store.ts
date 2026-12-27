@@ -105,6 +105,8 @@ export interface OfflineProjectCommitInput {
   canCommit: () => boolean;
   /** Name of the version that keeps the project as it was before. */
   versionName?: string;
+  /** Who makes this change, for that version. */
+  changedBy?: { readonly id: string; readonly name: string };
   /** More entries for the same transaction: what must never be stored without the edit, or the edit without it. */
   alongside?: Readonly<Record<string, unknown>>;
   /** For saves that follow each other quickly: keep a version only when the newest automatic one is older than this. */
@@ -115,7 +117,9 @@ function normalizedProject(value: unknown): ProjectDoc | null {
   return runProjectMigrations(value)?.doc ?? null;
 }
 
-function automaticVersionEntries(value: unknown, before: ProjectDoc, now: number, name = '离线编辑前自动版本'): {
+function automaticVersionEntries(
+  value: unknown, before: ProjectDoc, now: number, { versionName: name = '离线编辑前自动版本', changedBy }: Pick<OfflineProjectCommitInput, 'versionName' | 'changedBy'>,
+): {
   entries: unknown[];
   created: boolean;
 } {
@@ -145,6 +149,7 @@ function automaticVersionEntries(value: unknown, before: ProjectDoc, now: number
     name,
     createdAt: now,
     automatic: true,
+    ...(changedBy ? { changedBy } : {}),
     doc: before,
   }, ...current];
   let automaticCount = 0;
@@ -234,7 +239,7 @@ async function commitIfCurrent(
     if (!isRecent(automaticVersionAt.get(input.projectId))) {
       const stored = store.readEntry(versionsKey).value;
       const newestAt = newestAutomaticVersionAt(stored);
-      if (!isRecent(newestAt)) versions = automaticVersionEntries(stored, before, now, input.versionName);
+      if (!isRecent(newestAt)) versions = automaticVersionEntries(stored, before, now, input);
       versionAt = versions ? now : newestAt;
     }
     const changes = {

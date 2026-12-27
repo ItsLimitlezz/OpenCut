@@ -24,6 +24,9 @@ export class TestAccounts implements Accounts {
   roleIn(user: WebUser, projectId: string) { return this.roles.get(`${user.id} ${projectId}`) ?? null; }
   projectsOf(user: WebUser) { return new Set([...this.roles.keys()].filter((key) => key.startsWith(`${user.id} `)).map((key) => key.split(' ')[1]!)); }
   grantCreated(userId: string, projectId: string) { this.roles.set(`${userId} ${projectId}`, 'owner'); }
+  async checkPassword(user: WebUser, password: string) { return password === `password of ${user.login}` ? 'a'.repeat(64) : null; }
+  userOfKey({ userId }: { readonly userId: string }) { return [...this.sessions.values()].find(({ id }) => id === userId) ?? null; }
+  personOf(userId: string) { return this.userOfKey({ userId }); }
   forgetProject() {}
   close() {}
 }

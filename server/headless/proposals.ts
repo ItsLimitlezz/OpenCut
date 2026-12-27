@@ -250,7 +250,7 @@ export function approveProposal(projectId: string, id: string, principal: Princi
       const doc = resultOf(proposal, await contents.read(projectId, id));
       const approval: Decision = { status: 'approved', decidedAt: Date.now(), decidedBy: actorOf(principal) };
       await replaceDocument({
-        projectId, expectedRevision: baseRevision, doc, alongside: { [approvalKey(proposal)]: approval },
+        projectId, expectedRevision: baseRevision, doc, changedBy: proposal.createdBy, alongside: { [approvalKey(proposal)]: approval },
       });
     }
     const decided = await settle(proposal);

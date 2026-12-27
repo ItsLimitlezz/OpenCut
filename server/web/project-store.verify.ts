@@ -20,6 +20,9 @@ const accounts: Accounts = {
   roleIn: ({ id, isAdmin }, projectId) => (isAdmin ? 'owner' : roles.get(`${id} ${projectId}`) ?? null),
   projectsOf: ({ id }) => new Set([...roles.keys()].filter((key) => key.startsWith(`${id} `)).map((key) => key.split(' ')[1]!)),
   grantCreated() {},
+  checkPassword: async () => null,
+  userOfKey: () => null,
+  personOf: () => null,
   forgetProject: (projectId) => { for (const key of roles.keys()) if (key.endsWith(` ${projectId}`)) roles.delete(key); },
   close() {},
 };
