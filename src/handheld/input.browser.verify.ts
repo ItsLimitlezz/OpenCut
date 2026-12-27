@@ -193,10 +193,13 @@ try {
 
   // Sliders
   await focusOn('range');
-  await press('right', 'right', 'left');
-  assert.equal(await value('#range'), '51');
-  await evaluate(`hold('right'); await new Promise((r) => setTimeout(r, 700)); letGo(); await new Promise((r) => setTimeout(r, 600));`);
-  assert.ok(Number(await value('#range')) > 53, 'holding moves faster');
+  // All of it in one trip: a pause between the steps would end the group.
+  const [stepped, held] = await evaluate<string[]>(`const range = document.getElementById('range');
+    await press('right', 'right', 'left'); const stepped = range.value;
+    hold('right'); await new Promise((r) => setTimeout(r, 700)); letGo(); await new Promise((r) => setTimeout(r, 600));
+    return [stepped, range.value];`);
+  assert.equal(stepped, '51');
+  assert.ok(Number(held) > 53, 'holding moves faster');
   assert.equal((await log()).filter((line) => line === 'gesture:end').length, 1, 'a run of steps is one undo group');
 
   await focusOn('range');
