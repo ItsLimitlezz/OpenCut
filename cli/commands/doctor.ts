@@ -8,6 +8,7 @@ import { ffmpegBin, ffprobeBin, sileroVadBin, whisperCliBin, whisperVadBin } fro
 import { configuredProviders } from '../../server/headless/agent-models.ts';
 import { loadProviderKeys } from '../../server/headless/provider-keys.ts';
 import { getKey, type KeyName } from '../../server/keystore.ts';
+import { requireLibraryInPlace } from '../../server/library-move/guard.ts';
 import { uploadDir } from '../../server/media-dir.ts';
 import { runtimeProfile } from '../../server/runtime-profile.ts';
 import { currentTool, startedVersion, toolFolder } from '../../server/link-import/tool.ts';
@@ -69,7 +70,8 @@ export async function checkRuntime(): Promise<RuntimeCheck[]> {
   const profile = runtimeProfile();
   const bundle = process.env.CC_REMOTION_BUNDLE;
   const checks = [
-    ['storage', 'Check permissions on the library and media directories.', async () => {
+    ['storage', 'Check permissions on the library and media directories, and whether their disk is mounted.', async () => {
+      await requireLibraryInPlace(); // An empty folder in its place would look to the service like the real one.
       await writable(profile.rootDir);
       await writable(uploadDir());
     }],

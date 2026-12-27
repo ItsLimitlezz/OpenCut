@@ -26,6 +26,8 @@ export interface LibraryMove {
   readonly attempts: number;
   readonly before: LibraryPlace;
   readonly after: LibraryPlace;
+  /** Where the disks of `after` were mounted when somebody chose it. Without one, an empty folder is in its place. */
+  readonly disks?: LibraryPlace;
   readonly prepared?: readonly Prepared[];
   readonly error?: ServerStorageError;
 }

@@ -15,7 +15,7 @@ import { checkSpace, type CopyEntry, databaseFingerprint, digest, entryStat, mak
 import { MOVED_AWAY } from '../storage/library-format.ts';
 import { copyDatabase } from '../storage/sqlite-copy.ts';
 import { DATABASES, filesToCopy, halves, SIDECARS, stagingFor } from './files.ts';
-import { checkPlace, checkStillApproved, currentPlace, DATABASE, isFree, LIBRARY_NAMES, ownRoot } from './places.ts';
+import { checkPlace, checkStillApproved, currentPlace, DATABASE, disksOf, isFree, LIBRARY_NAMES, ownRoot } from './places.ts';
 import { type LibraryMove, MoveError, type Prepared, readMove, removeMove, writeMove } from './plan.ts';
 
 const MAX_ATTEMPTS = 5;
@@ -101,7 +101,10 @@ async function prepare(move: LibraryMove, onProgress?: OnProgress): Promise<Prep
 /** Can be repeated: what is not in the staging folder any more has its name already. */
 async function publish(prepared: readonly Prepared[]): Promise<void> {
   for (const { from, to } of prepared) {
-    if (!await entryStat(from)) continue;
+    if (!await entryStat(from)) {
+      if (await entryStat(to)) continue;
+      throw new MoveError('unreachable', `The copy is neither at ${from} nor at ${to}. Its disk may not be mounted.`);
+    }
     await mkdir(dirname(to), { recursive: true, mode: 0o700 });
     await rename(from, to);
   }
@@ -179,16 +182,20 @@ export async function finishMove(onProgress?: OnProgress): Promise<void> {
   if (!move || move.state === 'failed') return;
   const isDone = () => readDataDirPointerRecord(home)?.relocationId === move!.id;
   if (!isDone()) {
-    let release = () => {};
+    const isThere = await entryStat(join(move.before.root, DATABASE));
+    // Outside of the try: whoever has the library may be another start with this very move, and undo() would delete its copy.
+    const release = isThere ? claimFile(join(move.before.root, 'headless', 'service.lock'), 'Another service uses this library.') : () => {};
     try {
-      if (!await entryStat(join(move.before.root, DATABASE))) throw new MoveError('unreachable', `${move.before.root} has no library. Its disk may not be mounted.`);
-      release = claimFile(join(move.before.root, 'headless', 'service.lock'), 'Another service uses this library.');
+      if (!isThere) throw new MoveError('unreachable', `${move.before.root} has no library. Its disk may not be mounted.`);
       if (move.attempts >= MAX_ATTEMPTS) throw new MoveError('failed', `The move was interrupted ${MAX_ATTEMPTS} times.`);
       move = { ...move, attempts: move.attempts + 1 };
       await writeMove(move, home);
       const now = currentPlace();
       if (now.root !== move.before.root || now.media !== move.before.media) throw new MoveError('changed', 'The server keeps its files somewhere else by now.');
       await checkStillApproved(move.after);
+      if (move.disks && JSON.stringify(await disksOf(move.after)) !== JSON.stringify(move.disks)) {
+        throw new MoveError('unreachable', `The disk of ${move.after.root} or of ${move.after.media} is not mounted.`);
+      }
       if (move.state === 'queued') {
         await undo(move); // What a killed attempt left.
         await checkPlace(move.before, move.after);

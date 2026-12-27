@@ -8,7 +8,7 @@ import { ApiError, type ErrorCode } from '../headless/contract.ts';
 import { freeBytes } from '../headless/job-limits.ts';
 import { unfinishedJobs } from '../headless/jobs.ts';
 import { filesToCopy } from '../library-move/files.ts';
-import { checkPlace, currentChoice, currentPlace, isFixed, placeOfChoice } from '../library-move/places.ts';
+import { checkPlace, currentChoice, currentPlace, disksOf, isFixed, placeOfChoice } from '../library-move/places.ts';
 import { MoveError, readMove, writeMove } from '../library-move/plan.ts';
 import { checkSpace } from '../storage-relocation.ts';
 import type { WebCall } from './contract.ts';
@@ -67,7 +67,7 @@ async function move(body: WebCall['body']): Promise<string> {
     await checkPlace(before, after);
     const id = randomUUID();
     await checkSpace(await filesToCopy({ id, before, after }));
-    await writeMove({ version: 1, id, createdAt: Date.now(), state: 'queued', attempts: 0, before, after });
+    await writeMove({ version: 1, id, createdAt: Date.now(), state: 'queued', attempts: 0, before, after, disks: await disksOf(after) });
     return id;
   } catch (error) {
     isMoving = false;
@@ -80,7 +80,11 @@ export async function handleServerStorage({ req, body }: WebCall, res: ServerRes
     // Once a move is wished for, this process only has to end. Its answer would look as if that were over.
     const answer = req.method === 'POST' ? { move: await move(body) } : isMoving ? BEGINNING : await serverStorage();
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    if ('move' in answer) res.once('close', restart); // Also when nobody waits for the answer any more.
+    if ('move' in answer) {
+      // Also when nobody waits for the answer any more.
+      if (res.closed) restart();
+      else res.once('close', restart);
+    }
     res.end(JSON.stringify(answer));
   } catch (error) {
     throw forPage(error);

@@ -12,10 +12,11 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { text } from 'node:stream/consumers';
+import { setTimeout as delay } from 'node:timers/promises';
 import { MOVE_PARAM, SERVER_STORAGE_PATH, type ServerStorageChange, USER_HEADER } from '../../shared/hosted-editor.ts';
 import { API_PREFIX } from '../headless/contract.ts';
-import { checkPlace, isNetworkDisk } from '../library-move/places.ts';
-import { MoveError } from '../library-move/plan.ts';
+import { checkPlace, disksOf, isNetworkDisk } from '../library-move/places.ts';
+import { type LibraryMove, MoveError } from '../library-move/plan.ts';
 import { openMovingServer } from './moving.ts';
 import { RESTART_EXIT_CODE } from './storage.ts';
 import { approveForTest } from './test-folders.ts';
@@ -34,7 +35,8 @@ const { port } = probe.address() as AddressInfo;
 probe.close();
 const ORIGIN = `http://127.0.0.1:${port}`;
 
-// `occ doctor` looks for what only exports need. And one start in this verify is killed at a chosen moment.
+// `occ doctor` looks for what only exports need. One start in this verify is killed at a chosen moment, and one
+// service takes its time to write down that it is to move.
 const PRELOAD = join(TEST_ROOT, 'preload.mjs');
 writeFileSync(PRELOAD, `
   import fs from 'node:fs/promises';
@@ -52,6 +54,14 @@ writeFileSync(PRELOAD, `
         return real(...args);
       };
     }
+    syncBuiltinESMExports();
+  }
+  if (process.env.SLOW_NOTE) {
+    const { rename } = fs;
+    fs.rename = async (from, to) => {
+      if (String(to).endsWith('pending-move.json')) await new Promise((resolve) => setTimeout(resolve, 2000));
+      return rename(from, to);
+    };
     syncBuiltinESMExports();
   }
 `);
@@ -76,8 +86,8 @@ async function occ(args: readonly string[], extra?: NodeJS.ProcessEnv) {
   return { out, err, status: status as number | null };
 }
 const SERVE = ['serve', '--port', '0', '--json', '--web-dir', DIST, '--web-origin', ORIGIN, '--web-port', String(port)];
-async function serve() {
-  const child = start(SERVE);
+async function serve(extra?: NodeJS.ProcessEnv) {
+  const child = start(SERVE, extra);
   const log = text(child.stderr);
   await Promise.race([once(child.stdout, 'data'), once(child, 'exit').then(async () => assert.fail(`the service did not start: ${await log}`))]);
   return { log, ended: once(child, 'exit'), stop: async () => { child.kill('SIGTERM'); await once(child, 'exit'); } };
@@ -94,9 +104,9 @@ const invited = await fetch(`${ORIGIN}/invite`, {
 assert.equal(invited.status, 303, `${login} cannot log in`);
 const cookie = invited.headers.getSetCookie()[0]!.split(';')[0]!;
 const user = /"id":"([^"]+)"/.exec((await (await fetch(ORIGIN, { headers: { cookie } })).text()).replaceAll('&quot;', '"'))![1]!;
-const ask = async (path: string, body?: object) => {
+const ask = async (path: string, body?: object, signal?: AbortSignal) => {
   const response = await fetch(ORIGIN + path, {
-    headers: { cookie, origin: ORIGIN, [USER_HEADER]: user, ...(body && { 'content-type': 'application/json' }) },
+    signal, headers: { cookie, origin: ORIGIN, [USER_HEADER]: user, ...(body && { 'content-type': 'application/json' }) },
     ...(body && { method: 'POST', body: JSON.stringify(body) }),
   });
   return { status: response.status, json: await response.json() as any };
@@ -154,6 +164,7 @@ const { seedKeystore } = await import('../keystore.ts');
 seedKeystore({ AGENT_IMPORT_ROOTS: MEDIA_ROOT });
 assert.equal(await reasonOf(checkPlace(before, inFolder(join(MEDIA_ROOT, 'CTD Edit Studio')))), 'import-folder');
 assert.deepEqual([0xff534d42 | 0, 0xfe534d42, 0x65735546, 0xef53, 0x9123683e].map(isNetworkDisk), [true, true, true, false, false], 'CIFS with a sign, SMB2, FUSE, ext4, Btrfs');
+if (process.platform === 'linux') assert.deepEqual(await disksOf({ root: '/proc/self', media: '/a new folder' }), { root: '/proc', media: '/' });
 
 // ── the move ─────────────────────────────────────────────────────────────────
 
@@ -209,24 +220,8 @@ renameSync(`${VIDEOS}.away`, VIDEOS);
 running = await serve();
 await isWhole('once the disk is back');
 
-// ── only the media, and then everything back ─────────────────────────────────
+// ── a start without the service ──────────────────────────────────────────────
 
-const NAS = join(Disk, 'CTD Edit Studio media');
-await moveTo({ projects: { folder: 'Disk', path: 'Videos' }, media: { folder: 'Disk', path: '' } });
-running = await serve();
-await isWhole('with the media on their own');
-assert.deepEqual([(await libraryOf()).rootDir, (await libraryOf()).mediaDir, readdirSync(NAS)], [VIDEOS, NAS, ['voice.wav']]);
-assert.deepEqual((await storage()).media, { folder: 'Disk', path: '' });
-await running.stop();
-renameSync(NAS, `${NAS}.away`);
-assert.match((await occ(SERVE)).err, /media .* should be in .*nothing is there/);
-renameSync(`${NAS}.away`, NAS);
-running = await serve();
-
-// ── killed at every step, again and again ────────────────────────────────────
-
-await running.stop();
-const places = [{ root: VIDEOS, media: NAS }, before];
 /** Where every process looks, and what is there. */
 function lookAt(): { root: string; media: string } {
   const pointer = JSON.parse(readFileSync(join(OWN, 'data-dir.json'), 'utf8')) as { dataDir: string | null; mediaDir?: string };
@@ -248,6 +243,40 @@ const finish = async (extra: NodeJS.ProcessEnv = {}) => {
   const [err, [status]] = await Promise.all([text(child.stderr), once(child, 'exit')]);
   return { err, status: status as number | null };
 };
+/** The next start finds this wish. Returns how that ended, and why the library stays if it does. */
+async function startWith(wish: Pick<LibraryMove, 'before' | 'after'> & Partial<LibraryMove>) {
+  writeFileSync(NOTE, JSON.stringify({ version: 1, id: randomUUID(), createdAt: Date.now(), state: 'queued', attempts: 0, ...wish }));
+  const { status } = await finish();
+  const left = existsSync(NOTE) ? JSON.parse(readFileSync(NOTE, 'utf8')) as LibraryMove : undefined;
+  rmSync(NOTE, { force: true });
+  return { status, state: left?.state, error: left?.error };
+}
+const stays = { status: 0, state: 'failed', error: 'unreachable' };
+
+// ── only the media, and then everything back ─────────────────────────────────
+
+const NAS = join(Disk, 'CTD Edit Studio media');
+await moveTo({ projects: { folder: 'Disk', path: 'Videos' }, media: { folder: 'Disk', path: '' } });
+running = await serve();
+await isWhole('with the media on their own');
+assert.deepEqual([(await libraryOf()).rootDir, (await libraryOf()).mediaDir, readdirSync(NAS)], [VIDEOS, NAS, ['voice.wav']]);
+assert.deepEqual((await storage()).media, { folder: 'Disk', path: '' });
+await running.stop();
+renameSync(NAS, `${NAS}.away`);
+assert.match((await occ(SERVE)).err, /media .* should be in .*nothing is there/);
+// Neither does somebody who looks for the reason make an empty folder, nor does the library move without its media.
+const doctor = spawn(process.execPath, [join(BUILD, 'occ.mjs'), 'doctor', '--json'], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+const [found] = await Promise.all([text(doctor.stdout), once(doctor, 'exit')]);
+assert.equal(JSON.parse(found).checks.find(({ name }: { name: string }) => name === 'storage').ok, false);
+assert(!existsSync(NAS), 'occ doctor made an empty folder');
+assert.deepEqual(await startWith({ before: { root: VIDEOS, media: NAS }, after: before }), stays);
+renameSync(`${NAS}.away`, NAS);
+running = await serve();
+
+// ── killed at every step, again and again ────────────────────────────────────
+
+await running.stop();
+const places = [{ root: VIDEOS, media: NAS }, before];
 let steps = 0;
 for (let wasKilled = true; wasKilled; steps += 1) {
   const [from, to] = [places[steps % 2]!, places[(steps + 1) % 2]!];
@@ -276,7 +305,38 @@ assert.deepEqual((await storage()).projects, null);
 
 const OTHER = join(Disk, 'Other');
 mkdirSync(OTHER);
-await moveTo({ projects: { folder: 'Disk', path: 'Other' } });
+const there = inFolder(join(OTHER, 'CTD Edit Studio'));
+await running.stop();
+// Everything was copied, and then the power failed. Now the disk is away, and only the folder it is mounted on is there.
+const onNas = { root: OWN, media: join(OTHER, 'CTD Edit Studio media') };
+const copy = { from: join(OTHER, '.moving-media'), to: onNas.media };
+assert.deepEqual(await startWith({ before, after: onNas, state: 'publishing', prepared: [copy] }), stays);
+assert.deepEqual(lookAt(), before);
+// The same before anything was copied.
+assert.deepEqual(await startWith({ before, after: there, disks: { root: OTHER, media: OTHER } }), stays);
+assert.deepEqual([lookAt(), readdirSync(OTHER)], [before, []]);
+// Another start is doing this very move. Its half copy is not in the way.
+{
+  const id = randomUUID();
+  const half = join(there.root, `.moving-${id}`, 'half');
+  mkdirSync(join(half, '..'), { recursive: true });
+  writeFileSync(half, 'x');
+  const lock = new DatabaseSync(join(OWN, 'headless/service.lock'));
+  lock.exec('BEGIN EXCLUSIVE');
+  assert.deepEqual(await startWith({ id, before, after: there }), { status: 1, state: 'queued', error: undefined });
+  lock.close();
+  assert(existsSync(half), 'the copy of another start was deleted');
+  rmSync(there.root, { recursive: true });
+}
+
+// Whoever asked has closed the page before the answer. The service must start again all the same.
+running = await serve({ SLOW_NOTE: '1' });
+const leaving = new AbortController();
+const asked = ask(SERVER_STORAGE_PATH, { projects: { folder: 'Disk', path: 'Other' }, media: null }, leaving.signal).catch(() => 'left');
+while (!readdirSync(OWN).some((name) => name.startsWith('pending-move.json.'))) await delay(20);
+leaving.abort();
+assert.equal(await asked, 'left');
+assert.deepEqual(await Promise.race([running.ended, delay(30_000, 'still running')]), [RESTART_EXIT_CODE, null]);
 const other = new DatabaseSync(join(OWN, DATABASE));
 other.exec('BEGIN IMMEDIATE'); // Another program is still writing.
 const busy = await occ(SERVE.with(0, 'finish-move'));
@@ -304,12 +364,16 @@ running = await serve();
 await moveTo({ projects: { folder: 'Disk', path: 'Other' } });
 running = await serve();
 await running.stop();
+// What a bucket has is no part of a backup: files that come back may be gone there.
+const copies = join(there.root, 'headless/cloud-media.json');
+writeFileSync(copies, '{"bucket":"account/bucket","files":{"voice.wav":"8044-1"}}');
 const later = join(TEST_ROOT, 'later-backups');
 assert.equal((await occ(['backup', 'create', '--to', later])).status, 0);
 rmSync(join(OWN, 'plugins'), { recursive: true });
 rmSync(join(media(join(OTHER, 'CTD Edit Studio')), 'voice.wav'));
 const restored = await occ(['backup', 'restore', '--from', later, '--replace', '--keep-keys']);
 assert.equal(restored.status, 0, restored.err);
+assert(!existsSync(copies));
 assert(existsSync(join(OWN, 'plugins/look.json')) && !existsSync(join(OTHER, 'CTD Edit Studio/plugins')));
 running = await serve();
 await isWhole('after a restore');

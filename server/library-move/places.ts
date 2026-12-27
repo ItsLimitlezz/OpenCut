@@ -1,5 +1,5 @@
 // Where a server may keep its library: on its own disk, or in a folder that its operator approved for writing.
-import { lstat, mkdir, readdir, rename, rm, stat, statfs, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, rename, rm, stat, statfs, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -34,6 +34,14 @@ const NETWORK_DISKS: ReadonlySet<number> = new Set([
   0x786f4256, 0xbacbacbc, // the shared folders of VirtualBox and VMware
 ]);
 export const isNetworkDisk = (type: number) => NETWORK_DISKS.has(type >>> 0);
+
+/** Where the disk of each folder is mounted, or '' on a system that does not say it. */
+export async function disksOf({ root, media }: LibraryPlace): Promise<LibraryPlace> {
+  const mounts = (await readFile('/proc/self/mountinfo', 'utf8').catch(() => '')).split('\n').flatMap((line) => line.split(' ')[4] ?? [])
+    .map((path) => path.replace(/\\(\d{3})/g, (_, code: string) => String.fromCharCode(parseInt(code, 8))));
+  const diskOf = (path: string) => mounts.filter((mount) => isPathInside(mount, path)).reduce((a, b) => (b.length > a.length ? b : a), '');
+  return { root: diskOf(root), media: diskOf(media) };
+}
 
 /** The folder of a server that has moved nothing. */
 export const ownRoot = () => process.env[DEFAULT_DATA_DIR_ENV]?.trim() || join(homedir(), '.openchatcut');

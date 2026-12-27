@@ -479,7 +479,7 @@ The places are those that are [approved](#approve-folders-of-the-server). If the
 
 In *Settings*, *Storage*, *Cloudflare R2*, an admin can enter a bucket and test it. From then on, the server copies everything in its media folder there in the background, within a minute or so: what people upload, what is generated, and what is converted. If a file is missing on the server, it is fetched from the bucket when somebody needs it. The keys are stored on the server, and no browser gets to see them.
 
-This does not replace a backup. Not in the bucket are the projects, the accounts, finished exports, originals that only the import folder has, and files over 5 GB. What is deleted on the server stays in the bucket, so clean it up there from time to time. Use a bucket for this server alone.
+This does not replace a backup. Not in the bucket are the projects, the accounts, finished exports, originals that only the import folder has, and files over 5 GB. When the server deletes a media file, it deletes the copy in the bucket too. What somebody deletes by hand in the media folder stays there. Use a bucket for this server alone.
 
 ## Free space on the disk
 

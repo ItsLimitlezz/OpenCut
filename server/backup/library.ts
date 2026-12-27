@@ -7,6 +7,7 @@
 //   Without it they show as interrupted; with it, they would send their paid requests again.
 // - yt-dlp in the folder "tools", which is downloaded again when it is needed.
 // - Files that were being written, and the previews of media, which are made again.
+// - Which media the R2 bucket has. A file that a restore brings back may be deleted there, so all are copied again.
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -67,8 +68,8 @@ async function filesBelow(root: string, folder: string, isLeftOut: (path: string
   return found.flat();
 }
 
-/** The lock and the logs of the service, and the folders of jobs beside their inputs. */
-const LEFT_OUT = /^headless\/(?:service\.lock[^/]*|logs|job-inputs\/[^/]+\/[^/]+(?<!\.json))$/;
+/** The lock and the logs of the service, what the bucket has, and the folders of jobs beside their inputs. */
+const LEFT_OUT = /^headless\/(?:service\.lock[^/]*|logs|cloud-media\.json|job-inputs\/[^/]+\/[^/]+(?<!\.json))$/;
 const RECORD = /^headless\/[^/]+\/[^/]+\/[^/]+\.json$/;
 
 export interface ServiceFiles {
