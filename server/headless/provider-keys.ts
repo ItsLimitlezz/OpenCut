@@ -9,13 +9,16 @@ const PLACES: ReadonlySet<string> = new Set(['AGENT_IMPORT_ROOTS', 'MEDIA_DIR', 
 export const MODEL_PRICES = 'AGENT_MODEL_PRICES';
 export const isProviderSetting = (name: string) => !PLACES.has(name) && !name.startsWith('R2_');
 
-const providerSettings = (values: Record<string, string>): Record<string, string> => (
-  Object.fromEntries(KEY_NAMES.filter(isProviderSetting).flatMap((name) => (values[name] ? [[name, values[name]]] : [])))
+/** What an administrator may change in the web editor: also the R2 bucket for a second copy of the media. */
+export const isWebSetting = (name: string) => !PLACES.has(name);
+
+const settingsIn = (values: Record<string, string>, isWanted: (name: string) => boolean): Record<string, string> => (
+  Object.fromEntries(KEY_NAMES.filter(isWanted).flatMap((name) => (values[name] ? [[name, values[name]]] : [])))
 );
 
-/** The provider settings that an administrator saved in the web editor. */
-export function savedProviderKeys(path = runtimeProfile().keystorePath): Record<string, string> {
-  return existsSync(path) ? providerSettings(parseEnvText(readFileSync(path, 'utf8'))) : {};
+/** What an administrator saved in the web editor. */
+export function savedSettings(path = runtimeProfile().keystorePath): Record<string, string> {
+  return existsSync(path) ? settingsIn(parseEnvText(readFileSync(path, 'utf8')), isWebSetting) : {};
 }
 
 function readLines(path: string): Record<string, string> {
@@ -37,7 +40,7 @@ export function loadModelPrices(path = process.env.OPENCHATCUT_PROVIDER_KEYS_FIL
  */
 export function loadProviderKeys(path = process.env.OPENCHATCUT_PROVIDER_KEYS_FILE): Record<string, string> {
   if (path === undefined) return {};
-  const keys = providerSettings(readLines(path));
+  const keys = settingsIn(readLines(path), isProviderSetting);
   if (!Object.keys(keys).length) {
     throw new Error('The provider keys file has none of the settings for providers. It needs lines such as LLM_ANTHROPIC_API_KEY=...');
   }

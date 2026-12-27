@@ -67,6 +67,23 @@ let_go() {
 go_back() {
   read -r phase previous backup format < "$state"
   docker image inspect "$previous" > /dev/null
+  if [ "$phase" = switching ] || [ "$phase" = settled ]; then
+    # If nobody can look, the next lines say so, once the service has stopped.
+    report=$(occ where --json 2> /dev/null) || report=
+    case "$report" in
+      *'"isMoving": true'*)
+        say 'The server is moving its files to another folder. Wait for the end of that, then run this again.'
+        exit 1
+        ;;
+      *'"isMoved": true'*)
+        docker image inspect --format '{{json .Config.Env}}' "$previous" | grep -q OPENCHATCUT_DEFAULT_DATA_DIR= || {
+          say 'The previous version only knows the own disk of the server, but the files are in another folder.' \
+            'In the web editor, choose "Use the server'"'"'s own disk" in Settings, Storage, and move them. Then run this again.'
+          exit 1
+        }
+        ;;
+    esac
+  fi
   trap 'say "$unfinished"' EXIT
   if [ "$phase" != returning ]; then
     compose stop server

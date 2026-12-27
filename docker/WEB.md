@@ -147,7 +147,7 @@ If both are equal, letter by letter, choose *Trust this server*. The app remembe
 - **Exports are made on the server.** You can close the window. The file waits for you, and for everybody else in the project, under *Export History*.
 - **Deleted projects** go to the *Trash* above the project list, where you can restore them. They stay there and keep their space on the disk.
 - **On a handheld or a phone** the editor has a layout for small screens, for touch or a controller. The desktop app of a handheld opens it when you [connect to the server](../HANDHELD.md#connect-to-a-server). In a browser it opens by itself on small touch screens; elsewhere add `/?ui=handheld` to the address. A controller is enough, also to log in: press A on a field, and a keyboard appears. Hold a phone sideways to edit. More in [OpenChatCut on a handheld](../HANDHELD.md#this-device-or-a-server).
-- **Language, colours and shortcuts** are yours alone, and each browser keeps its own.
+- **Language, colours, shortcuts and the size of the interface** are yours alone, and each browser keeps its own. The size is in the account menu at the top right. The layout for handhelds has none, because it fits itself to the screen.
 
 Drafts for JianYing and exports of single motion graphics are only in the desktop app.
 
@@ -232,7 +232,39 @@ nas:/volume1/media  /mnt/nas  nfs  nofail,_netdev  0  0
 - **After you unplugged a disk and plugged it in again,** use `occ_compose restart server`.
 - **Reading only** is ensured twice: by Docker, and by the server itself. If the NAS is mounted only after the server has started, Docker does not do its part until the next restart. To be sure in any case, mount the NAS with the option `ro`.
 
-`occ_compose` is defined under [Backups](#backups). The approvals are in the file `docker-compose.folders.yml`, which updates keep. The files in approved folders are not in your backups.
+`occ_compose` is defined under [Backups](#backups). The approvals are in the file `docker-compose.folders.yml`, which updates keep. The files in approved folders are not in your backups, except for what the server itself keeps there: see the next section.
+
+## Choose where the projects are
+
+At first everything is on the disk on which Docker keeps its volumes. An admin can move it to another disk of the server:
+
+1. [Approve a folder](#approve-folders-of-the-server) on that disk with `--writable`. The user with the number 1000 has to be allowed to write there: `sudo chown 1000 /mnt/big/OpenChatCut-data` for a new folder.
+2. In the editor, open *Settings*, *Storage*, *Default project location*. Choose the folder for the projects, and *Move files*.
+
+The server then restarts, copies everything, checks each copy, and only then uses the new folder. Until that is done, nobody can use the editor. The page shows how far it is and comes back by itself. Changes that somebody has not saved yet stay in that browser. Exports and other jobs have to end first. Machine keys, accounts and logins go along.
+
+- **It makes a folder of its own** with the name `OpenChatCut` in the one that you chose. Do not change anything in it. For the media it is `OpenChatCut-media`.
+- **The projects cannot be on a NAS** or anything else that is reached over the network, because the database could be damaged there. The server refuses that. It has to be a disk in the server or connected to it.
+- **The media can be on a NAS.** That is what people upload, what is generated, and what is converted for the browser. Choose a folder for the media only. Some shares cannot do what this needs (hard links, which many Windows shares lack), and then the server says so. If the NAS is slow, so is the editor.
+- **If something goes wrong,** such as a full disk or a power cut, everything stays as it was, or the server finishes the move at the next start. Settings says why a move did not happen.
+- **If the disk is missing when the server starts,** the server does not start, and says so in its log. It never begins with an empty library instead. Mount the disk, and it starts by itself. The same holds for the NAS with the media.
+- **The old files stay** as a second copy, and need their space until you delete them. In the volume of Docker they are in a folder whose name begins with `moved-`. Once everything works:
+
+  ```sh
+  occ_compose exec -T server sh -c 'ls -d ~/.openchatcut/moved-*'
+  occ_compose exec -T server sh -c 'rm -r ~/.openchatcut/moved-*'
+  ```
+
+  After a later move from an approved folder, look for `moved-…` in the `OpenChatCut` folder there, or for `OpenChatCut-media-moved-…` beside that of the media.
+- **To go back** to the disk of Docker, choose *Use the server's own disk*. Do that before you go back to a version of the program that is older than this function. `upgrade-headless.sh --rollback` reminds you.
+
+`folders.sh remove` refuses a folder as long as the server has its files there. Backups go on as before, with the same commands. If you have set `OPENCHATCUT_DATA_DIR` or `MEDIA_DIR` yourself, that counts, and Settings cannot change it.
+
+### A copy of the media in the cloud
+
+In *Settings*, *Storage*, *Cloudflare R2*, an admin can enter a bucket and test it. From then on, the server copies everything in its media folder there in the background, within a minute or so: what people upload, what is generated, and what is converted. If a file is missing on the server, it is fetched from the bucket when somebody needs it. The keys are stored on the server, and no browser gets to see them.
+
+This does not replace a backup. Not in the bucket are the projects, the accounts, finished exports, originals that only the import folder has, and files over 5 GB. What is deleted on the server stays in the bucket, so clean it up there from time to time. Use a bucket for this server alone.
 
 ## Update
 
@@ -305,6 +337,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 | *Update server* says that I have to run something first | The helper does not run: `systemctl --user status openchatcut-update`, or [start it](#with-a-button-in-the-editor). |
 | The installer says `error while creating mount source path` or `not a shared or slave mount` | An approved folder is gone or cannot be opened. Mount its disk again, or take it away with `./docker/folders.sh remove`, and run the installer again. |
 | A folder is "Not reachable now" | Is its disk or NAS mounted? `ls` on the server shows it. If it is, use `occ_compose restart server`. If that does not help, the user with the number 1000 may not open it. |
+| After a move of the files, the server does not start again | `occ_compose logs --tail 50 server` says what is missing, usually a disk that is not mounted. |
 | `502` | The service is starting or has stopped. `occ_server status` says what is wrong, and `occ_compose logs --tail 50 server` shows its last messages. |
 | The link to choose a password has expired or was used | `occ_server user reset <login>` prints a new one. |
 | An empty page, or an error about SSL, at another address of the server | The editor answers only at the address in `.env`. Use that one. |

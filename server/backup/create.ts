@@ -18,7 +18,7 @@ import { copyDatabase, pinDatabase } from '../storage/sqlite-copy.ts';
 import { readAuthoritativeImportReceipt, RECEIPT_PHASE } from '../storage/sqlite-migration.ts';
 import { assertNoUnfinishedRestore } from '../storage/unfinished-restore.ts';
 import { accountsPath, copyAccounts } from '../web/accounts.ts';
-import { ACCOUNTS, areaFolder, DATABASE, extraFiles, libraryMedia, type LibraryMedia, readServiceFiles, recordKey, secretFiles, type ServiceFiles } from './library.ts';
+import { ACCOUNTS, areaFolder, DATABASE, extraFiles, folderOf, libraryMedia, type LibraryMedia, readServiceFiles, recordKey, secretFiles, type ServiceFiles } from './library.ts';
 import type { BackupFile, Manifest, Original } from './manifest.ts';
 import { type FileState, openRepository, type Repository } from './repository.ts';
 
@@ -210,7 +210,7 @@ export async function createBackup({ to, withOriginals }: BackupRequest): Promis
       files.push({ area, path, ...await repository.putText(text), mode: 0o600, mtimeMs: createdAt });
     }
     for (const path of await extraFiles()) {
-      const file = await storer.store(recordKey('library', path), join(rootDir, path));
+      const file = await storer.store(recordKey('library', path), join(folderOf(path), path));
       if (file) files.push({ area: 'library', path, ...stateOf(file) });
     }
     for (const [name, path] of media.files) {

@@ -21,6 +21,7 @@ import script from './script';
 import settings from './settings';
 import timeline from './timeline';
 import hostedFolders from './hostedFolders';
+import hostedStorage from './hostedStorage';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
 import topbar from './topbar';
@@ -30,5 +31,5 @@ export const TH: Record<string, string> = Object.assign(
   {}, hostedSession,
   agentRuns, audio, captions, chat, components, editor, exportPanel, fx, generate,
   handheld, library, media, progress, review, script, settings, timeline, topbar, transcript,
-  localModels, mcpGuide, hostedFolders, hostedTransfer, serverConnection,
+  localModels, mcpGuide, hostedFolders, hostedStorage, hostedTransfer, serverConnection,
 );

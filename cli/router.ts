@@ -18,10 +18,15 @@ import { runTimelineCommand } from './commands/timeline.ts';
 import { runToolsCommand } from './commands/tools.ts';
 import { runWhereCommand } from './commands/where.ts';
 import { subLine } from './commands/common.ts';
+import { requireLibraryInPlace } from '../server/library-move/guard.ts';
+
+/** These say how it is about the library, or do not need it. */
+const WITHOUT_LIBRARY = new Set(['doctor', 'where', 'status', 'logs', 'mcp', 'finish-move']);
 
 export async function runCommand(commandLine: CommandLine): Promise<void> {
   const json = flagBoolean(commandLine, 'json');
   const [group, ...positionals] = commandLine.positionals;
+  if (group !== undefined && !WITHOUT_LIBRARY.has(group)) await requireLibraryInPlace();
   if (group === 'serve' || group === 'mcp') await loadServiceToken();
   // Local CLI operations must honor the same configured path limits as MCP.
   seedKeystore({});
@@ -31,6 +36,10 @@ export async function runCommand(commandLine: CommandLine): Promise<void> {
     case 'serve': {
       const { runServeCommand } = await import('./commands/serve.ts');
       return runServeCommand(subLine(commandLine, positionals), json);
+    }
+    case 'finish-move': {
+      const { runFinishMoveCommand } = await import('./commands/finish-move.ts');
+      return runFinishMoveCommand(commandLine);
     }
     case 'status': {
       const { runStatusCommand } = await import('./commands/status.ts');

@@ -16,7 +16,8 @@ export async function goToLogin(): Promise<void> {
   leaving.now = true;
   await activeSession()?.keepDraft();
   rememberPlace();
-  window.location.assign('/login');
+  // The editor may be drawn in a frame (pageScale.ts), and the login page refuses to be in one.
+  (window.top ?? window).location.assign('/login');
 }
 
 const SAVE_WAIT_MS = 5000;
@@ -49,6 +50,7 @@ export async function logOut(): Promise<void> {
   const form = document.createElement('form');
   form.method = 'post';
   form.action = '/logout';
+  form.target = '_top';
   document.body.append(form);
   form.submit();
   form.remove();

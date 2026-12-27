@@ -20,7 +20,7 @@ import { checkDatabase } from '../storage/sqlite-copy.ts';
 import { SQLITE_BUSY } from '../storage/sqlite-store.ts';
 import { restoreJournal } from '../storage/unfinished-restore.ts';
 import { accountsPath, hasAccounts } from '../web/accounts.ts';
-import { ACCOUNTS, areaFolder, DATABASE, EXTRAS, isInPlace, PUBLISHED, RUN_RECOVERY, secretFiles } from './library.ts';
+import { ACCOUNTS, areaFolder, DATABASE, EXTRAS, folderOf, isInPlace, PUBLISHED, RUN_RECOVERY, secretFiles, sharedFolder } from './library.ts';
 import type { BackupFile, Manifest, StoredObject } from './manifest.ts';
 import { openRepository, type Repository } from './repository.ts';
 import { finishInterruptedSwap, type Move, swapIn } from './swap.ts';
@@ -143,10 +143,11 @@ async function restoredText({ path }: BackupFile, text: string, now: number, med
 }
 const IS_CHANGED = new RegExp(`^(?:${PUBLISHED.replace('.', '\\.')}|headless/(?:jobs|job-inputs|${Object.keys(AGENT_RECORDS).join('|')})/[^/]+/[^/]+\\.json)$`);
 
-async function stageLibrary(repository: Repository, { files, mediaFolders }: Manifest, stage: Stage, now: number): Promise<{ readonly moves: Move[] } & Pick<RestoreReport, 'unfinishedJobs' | 'unfinishedRuns' | 'withdrawnRequests'>> {
+async function stageLibrary(repository: Repository, { files, mediaFolders }: Manifest, stage: Stage, shared: Stage, now: number): Promise<{ readonly moves: Move[] } & Pick<RestoreReport, 'unfinishedJobs' | 'unfinishedRuns' | 'withdrawnRequests'>> {
   const changed: string[] = [];
+  const stageFor = (path: string) => (folderOf(path) === stage.root ? stage : shared);
   for (const file of files.filter(({ area, path }) => area === 'library' && path !== ACCOUNTS)) {
-    const target = join(stage.folder, file.path);
+    const target = join(stageFor(file.path).folder, file.path);
     if (!IS_CHANGED.test(file.path)) {
       await repository.extract(file, target, file);
       continue;
@@ -173,7 +174,7 @@ async function stageLibrary(repository: Repository, { files, mediaFolders }: Man
   ];
   const count = (...kinds: string[]) => changed.filter((kind) => kinds.includes(kind)).length;
   return {
-    moves: names.map((name) => move(stage, name)),
+    moves: names.map((name) => move(stageFor(name), name)),
     unfinishedJobs: count('jobs'), unfinishedRuns: count('agent-runs'), withdrawnRequests: count('actions', 'questions'),
   };
 }
@@ -258,13 +259,13 @@ export async function restoreBackup({ from, id, replace, keepKeys }: RestoreRequ
     assertUnused(join(rootDir, DATABASE));
     const now = Date.now();
     const time = new Date(now).toISOString().replace(/[-:.]/g, '');
-    const [library, keys, media] = [rootDir, authDir, uploadDir()].map((root) => stageOf(root, time)) as [Stage, Stage, Stage];
-    const folders = [library.folder, keys.folder, media.folder];
+    const [library, keys, media, shared] = [rootDir, authDir, uploadDir(), sharedFolder()].map((root) => stageOf(root, time)) as [Stage, Stage, Stage, Stage];
+    const folders = [library.folder, keys.folder, media.folder, ...(shared.root === rootDir ? [] : [shared.folder])];
     const removeStaged = () => Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true })));
     await removeStaged(); // Left by a restore that was killed before it changed anything.
     try {
       for (const folder of folders) await mkdir(folder, { recursive: true, mode: 0o700 });
-      const { moves: libraryMoves, ...unfinished } = await stageLibrary(repository, manifest, library, now);
+      const { moves: libraryMoves, ...unfinished } = await stageLibrary(repository, manifest, library, shared, now);
       const { moves: keyMoves, revokedKeys } = await stageKeys(repository, manifest, keys, keepKeys, now);
       const { moves: mediaMoves, brokenOriginals } = await stageMedia(repository, manifest, media);
       const moves = [...mediaMoves, ...keyMoves, ...await stageAccounts(repository, manifest, keys), ...libraryMoves];
@@ -278,7 +279,7 @@ export async function restoreBackup({ from, id, replace, keepKeys }: RestoreRequ
         brokenOriginals,
         missing: manifest.missing,
         secrets: manifest.secrets.filter((name) => !present.has(name)),
-        replaced: [library, keys, media].map(({ aside }) => aside).filter((aside) => (
+        replaced: [...new Set([library, keys, media, shared].map(({ aside }) => aside))].filter((aside) => (
           moves.some((step) => isPathInside(aside, step.aside) && existsSync(step.to))
         )),
       };

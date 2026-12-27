@@ -19,6 +19,12 @@ const MIGRATIONS: readonly Migration[] = [];
 /** What this version reads and writes. */
 export const LIBRARY_FORMAT = MIGRATIONS.length + 1;
 
+/**
+ * The number in the empty database that stays where a library was before Settings moved it. Every version
+ * refuses it, also one from before that could be done, which would otherwise start an empty library there.
+ */
+export const MOVED_AWAY = 2 ** 31 - 1;
+
 const KEEP_COPIES = 3;
 
 /** A problem with the library as a whole. The message is for the person who runs OpenChatCut. */
@@ -49,6 +55,10 @@ export function libraryFormatAt(path: string): number | null {
 export function assertSupported(db: DatabaseSync, supported = LIBRARY_FORMAT): void {
   const format = libraryFormatOf(db);
   if (format <= supported) return;
+  if (format === MOVED_AWAY) {
+    throw new LibraryFormatError('The library that was in this folder has been moved to another one in the settings of the web editor. '
+      + 'OPENCHATCUT_DATA_DIR and --data-dir must not name the old folder.');
+  }
   throw new LibraryFormatError(
     `A newer version of OpenChatCut has upgraded this library to format ${format}, and this version only knows up to ${supported}. `
     + 'Nothing was changed. Use the newer version, or restore a backup from before its upgrade.',
