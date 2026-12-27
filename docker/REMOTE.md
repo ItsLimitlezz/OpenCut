@@ -115,6 +115,12 @@ occ remote import_assets --project "$project" --args "$(
 
 With several files, the command fails only if none of them can be imported. If some can, it ends with exit code 0, and `errors` and `unsupportedFiles` in the answer name the others. `duplicates` names files whose content the project already had.
 
+If the service has internet, a link works too: to a media file, or to the page of one video. That is a job, whose `output` names the new asset. Only import what you own or are allowed to use. More in [Import from a link](WEB.md#import-from-a-link).
+
+```sh
+occ remote import_assets --project "$project" --args '{"url":"https://www.youtube.com/watch?v=...","quality":"720p"}'
+```
+
 Put 36 frames of it on the timeline, starting at frame 18 of the source:
 
 ```sh
@@ -487,7 +493,7 @@ With `--json`, errors are JSON too, one object per line on stderr, with the erro
 | --- | --- |
 | `read` | Read projects, timelines, versions, proposals, approvals, questions, jobs and agent runs, look at frames, and download exports |
 | `create` | Create projects |
-| `import` | List the approved media roots and import files from them |
+| `import` | List the approved media roots, import files from them, and import from links if the service has internet |
 | `upload` | Upload files and import them |
 | `edit` | Change projects, start and cancel transcriptions, save, rename and delete caption looks, save and restore versions, delete the versions that this key saved |
 | `propose` | Propose edits |
@@ -501,7 +507,7 @@ What a key does not protect against:
 - **SSH access.** Anyone who can open a shell on the server as the service's account, or use Docker there, has the whole library without a key. A key limits what goes through the API and nothing else. For anyone else, use a [separate account](#an-account-for-the-api-only).
 - **Files in the media roots.** `import` shows everything in the approved roots and in the folders approved for the web editor, also with a key for one project. Keep other files out of them.
 - **Bad edits.** `edit` can empty a timeline, and enough edits push out the automatic versions. A revision is a short checksum: it catches every normal change, but a client with `edit` could build a cut on purpose that has the same revision as an older one. Use `propose` for anyone you want to check, and `save_version` before large changes.
-- **Load.** `upload` and `export` can fill the disk and keep the processor busy. `edit` can keep it busy for hours, with `start_transcription`. `read` can keep it busy too, with `render_frames`.
+- **Load.** `upload`, `import` and `export` can fill the disk and keep the processor busy. `edit` can keep it busy for hours, with `start_transcription`. `read` can keep it busy too, with `render_frames`.
 - **The log.** `operate` shows ids of all projects, names of media files and the errors of every client. Give it only to whoever looks after the service.
 - **Money for models.** `agent` can start runs that use up to the budget that they name. Set a limit in the account of the provider too.
 - **A copied token.** It works for whoever has it until it expires or is revoked.

@@ -15,8 +15,14 @@ if (!role) {
   process.exit();
 }
 
-registerHooks({ load: (url, context, next) => (
-  /\.(?:css|svg|png)(?:\?|$)/.test(url) ? { format: 'module', source: 'export default "";', shortCircuit: true } : next(url, context)) });
+/** Without a page to look at: styles, pictures, and the panels of the library, which need Vite. */
+const LEFT_OUT: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\.(?:css|svg|png)(?:\?|$)/, 'export default "";'], [/\/library\/LibraryPanel\.tsx$/, 'export const LibraryPanel = () => null;'],
+];
+registerHooks({ load: (url, context, next) => {
+  const source = LEFT_OUT.find(([name]) => name.test(url))?.[1];
+  return source === undefined ? next(url, context) : { format: 'module', source, shortCircuit: true };
+} });
 // Some stores are only made for the browser. Here everything is drawn once, so what they hold now will do.
 const react = createRequire(import.meta.url)('react') as typeof import('react');
 const { useSyncExternalStore } = react;
@@ -111,6 +117,18 @@ offers(menu, '导出历史', true);
 // Behind one button: the guide for this computer, or the keys of a server.
 const { loadMcpGuideDialog } = await import('../components/settings/mcpGuideLoader');
 assert.equal((await loadMcpGuideDialog()).McpGuideDialog.name, own ? 'McpGuideDialog' : 'HostedAgents');
+
+// Links are downloaded by the server, which does that for its admins only. Drives are those of this computer.
+const { LibrarySheet } = await import('../handheld/sheets/LibrarySheet');
+const mediaSheet = buttons(createElement(LibrarySheet, {
+  panel: {}, sheets: { sheet: 'media', libraryTab: '我的素材', libraryMounted: true, setLibraryTab() {}, close() {} },
+} as unknown as Parameters<typeof LibrarySheet>[0]));
+offers(mediaSheet, '从链接导入', own || isAdmin);
+const { NetworkImportDialog } = await import('../media/NetworkImportDialog');
+const importDialog = (pick?: () => void) => buttons(createElement(NetworkImportDialog, { close() {}, receive() {}, importRecord: nothing, pick }));
+offers(importDialog(), '继续', true);
+offers(importDialog(), '选择文件', false);
+offers(importDialog(() => undefined), '选择文件', true);
 
 const { TranscriptPanel } = await import('../transcript/TranscriptPanel');
 const clip = { id: 'c1', kind: 'audio', track: 'track_a1', name: 'Voice', src: '/media/uploads/a.wav', startFrame: 0, durationInFrames: 90 };

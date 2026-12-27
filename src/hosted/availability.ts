@@ -11,6 +11,9 @@ export const mayUseProviders = (): boolean => hostedPage()?.user.isAdmin ?? true
 export const offersSettings = (category: string): boolean => (
   onOwnMachine() || category !== 'interface' || getUiMode() === 'desktop');
 
+/** Downloading from the internet. On a server the server does it, for its admins. */
+export const mayImportLinks = (): boolean => hostedPage()?.user.isAdmin ?? true;
+
 /** The project that is open, from the address of the page. */
 export function openProjectId(): string {
   const id = /^#\/editor\/([^/?]+)/.exec(globalThis.location?.hash ?? '')?.[1];

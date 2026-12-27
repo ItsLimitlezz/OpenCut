@@ -6,9 +6,10 @@ import type { MediaAsset } from '../../editor/types';
 import { safeSourceFilename } from '../../media/sourceFilename';
 import { fallbackDuration, isHttpUrl, nameFromUrl, probeUrl, sniffKind, type PoolKind } from './stock-url-utils';
 import type { ProbeResult } from '../../../shared/media-probe';
+import { isLinkProblem, isLinkQuality, type LinkQuality } from '../../../shared/link-import';
 
 // Stock and URL ingest tools:
-// - download_media — url | url[] → local uploads + media pool
+// - download_media — url | url[] → local uploads + media pool; also the page of a video (YouTube …), through yt-dlp
 // - push_asset — filePath | filePath[] (public http URL)
 // - import_url_asset — legacy alias → push_asset
 // - search_stock_media — Pexels/Pixabay/Unsplash/Freesound proxy
@@ -66,6 +67,9 @@ interface ImportUrlResponse {
   code?: string;
   /** Measured by the server's ffprobe at import time; absent for files ffprobe does not judge (svg, …). */
   probe?: ProbeResult;
+  /** Only for the page of a video. */
+  title?: string;
+  sourcePage?: string;
 }
 
 type Materialized = {
@@ -76,6 +80,8 @@ type Materialized = {
   /** The URL can never become a playable asset: unreachable host, 4xx/5xx, or bytes that are not media. */
   failed?: boolean;
   probe?: ProbeResult;
+  title?: string;
+  sourcePage?: string;
 };
 
 /**
@@ -84,19 +90,22 @@ type Materialized = {
  * still play it. An unreachable host or an origin that answered 4xx/5xx is a failure:
  * the preview could not load it either, and export would fail on a missing source.
  */
-async function materializeUrl(url: string): Promise<Materialized> {
+async function materializeUrl(url: string, quality: LinkQuality, signal?: AbortSignal): Promise<Materialized> {
   try {
     const res = await fetch('/api/import-url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, quality }),
+      signal,
     });
     const body = (await res.json().catch(() => ({}))) as ImportUrlResponse;
     if (body.ok && typeof body.path === 'string' && body.path.startsWith('/media/')) {
-      return { src: body.path, filename: body.filename, local: true, probe: body.probe };
+      return { src: body.path, filename: body.filename, local: true, probe: body.probe, title: body.title, sourcePage: body.sourcePage };
     }
     const err = body.error ?? `import-url status ${res.status}`;
-    if (body.code === 'upstream_unreachable' || body.code === 'not_media') {
+    // What yt-dlp could not get from a page never plays from that address either. A refusal of the server
+    // itself, such as a file over the limit, has another status and may still stream.
+    if (body.code === 'upstream_unreachable' || body.code === 'not_media' || (res.ok && isLinkProblem(body.code))) {
       return { src: url, local: false, note: err, failed: true };
     }
     if (body.code === 'upstream_http') {
@@ -104,6 +113,7 @@ async function materializeUrl(url: string): Promise<Materialized> {
     }
     return { src: url, local: false, note: `remote src (import-url: ${err})` };
   } catch (e) {
+    signal?.throwIfAborted();
     return {
       src: url,
       local: false,
@@ -117,6 +127,8 @@ type BatchRow =
     success: true; assetId: string; name: string; type: string; src: string; local: boolean; note?: string;
     /** Measured by the local ffprobe at import time — the agent does not need a probe_media call for this file. */
     probe?: ProbeResult;
+    /** The page that the video came from. */
+    sourcePage?: string;
   }
   | { success: false; error: string; url?: string };
 
@@ -152,6 +164,8 @@ async function registerMediaUrl(
     height?: number;
     properties?: unknown;
     forceRemote?: boolean;
+    quality?: LinkQuality;
+    signal?: AbortSignal;
   },
   ctx: AgentContext,
 ): Promise<BatchRow> {
@@ -159,15 +173,9 @@ async function registerMediaUrl(
     return { success: false, error: 'must be a public http(s) URL (local paths not accepted)', url };
   }
 
-  const kind = mapTypeToKind(opts.type, url);
-  if (!kind) {
-    return {
-      success: false,
-      error: opts.type === 'effect' || opts.type === 'transition'
-        ? `type=${opts.type} is not an OpenChatCut media-pool asset`
-        : '无法从 URL 识别媒体类型，请传 type: video|image|audio|gif|svg|motion-graphic',
-      url,
-    };
+  const expected = mapTypeToKind(opts.type, url);
+  if (!expected && (opts.type === 'effect' || opts.type === 'transition')) {
+    return { success: false, error: `type=${opts.type} is not an OpenChatCut media-pool asset`, url };
   }
 
   const fps = ctx.getState().fps;
@@ -176,15 +184,31 @@ async function registerMediaUrl(
   let note: string | undefined;
   let filename: string | undefined;
   let probe: ProbeResult | undefined;
+  let title: string | undefined;
+  let sourcePage: string | undefined;
 
-  if (kind !== 'motion-graphic' && !opts.forceRemote) {
-    const mat = await materializeUrl(url);
+  if (expected !== 'motion-graphic' && !opts.forceRemote) {
+    const mat = await materializeUrl(url, opts.quality ?? (opts.type === 'audio' ? 'audio' : '1080p'), opts.signal);
     if (mat.failed) return { success: false, error: mat.note ?? `无法连接到 ${url}`, url };
-    src = mat.src;
-    local = mat.local;
-    note = mat.note;
-    filename = mat.filename;
-    probe = mat.probe;
+    ({ src, local, note, filename, probe, title, sourcePage } = mat);
+  }
+  // Only the file itself tells what the page of a video, or an address without an extension, has given.
+  const kind = sourcePage || !expected ? sniffKind(src) : expected;
+  if (!kind) {
+    const hint = '无法从 URL 识别媒体类型，请传 type: video|image|audio|gif|svg|motion-graphic';
+    return { success: false, error: note ? `${hint} (${note})` : hint, url };
+  }
+  if (sourcePage && kind === 'video') {
+    // Above 1080p the sites have formats that not every browser and export can read.
+    try {
+      const { normalizeUploadedVideo } = await import('../../media/upload');
+      const ready = await normalizeUploadedVideo(src);
+      src = ready.src;
+      opts.width ??= ready.width;
+      opts.height ??= ready.height;
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error), url };
+    }
   }
   if (probe) {
     if (opts.width == null && probe.width) opts.width = probe.width;
@@ -214,12 +238,13 @@ async function registerMediaUrl(
   }
 
   const sourceFilename = safeSourceFilename(filename) ?? nameFromUrl(url);
-  const displayName = opts.name?.trim() || sourceFilename;
+  const displayName = opts.name?.trim() || title || sourceFilename;
 
   const asset: MediaAsset = {
     id: newId(),
     name: displayName,
     sourceFilename,
+    ...(sourcePage ? { sourcePage } : {}),
     kind,
     src,
     durationInFrames,
@@ -248,20 +273,23 @@ async function registerMediaUrl(
     local,
     note,
     probe,
+    ...(sourcePage ? { sourcePage } : {}),
   };
 }
 
-async function execDownloadMedia(args: Args, ctx: AgentContext): Promise<unknown> {
+async function execDownloadMedia(args: Args, ctx: AgentContext, signal?: AbortSignal): Promise<unknown> {
   const urls = normalizeUrlList(args.url);
   if (!urls.length) return { error: 'url is required (string or array)' };
 
   const batchName = urls.length === 1 && typeof args.name === 'string' ? args.name : undefined;
   const type = typeof args.type === 'string' ? args.type : undefined;
 
-  return batchEnvelope(await serialBatch(urls, (url) => registerMediaUrl(url, { name: batchName, type }, ctx)));
+  const quality = isLinkQuality(args.quality) ? args.quality : undefined;
+
+  return batchEnvelope(await serialBatch(urls, (url) => registerMediaUrl(url, { name: batchName, type, quality, signal }, ctx)));
 }
 
-async function execPushAsset(args: Args, ctx: AgentContext): Promise<unknown> {
+async function execPushAsset(args: Args, ctx: AgentContext, signal?: AbortSignal): Promise<unknown> {
   const urls = normalizeUrlList(args.filePath);
   if (!urls.length) return { error: 'filePath is required (public http(s) URL or array)' };
 
@@ -281,10 +309,11 @@ async function execPushAsset(args: Args, ctx: AgentContext): Promise<unknown> {
     width,
     height,
     properties,
+    signal,
   }, ctx)));
 }
 
-async function execImportUrlAsset(args: Args, ctx: AgentContext): Promise<unknown> {
+async function execImportUrlAsset(args: Args, ctx: AgentContext, signal?: AbortSignal): Promise<unknown> {
   // Legacy single-asset shape for old prompts / checks
   const url = String(args.url ?? '').trim();
   const kind = args.kind === 'video' || args.kind === 'image' || args.kind === 'audio'
@@ -296,7 +325,7 @@ async function execImportUrlAsset(args: Args, ctx: AgentContext): Promise<unknow
     filePath: url,
     name,
     type: kind,
-  }, ctx) as { failed: number; succeeded: number; results: BatchRow[] };
+  }, ctx, signal) as { failed: number; succeeded: number; results: BatchRow[] };
 
   const first = pushed.results?.[0];
   if (!first) return { error: 'import failed' };
@@ -363,9 +392,9 @@ async function execSearchStockMedia(args: Args, signal?: AbortSignal): Promise<u
 }
 
 export async function execStockTool(name: string, args: Args, ctx: AgentContext, harness?: HarnessToolExecutionContext): Promise<unknown> {
-  if (name === 'download_media') return execDownloadMedia(args, ctx);
-  if (name === 'push_asset') return execPushAsset(args, ctx);
-  if (name === 'import_url_asset') return execImportUrlAsset(args, ctx);
+  if (name === 'download_media') return execDownloadMedia(args, ctx, harness?.signal);
+  if (name === 'push_asset') return execPushAsset(args, ctx, harness?.signal);
+  if (name === 'import_url_asset') return execImportUrlAsset(args, ctx, harness?.signal);
   if (name === 'search_stock_media') return execSearchStockMedia(args, harness?.signal);
   return { error: `unknown tool ${name}` };
 }

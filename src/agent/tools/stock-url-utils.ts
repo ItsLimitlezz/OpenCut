@@ -13,7 +13,7 @@ const PROBE_TIMEOUT_MS = 8000;
 const EXT_KIND: Record<string, MediaAsset['kind']> = {
   mp4: 'video', mov: 'video', webm: 'video', m4v: 'video', avi: 'video',
   jpg: 'image', jpeg: 'image', png: 'image', gif: 'image', webp: 'image', svg: 'image', avif: 'image',
-  mp3: 'audio', wav: 'audio', m4a: 'audio', aac: 'audio', ogg: 'audio', flac: 'audio',
+  mp3: 'audio', wav: 'audio', m4a: 'audio', aac: 'audio', ogg: 'audio', opus: 'audio', flac: 'audio',
 };
 
 export function sniffKind(url: string): PoolKind | null {

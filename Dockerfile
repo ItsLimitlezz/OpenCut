@@ -81,6 +81,15 @@ COPY scripts/sync-google-fonts.mjs scripts/google-fonts.sha256 scripts/sync-whis
 RUN node scripts/sync-google-fonts.mjs /image/app/desktop-dist/remotion-bundle/fonts/google \
   && find /image -exec touch --no-dereference --date=2020-01-01 {} +
 
+# The program that reads the pages of videos, for "Import from a link". Its version and checksums are in
+# shared/yt-dlp-release.ts. It runs the scripts of YouTube with the Node of this image.
+FROM ${NODE_IMAGE} AS yt-dlp
+WORKDIR /sync
+COPY shared/yt-dlp-release.ts shared/
+COPY scripts/sync-yt-dlp.mjs scripts/sync-whisper-cli.mjs scripts/whisper-darwin.mjs scripts/
+RUN node scripts/sync-yt-dlp.mjs /image/app/bin/yt-dlp \
+  && find /image -exec touch --no-dereference --date=2020-01-01 {} +
+
 # The browser that renders, while the build still has network access.
 FROM dependencies AS chromium
 RUN node --input-type=module -e "import {ensureBrowser} from '@remotion/renderer'; await ensureBrowser({logLevel:'error'})" \
@@ -142,6 +151,7 @@ ARG ASR_MODEL=small
 ENV PATH="/app/cli-dist:${PATH}" \
     OPENCHATCUT_ASR_MODEL=$ASR_MODEL \
     OPENCHATCUT_ASR_MODEL_DIR=/app/asr-models \
+    OPENCHATCUT_YTDLP_BUILTIN=/app/bin/yt-dlp \
     OPENCHATCUT_DEFAULT_DATA_DIR=/home/node/.openchatcut \
     OPENCHATCUT_SETTINGS_FILE=/home/node/.openchatcut/settings.env \
     AGENT_IMPORT_ROOTS=/import \
@@ -153,6 +163,7 @@ COPY --link --from=chromium --chown=1000:1000 /app/image/ /
 # Outside the library, whose volume would hide it.
 COPY --link --from=speech-model --chown=1000:1000 /image/ /
 COPY --link --from=recognition --chown=1000:1000 /app/image/ /
+COPY --link --from=yt-dlp --chown=1000:1000 /image/ /
 COPY --link --from=renderer --chown=1000:1000 /app/image/ /
 COPY --link --from=google-fonts --chown=1000:1000 /image/ /
 COPY --link --chown=1000:1000 assets/ assets/
@@ -198,6 +209,7 @@ CMD ["serve"]
 
 FROM dependencies AS web
 COPY --chown=node:node . .
+COPY --from=yt-dlp --chown=node:node /image/app/bin/yt-dlp bin/yt-dlp
 
 # Provision the pinned runtime assets that `npm run dev` would fetch on first start
 # (MediaPipe models, whisper.cpp CLI), check the generated tool catalog, and pre-fetch
@@ -210,6 +222,7 @@ RUN npm run sync:mediapipe \
     || echo "warning: Remotion headless Chromium was not pre-fetched; it downloads on first export")
 
 ENV BROWSER=none \
+    OPENCHATCUT_YTDLP_BUILTIN=/app/bin/yt-dlp \
     OPENCHATCUT_DATA_DIR=/home/node/.openchatcut \
     OPENCHATCUT_SETTINGS_FILE=/home/node/.openchatcut/settings.env \
     OPENCHATCUT_PORT=5199 \

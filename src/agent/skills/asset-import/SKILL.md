@@ -17,6 +17,8 @@ The agent cannot read the user's filesystem. If the user gives you a `/Users/...
 
 Use `download_media` with a single URL or a batch array. The server fetches, stores under `/media/uploads/`, and registers pool assets. Prefer this for stock/web media the user pointed at. After download, the asset behaves like any other media-pool asset.
 
+The page of one video works too (YouTube and many other sites): `download_media` fetches the video with yt-dlp, names the asset after its title and keeps the page as `sourcePage`. `quality` is `best`, `1080p` (default), `720p` or `audio` for only the sound. Use it only for videos that the user owns or is allowed to use; ask when that is unclear. Pages that need a login, playlists and live streams fail with the reason. When the error says that yt-dlp needs an update, ask the user to press "Update yt-dlp" in the import dialog (media panel → 更多操作 → 从链接导入 on a server, 链接、NAS、SMB 与云盘 elsewhere), then try again.
+
 ## Path 3 — external host transfer
 
 Call `import_media` with `{"action":"create_session", "assetType":..., "filename":..., "contentType":..., "size":...}`. It returns one short-lived upload slot bound to the current project, session, asset identity, basename, `POST`, MIME type, and exact byte count. A host-side script may upload to that exact URL with the declared headers. The agent sandbox cannot reach the user's localhost, so do not attempt the transfer from `run_code`.

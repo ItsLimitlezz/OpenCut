@@ -35,6 +35,8 @@ export interface MediaAsset extends TranscriptCarrier {
   readonly sourceFilename?: string;
   /** Desktop-only absolute source path used for NLE relinking; absent on web/mobile/generated media. */
   readonly originalFilePath?: string;
+  /** Address of the web page that the media came from ("Import from a link"), for people who look for its author or licence. */
+  readonly sourcePage?: string;
   kind: MediaAssetKind;
   src: string; // same-origin path under /media/uploads
   durationInFrames: number;

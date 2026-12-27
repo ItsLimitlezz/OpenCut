@@ -7,6 +7,11 @@ export interface MobileUploadRecord {
   bytes: number;
   path: string;
   createdAt: number;
+  /** Only of a file from a link: its hash, the title of the video, the page it came from, and where it goes. */
+  contentHash?: string;
+  title?: string;
+  sourcePage?: string;
+  folderId?: string;
 }
 
 export interface MobileUploadSession {
