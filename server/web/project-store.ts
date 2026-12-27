@@ -4,7 +4,7 @@
 import type { ServerResponse } from 'node:http';
 import type { ProjectStoreRequest, ProjectStoreResponse } from '../../shared/project-store-transport.ts';
 import { isProjectStoreRequest, projectIdFromProjectStoreKey } from '../../shared/project-store-validation.ts';
-import { purgeRunRecoveryForProject, purgeRunRecoveryOtherGenerations } from '../agent-runs/run-recovery-runtime.ts';
+import { purgeRunRecoveryOtherGenerations } from '../agent-runs/run-recovery-runtime.ts';
 import { listExternalProjects } from '../external-agent/projects.ts';
 import { ApiError, type Scope } from '../headless/contract.ts';
 import { AgentSessionClearBlockedError } from '../plugins/project-store-agent-session.ts';
@@ -14,6 +14,7 @@ import { executeProjectStoreRequest } from '../project-store-transport.ts';
 import { hybridSearch } from '../storage/hybrid-search.ts';
 import { searchContent } from '../storage/fulltext-search.ts';
 import { ROLE_SCOPES, type WebCall, type WebUser } from './contract.ts';
+import { purgeFor } from './trash.ts';
 
 const PREFIX = '/api/project-store';
 const NOT_FOUND = { found: false } as const;
@@ -54,11 +55,9 @@ function requireProject({ accounts, session }: WebCall, projectId: string, scope
 }
 
 /** For writes: something stored for a project that is gone would stay forever. */
-async function requireExisting(call: WebCall, projectId: string, scope: Scope): Promise<{ readonly isTrashed: boolean }> {
+async function requireExisting(call: WebCall, projectId: string, scope: Scope): Promise<void> {
   requireProject(call, projectId, scope);
-  const project = (await listExternalProjects(true)).find(({ id }) => id === projectId);
-  if (!project) throw new ApiError('not_found', `No project ${projectId}.`);
-  return { isTrashed: project.deletedAt !== undefined };
+  if (!(await listExternalProjects(true)).some(({ id }) => id === projectId)) throw new ApiError('not_found', `No project ${projectId}.`);
 }
 
 type Kind =
@@ -179,16 +178,6 @@ async function rotate(call: WebCall, request: Extract<ProjectStoreRequest, { ope
   return result;
 }
 
-async function purge(call: WebCall, projectId: string): Promise<unknown> {
-  const { isTrashed } = await requireExisting(call, projectId, 'review');
-  // Somebody may be working in it: from the trash it is gone for them first.
-  if (!isTrashed) throw new ApiError('conflict', 'Move the project to the trash before you delete it for good.');
-  purgeRunRecoveryForProject(projectId);
-  const result = await executeProjectStoreRequest({ operation: 'purge-project', projectId });
-  call.accounts.forgetProject(projectId);
-  return result;
-}
-
 /** The index of the text has everybody's projects, and the chats that the operator had on the machine itself. */
 function search(call: WebCall, path: string): unknown {
   const { url, body = {}, session: { user } } = call;
@@ -223,7 +212,8 @@ async function answer(call: WebCall): Promise<unknown> {
     case 'agent-session-rotate':
       return rotate(call, request);
     case 'purge-project':
-      return purge(call, request.projectId);
+      await purgeFor(call, request.projectId);
+      return { ok: true };
     case 'agent-runtime-write':
     case 'agent-run-lease':
       requireAdmin(call);

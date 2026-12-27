@@ -24,6 +24,7 @@ import script from './script';
 import settings from './settings';
 import timeline from './timeline';
 import hostedExports from './hostedExports';
+import hostedCleanup from './hostedCleanup';
 import hostedFolders from './hostedFolders';
 import hostedStorage from './hostedStorage';
 import hostedTransfer from './hostedTransfer';
@@ -38,4 +39,5 @@ export const EN: Record<string, string> = Object.assign(
   handheld, library, media, messages, products, progress, review, script, settings, timeline, toolErrors, topbar, transcript,
   hostedFolders, hostedStorage, hostedTransfer, serverConnection,
   hostedExports,
+  hostedCleanup,
 );

@@ -5,6 +5,8 @@
 // (Including soft deletion, which can be restored and counted as a reference) Find out the reference set and delete it after confirmation.
 // Disk deletion goes through DELETE /upload (single segment security name on the server side); IDB media cache is cleared synchronously.
 // R2 cloud objects are deliberately not moved: local deletion is reversible (it can still be retrieved when returning to the source).
+import { MEDIA_CLEANUP_PATH, type MediaCleanupResult, type UnusedMedia } from '../../shared/hosted-editor';
+import { callRoute } from '../hosted/headlessClient';
 import { hostedPage } from '../hosted/hostedMode';
 import { deleteMediaBlob } from './mediaBlobStore';
 import { listPacks } from '../plugins/store';
@@ -18,6 +20,8 @@ export interface UploadFileInfo {
   name: string;
   bytes: number;
   mtimeMs: number;
+  /** On a server: only the name of a file elsewhere. */
+  isReference?: boolean;
 }
 export interface UnreferencedSourceCandidate extends UploadFileInfo {
   kind: 'unreferenced-source';
@@ -82,6 +86,18 @@ export async function deleteUploadFile(name: string): Promise<boolean> {
   return res.ok;
 }
 
+/** Delete what the person confirmed. A server looks again and keeps what is in use by now. */
+export async function deleteUploadFiles(names: readonly string[]): Promise<{ deleted: number; kept: number; failed: number }> {
+  if (hostedPage()) {
+    const result = await callRoute<MediaCleanupResult>(MEDIA_CLEANUP_PATH, { body: { names } });
+    await Promise.all(names.map((name) => deleteMediaBlob(MEDIA_PREFIX + name).catch(() => {})));
+    return result;
+  }
+  let deleted = 0;
+  for (const name of names) if (await deleteUploadFile(name).catch(() => false)) deleted += 1;
+  return { deleted, kept: 0, failed: names.length - deleted };
+}
+
 export interface CleanupScan {
   orphanDocsPurged: number;
   /** Backward-compatible candidate list used by the existing confirmation dialog. */
@@ -105,7 +121,7 @@ export function orphanDocIdsToPurge(
  * returned as confirmation-required candidates and are never deleted here. */
 export async function scanUnreferenced(): Promise<CleanupScan> {
   // Other people's projects use files too, and this page cannot see them.
-  if (hostedPage()) throw new Error('The server cleans up its media by itself.');
+  if (hostedPage()) return cleanupScan(0, (await callRoute<{ files: UnusedMedia[] }>(MEDIA_CLEANUP_PATH)).files);
   const indexed = new Set((await listProjects({ includeDeleted: true })).map((m) => m.id));
   let orphanDocsPurged = 0;
   for (const id of orphanDocIdsToPurge(indexed, await listProjectDocIds())) {
@@ -113,7 +129,11 @@ export async function scanUnreferenced(): Promise<CleanupScan> {
     orphanDocsPurged += 1;
   }
   const [files, refs] = await Promise.all([listUploadFiles(), collectAllUploadRefs()]);
-  const sourceCandidates = unreferencedOf(files, refs).map((file) => ({
+  return cleanupScan(orphanDocsPurged, unreferencedOf(files, refs));
+}
+
+function cleanupScan(orphanDocsPurged: number, unused: readonly UploadFileInfo[]): CleanupScan {
+  const sourceCandidates = unused.map((file) => ({
     ...file,
     kind: 'unreferenced-source' as const,
     autoDelete: false as const,

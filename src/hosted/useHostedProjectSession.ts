@@ -75,6 +75,7 @@ export type HostedProjectLoad =
 
 function failureText(error: unknown): string {
   const code = codeOf(error);
+  if (code === 'deleted') return t('此工程已被删除。');
   if (code === 'not_found' || code === 'forbidden') return t('你已无法访问此工程。');
   return messageOf(error);
 }

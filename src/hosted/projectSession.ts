@@ -13,7 +13,7 @@ import { OperationError } from './headlessClient';
 import { Naps } from './naps';
 import { codeOf, isTemporary, LONGEST_RETRY_MS, messageOf, retryAfter } from './retry';
 import {
-  stateOf, type Conflict, type OpenedProject, type ProjectSessionOptions, type SessionFacts, type SessionState,
+  accessAfter, accessConflict, stateOf, type Conflict, type OpenedProject, type ProjectSessionOptions, type SessionFacts, type SessionState,
 } from './sessionState';
 import { ViewReporter } from './viewReporter';
 import { WriterSeat } from './writerSeat';
@@ -123,7 +123,7 @@ export class ProjectSession {
     const project = await (draft ? this.readIfAllowed() : this.read());
     if (project) this.accept(project);
     if (draft) await this.resume(draft, project?.revision);
-    if (!project && !this.unsaved) throw new OperationError('not_found', 'You no longer have access to this project.');
+    if (!project && !this.unsaved) throw new OperationError(this.access === 'deleted' ? 'deleted' : 'not_found', 'You no longer have access to this project.');
     const view = project?.view ?? null;
     if (view && this.doc.timelines.some(({ id }) => id === view.timelineId)) {
       this.doc = { ...this.doc, activeTimelineId: view.timelineId };
@@ -142,7 +142,7 @@ export class ProjectSession {
   /** Null when the person has no access to the project any more. */
   private readIfAllowed(): Promise<OpenProjectResult | null> {
     return this.read().catch((error: unknown) => {
-      if (this.lostAccess(codeOf(error)) && this.access === 'no-access') return null;
+      if (this.lostAccess(codeOf(error)) && this.access !== 'logged-out') return null;
       throw error;
     });
   }
@@ -172,7 +172,7 @@ export class ProjectSession {
       if (serverRevision === undefined) {
         this.name = draft.name;
         this.revision = draft.baseRevision;
-        this.setConflict({ cause: 'access' });
+        this.setConflict(accessConflict(this.access));
       } else if (![draft.baseRevision, ...draft.sentRevisions].includes(serverRevision)) {
         this.revision = draft.baseRevision;
         this.setConflict({ cause: 'changed' });
@@ -337,10 +337,11 @@ export class ProjectSession {
   }
 
   private lostAccess(code: string): boolean {
-    if (code !== 'unauthenticated' && code !== 'forbidden' && code !== 'not_found') return false;
-    this.access = code === 'unauthenticated' ? 'logged-out' : 'no-access';
+    const access = accessAfter(code);
+    if (!access) return false;
+    this.access = access;
     this.seat.lose();
-    if (this.access === 'no-access' && this.unsaved) this.setConflict({ cause: 'access' });
+    if (access !== 'logged-out' && this.unsaved) this.setConflict(accessConflict(access));
     this.publish();
     return true;
   }

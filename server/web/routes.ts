@@ -1,7 +1,7 @@
 // What the web listener answers, and to whom. Every other path gets 403, also when the editor's own
 // server has a route there, so a new route stays closed until somebody puts it into this table.
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { APPROVED_FOLDERS_PATH, type EditorOperations, SERVER_STORAGE_PATH, SERVER_UPDATE_PATH } from '../../shared/hosted-editor.ts';
+import { APPROVED_FOLDERS_PATH, type EditorOperations, MEDIA_CLEANUP_PATH, SERVER_STORAGE_PATH, SERVER_UPDATE_PATH, TRASH_PATH } from '../../shared/hosted-editor.ts';
 import { API_PREFIX, ApiError } from '../headless/contract.ts';
 import type { HeadlessApi } from '../headless/http.ts';
 import { isWebSetting } from '../headless/provider-keys.ts';
@@ -10,6 +10,7 @@ import { handleApprovedFolders } from './folders.ts';
 import { watchAccess } from './live.ts';
 import { principalFor } from './principal.ts';
 import { handleServerStorage } from './storage.ts';
+import { assertNotPurged, handleMediaCleanup, handleTrash } from './trash.ts';
 import { handleServerUpdate } from './updates.ts';
 
 export interface RouteParts {
@@ -54,12 +55,15 @@ const MEMBER_OPERATIONS: ReadonlySet<string> = new Set([
 ]);
 
 function headlessRoutes({ api, sessionToken }: RouteParts): readonly RoutePolicy[] {
-  const handle: RoutePolicy['handle'] = ({ req, accounts, session: { user } }, res) => api.handle(req, res, (_req, projectId) => {
+  const handle: RoutePolicy['handle'] = ({ req, accounts, session: { user } }, res) => api.handle(req, res, async (_req, projectId) => {
     // Read again, because access may have ended while the body was on its way.
     const token = sessionToken(req) ?? '';
     const session = accounts.sessionFor(token);
     if (!session) throw new ApiError('unauthenticated', 'You are logged out. Log in again.');
-    if (projectId !== undefined) watchAccess(res, accounts, token, session, [projectId]);
+    if (projectId !== undefined) {
+      await assertNotPurged(accounts, session.user, projectId);
+      watchAccess(res, accounts, token, session, [projectId]);
+    }
     return principalFor(session, accounts, projectId);
   }, (projectId) => accounts.grantCreated(user.id, projectId));
   // The API itself checks the project, which is in the path here and in the body below.
@@ -90,7 +94,7 @@ const ADMIN_ROUTES: readonly RoutePolicy[] = [
   { methods: ['POST'], path: /^\/api\/keys$/, json: true, authorize: (call) => requireOwnSettings(call) },
   { methods: ['POST'], path: /^\/api\/keys\/test$/, json: true, authorize: (call) => requireOwnSettings(call, call.body?.overrides) },
   { methods: READ, path: under('/media/uploads'), authorize: requireAdmin },
-  // Without DELETE and /upload/list: the cleanup of the editor deletes whatever it finds in no project that it can see.
+  // Without DELETE and /upload/list: MEDIA_CLEANUP_PATH deletes only what no project of anybody uses.
   { methods: ['POST', 'PUT'], path: /^\/upload$/, authorize: requireAdmin },
   {
     methods: ANY,
@@ -129,6 +133,8 @@ export function routeTable(parts: RouteParts): readonly RoutePolicy[] {
     { methods: ['GET', 'POST'], path: new RegExp(`^${SERVER_UPDATE_PATH}$`), json: true, authorize: requireAdmin, handle: handleServerUpdate },
     { methods: ['GET', 'POST'], path: new RegExp(`^${APPROVED_FOLDERS_PATH}$`), json: true, authorize: requireAdmin, handle: handleApprovedFolders },
     { methods: ['GET', 'POST'], path: new RegExp(`^${SERVER_STORAGE_PATH}$`), json: true, authorize: requireAdmin, handle: handleServerStorage },
+    { methods: ['GET', 'POST'], path: new RegExp(`^${MEDIA_CLEANUP_PATH}$`), json: true, authorize: requireAdmin, handle: handleMediaCleanup },
+    { methods: ['GET', 'POST'], path: new RegExp(`^${TRASH_PATH}$`), json: true, authorize: () => [], handle: handleTrash }, // Decides by project.
     ...ADMIN_ROUTES,
   ];
 }

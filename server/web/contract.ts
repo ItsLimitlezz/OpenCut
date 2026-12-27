@@ -35,6 +35,8 @@ export interface Accounts {
   roleIn(user: WebUser, projectId: string): ProjectRole | null;
   /** The projects a member was given. An admin has them all, which this does not list. */
   projectsOf(user: WebUser): ReadonlySet<string>;
+  /** The ids of the people who were given this project. */
+  peopleOf(projectId: string): readonly string[];
   /** Whoever creates a project owns it. */
   grantCreated(userId: string, projectId: string): void;
   /** With the project, its grants go. */

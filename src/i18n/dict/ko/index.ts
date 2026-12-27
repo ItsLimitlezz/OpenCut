@@ -18,6 +18,7 @@ import review from './review';
 import settings from './settings';
 import timeline from './timeline';
 import hostedExports from './hostedExports';
+import hostedCleanup from './hostedCleanup';
 import hostedFolders from './hostedFolders';
 import hostedStorage from './hostedStorage';
 import hostedTransfer from './hostedTransfer';
@@ -30,4 +31,5 @@ export const KO: Record<string, string> = Object.assign(
   agentRuns, audio, captions, chat, components, editor, exportPanel, fx,
   handheld, library, media, review, settings, timeline, topbar, transcript, hostedFolders, hostedStorage, hostedTransfer, serverConnection,
   hostedExports,
+  hostedCleanup,
 );

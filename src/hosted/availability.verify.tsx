@@ -70,7 +70,7 @@ const home = buttons(createElement(Dashboard, dashboard));
 offers(home, '账户', !own);
 offers(home, '外部 Agent 接入 (MCP)', own);
 offers(home, '设置 · API 密钥', own || isAdmin);
-offers(home, '清理素材', own);
+offers(home, '清理素材', own || isAdmin);
 offers(home, '导入工程', true);
 
 // A new server first needs an AI for its chat, and only an administrator can connect one. The chat shows the

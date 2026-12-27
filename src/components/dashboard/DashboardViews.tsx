@@ -94,8 +94,8 @@ function ProjectToolbar({ props: { projects, onRestore }, model }: { props: Dash
       <span style={{ marginLeft: 'auto', display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, maxWidth: '100%' }}>
         {mayUseProviders() && <ProductLibrary triggerStyle={importBtn} />}
         <ProjectSearch value={model.query} onChange={model.setQuery} />
-        {/* The media of a server also belongs to projects that this person cannot see. */}
-        {onOwnMachine() && <button onClick={() => model.setDialog('cleanup', true)} style={importBtn} title={t('清理所有工程都不引用的上传素材(测试/已删工程残留)')}><Icon name="trash" size={13} /> {t('清理素材')}</button>}
+        {/* A server decides by itself what nobody uses, but asks only its admins. */}
+        {(onOwnMachine() || hostedPage()?.user.isAdmin) && <button onClick={() => model.setDialog('cleanup', true)} style={importBtn} title={t('清理所有工程都不引用的上传素材(测试/已删工程残留)')}><Icon name="trash" size={13} /> {t('清理素材')}</button>}
         {window.openChatCutDesktop && <button onClick={() => invokeAction('connect-to-server')} style={importBtn}><Icon name="plug" size={13} /> {t('连接到服务器')}</button>}
         {hostedPage() && <HostedTrash onRestore={onRestore} style={importBtn} />}
         <button onClick={() => model.transfer.fileRef.current?.click()} disabled={model.transfer.busy} style={importBtn} title={t('导入 .ccproj 工程文件(兼容旧 .ccproj.json)')}><Icon name="upload" size={13} /> {t('导入工程')}</button>

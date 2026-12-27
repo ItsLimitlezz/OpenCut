@@ -20,6 +20,7 @@ import { handleHeadlessMcp } from './mcp.ts';
 import { recoverImports, stopImports } from './media-import.ts';
 import { startPreviews, stopPreviews } from './previews.ts';
 import { recoverProposals } from './proposals.ts';
+import { finishPurges } from './purge.ts';
 import { removeRecordsOf, removeUnfinishedRecords } from './records.ts';
 import { OPERATIONS } from './registry.ts';
 import { PROJECT_ID_PATTERN, RECORD_ID_PATTERN } from './schema.ts';
@@ -58,6 +59,7 @@ async function tidy(): Promise<void> {
   await purgedProjectIds().then(async (purged) => {
     await tidyAgentRuns(purged).catch(failed); // First, because it finds its runs by their records.
     await removeRecordsOf(purged);
+    await finishPurges();
   }).catch(failed);
   await removeExpiredUploads().catch(failed);
   await removeStaleRenders();

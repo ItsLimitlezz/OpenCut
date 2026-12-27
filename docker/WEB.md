@@ -157,7 +157,7 @@ If both are equal, letter by letter, choose *Trust this server*. The app remembe
 - **One window edits at a time.** Others who have the project open see your changes as you make them. *Take over* lets them go on in your place. If a window still has changes that the server does not know, it asks what to do with them, and can save them as a copy.
 - **Without a network** you can go on editing in a window that is open. Your changes stay in that browser and are saved when the connection is back. Uploads go on by themselves too.
 - **Exports are made on the server.** You can close the window. The file waits for you, and for everybody else in the project, under *Export History*.
-- **Deleted projects** go to the *Trash* above the project list, where you can restore them. They stay there and keep their space on the disk.
+- **Deleted projects** go to the *Trash* above the project list, where you can restore them. They stay there and keep their space on the disk until somebody [deletes them for good](#free-space-on-the-disk).
 - **On a handheld or a phone** the editor has a layout for small screens, for touch or a controller. The desktop app of a handheld opens it when you [connect to the server](../HANDHELD.md#connect-to-a-server). In a browser it opens by itself on small touch screens; elsewhere add `/?ui=handheld` to the address. A controller is enough, also to log in: press A on a field, and a keyboard appears. Hold a phone sideways to edit. More in [CTD Edit Studio on a handheld](../HANDHELD.md#this-device-or-a-server).
 - **Language, colours, shortcuts and the size of the interface** are yours alone, and each browser keeps its own. The size is in the account menu at the top right. The layout for handhelds has none, because it fits itself to the screen.
 
@@ -253,7 +253,7 @@ occ_server user grant ben "Summer trip" --role editor
 | --- | --- |
 | `viewer` | Watch it, look around, and download its media and finished exports. |
 | `editor` | Also edit, upload, export, rename and delete. |
-| `owner` | Also approve or reject what an agent proposes. |
+| `owner` | Also approve or reject what an agent proposes, and delete the project for good. |
 
 An **admin** (`user add ... --admin`) opens every project and uses everything that costs money or needs your keys, such as Claude and the generation of images, video and voices. Nobody else can. Make somebody an admin only if you would also give them your keys.
 
@@ -393,6 +393,22 @@ In *Settings*, *Storage*, *Cloudflare R2*, an admin can enter a bucket and test 
 
 This does not replace a backup. Not in the bucket are the projects, the accounts, finished exports, originals that only the import folder has, and files over 5 GB. What is deleted on the server stays in the bucket, so clean it up there from time to time. Use a bucket for this server alone.
 
+## Free space on the disk
+
+### Empty the trash
+
+Open the *Trash* above the project list. *Delete for good* removes one project, *Empty trash* all of those that you may delete. Owners of a project may do that, and admins. An editor can only move a project to the trash and restore it. A question tells you first what is lost: the project with all its versions, its chats, its proposals and its exports on the server. Jobs and agents that still work on it are stopped first. If one of them does not stop, nothing is deleted, and you can try again a minute later.
+
+The media of the project goes a day later, unless something else uses it. Only then is its space free. Somebody who still has the project open is told that it was deleted, and can save it as a copy during that day.
+
+### Clean up unused media
+
+An admin finds *Clean Up Media* above the project list. It lists the files that nothing on the server uses, with their size. The server looks through the projects of everybody, also in the trash and in saved versions, and through jobs, proposals, chats and extensions. When it is not sure, it leaves a file out. So it does with everything that is newer than a day, and after a restore or a move of the library that can be all files.
+
+You choose what to delete, and confirm it. Right before it deletes a file, the server checks again that nothing uses it. Of a file in an approved folder only the link goes, never the original.
+
+Neither of the two touches your backups, so they need as much space as before.
+
 ## Update
 
 ### With a button in the editor
@@ -425,6 +441,8 @@ Always add `--web`, also when another guide says to run `install-headless.sh` or
 ## Backups
 
 Make a backup every night on another disk: see [Backup and restore](HEADLESS.md#backup-and-restore). It has all projects and media, the accounts with their passwords, and who may open what. After a restore on a new server everybody has to log in again, and somebody whom you had disabled after the backup is no longer disabled, so look at `occ_server user list`. A library that has accounts keeps its own.
+
+A project that was deleted for good comes back, with its media, if you restore a backup from before. If the library kept its accounts, only admins see it at first: give it to the others again with `occ_server user grant`.
 
 Not in it are the keys of providers, the sign-ins of Claude Code, Codex and Copilot, the file `.env`, the approvals in `docker-compose.folders.yml` and the certificate. Keep a copy of these two files. After a move to another server, repeat step 5.
 

@@ -226,6 +226,9 @@ export function openAccounts(path = accountsPath()): AccountStore {
     projectsOf({ id }) {
       return new Set((selectProjects.all(id) as Array<{ project_id: string }>).map((row) => row.project_id));
     },
+    peopleOf(projectId) {
+      return (db.prepare('SELECT user_id FROM grants WHERE project_id = ?').all(projectId) as Array<{ user_id: string }>).map((row) => row.user_id);
+    },
     grantCreated(userId, projectId) {
       // Never raises a role that somebody already has.
       db.prepare("INSERT INTO grants (user_id, project_id, role) VALUES (?, ?, 'owner') ON CONFLICT DO NOTHING").run(userId, projectId);

@@ -24,7 +24,8 @@ export interface ProjectSessionOptions {
 export type Conflict =
   | { readonly cause: 'changed' }
   | { readonly cause: 'writer'; readonly writer: WriterInfo }
-  | { readonly cause: 'access' };
+  /** `isDeleted`: the project is in the trash or gone, for everybody. */
+  | { readonly cause: 'access'; readonly isDeleted?: true };
 
 /** What keeps the person from editing, or their changes from the server. */
 export type Notice =
@@ -34,7 +35,7 @@ export type Notice =
   | { readonly kind: 'undecided' }
   | { readonly kind: 'offline'; readonly unsaved: boolean }
   | { readonly kind: 'logged-out'; readonly unsaved: boolean }
-  | { readonly kind: 'no-access' }
+  | { readonly kind: 'no-access' | 'deleted' }
   /** The server answered, but did not store the changes. */
   | { readonly kind: 'refused'; readonly message: string };
 
@@ -47,8 +48,10 @@ export interface SessionState {
   readonly conflict: Conflict | null;
 }
 
+type Access = 'ok' | 'logged-out' | 'no-access' | 'deleted';
+
 export interface SessionFacts {
-  readonly access: 'ok' | 'logged-out' | 'no-access';
+  readonly access: Access;
   readonly isViewer: boolean;
   /** Somebody else, or another window. */
   readonly writer: WriterInfo | null;
@@ -59,11 +62,17 @@ export interface SessionFacts {
   readonly refusal: string | undefined;
 }
 
+/** What a failed call means for the access to the project, or undefined if it is about something else. */
+export const accessAfter = (code: string): Access | undefined => (
+  code === 'unauthenticated' ? 'logged-out' : code === 'deleted' ? 'deleted' : code === 'forbidden' || code === 'not_found' ? 'no-access' : undefined);
+
+export const accessConflict = (access: Access): Conflict => ({ cause: 'access', ...(access === 'deleted' ? { isDeleted: true } : {}) });
+
 /** One notice at a time: the one that matters most. */
 function noticeOf({ access, isViewer, writer, unsaved, conflict, conflictHidden, isOffline, refusal }: SessionFacts): Notice | null {
   if (access === 'logged-out') return { kind: 'logged-out', unsaved };
   if (conflict) return conflictHidden ? { kind: 'undecided' } : null;
-  if (access === 'no-access') return { kind: 'no-access' };
+  if (access !== 'ok') return { kind: access };
   if (isOffline) return { kind: 'offline', unsaved };
   if (refusal !== undefined) return { kind: 'refused', message: refusal };
   if (isViewer) return { kind: 'viewer' };

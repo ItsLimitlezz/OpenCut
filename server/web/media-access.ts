@@ -6,6 +6,7 @@ import { posix } from 'node:path';
 import { listExternalProjects } from '../external-agent/projects.ts';
 import { ApiError } from '../headless/contract.ts';
 import { withLock } from '../headless/lock.ts';
+import { purgedMediaOf } from '../headless/purged-media.ts';
 import { recordStore, type StoredRecord } from '../headless/records.ts';
 import { textsThatOpen } from '../headless/source-guard.ts';
 import { isSafeUploadName } from '../media-dir.ts';
@@ -141,7 +142,12 @@ export async function assertReadableMedia(accounts: Accounts, user: WebUser, doc
   if (user.isAdmin) return;
   const names = mediaIn(doc);
   const readable = await findMedia(names, accounts.projectsOf(user));
-  const others = [...names].filter((name) => !readable.has(name));
+  let others = [...names].filter((name) => !readable.has(name));
+  if (others.length) {
+    // A copy of a project that was deleted while they had it open.
+    const purged = await purgedMediaOf(user.id);
+    others = others.filter((name) => !purged.has(name));
+  }
   if (!others.length) return;
   throw new ApiError(
     'forbidden',
