@@ -61,8 +61,13 @@ log_in() {
   sudo docker run --rm --interactive --network host -e NODE_EXTRA_CA_CERTS=/server.crt -v "$WORK/server.crt:/server.crt:ro" \
     -v "$PWD/docker/web-smoke.mjs:/web-smoke.mjs:ro" --entrypoint node "$(compose config --images server)" /web-smoke.mjs
 }
+# The installer takes another port when a program of this computer has 80 or 443, as sometimes on those of GitHub.
 login_page_opens() {
-  curl --silent --show-error --fail --cacert "$WORK/server.crt" "https://$(sudo sed -n 's/^OCC_WEB_HOST=//p' "$SERVER/.env")/login" | grep -q '<input id="password"'
+  local host port
+  host=$(sudo sed -n 's/^OCC_WEB_HOST=//p' "$SERVER/.env")
+  port=$(sudo sed -n 's/^OCC_WEB_PORT=//p' "$SERVER/.env")
+  curl --silent --show-error --fail --cacert "$WORK/server.crt" --output "$WORK/login.html" "https://$host:${port:-443}/login" \
+    && grep -q '<input id="password"' "$WORK/login.html"
 }
 # The helper shows every two seconds that it is there.
 # shellcheck disable=SC2016 # For the shell in the container.
@@ -147,6 +152,7 @@ update() {
 explain() {
   set +e
   df -h /
+  sudo ss -ltnp 'sport = :80 or sport = :443'
   sudo docker ps --all
   compose logs --tail 60
   sudo tail -n 40 "$SERVER/docker/.update-log"
