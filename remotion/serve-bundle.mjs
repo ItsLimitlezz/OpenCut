@@ -2,7 +2,6 @@
 // entry once, overlay product assets, and keep <serveUrl>/media/uploads pointed
 // at the live upload directory. render.mjs consumes getServeUrl(); the two
 // exported setters are re-exported from there so import sites are unchanged.
-import { bundle } from '@remotion/bundler';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -71,6 +70,8 @@ async function buildInWorker(outDir) {
 
 /** webpack hits the serve bundle + public override (not relink - that's a runtime responsibility).*/
 export async function buildBundle(outDir) {
+  // Only here, because it loads all of webpack, and a server with a finished bundle never needs it.
+  const { bundle } = await import('@remotion/bundler');
   const serveUrl = await bundle({
     entryPoint: ENTRY_POINT,
     // Product static at assets/ (same URL paths as before when under public/).

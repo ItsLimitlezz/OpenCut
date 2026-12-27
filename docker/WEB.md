@@ -102,7 +102,7 @@ Everybody on the internet can see the login page. Use long passwords, and [updat
 ./docker/install-headless.sh --web --download
 ```
 
-This downloads about 2 GB, which GitHub built from this version. Without `--download` the server builds everything itself, which can take half an hour or more. It ends with the address of the editor. If it stops with an error, see [If something does not work](#if-something-does-not-work).
+This downloads about 1.2 GB, which GitHub built from this version. Without `--download` the server builds everything itself, which can take half an hour or more. It ends with the address of the editor. If it stops with an error, see [If something does not work](#if-something-does-not-work).
 
 Then make an account for yourself. Use your own name in place of `anna`:
 
@@ -270,7 +270,9 @@ git pull
 ./docker/upgrade-headless.sh --web --download
 ```
 
-Without `--download` it builds the new version there. This makes a backup, builds the new version and puts it in place. If the new version does not start, the old one comes back. Tell the others first: for a few minutes the editor does not answer. To go back later, use `./docker/upgrade-headless.sh --rollback --web`. [More about upgrades](HEADLESS.md#upgrade-and-go-back)
+This makes a backup, downloads the new version and puts it in place. If the new version does not start, the old one comes back. Tell the others first: the editor does not answer for a moment, usually less than half a minute. Everything slow happens before that, while they go on working. To go back later, use `./docker/upgrade-headless.sh --rollback --web`. [More about upgrades](HEADLESS.md#upgrade-and-go-back)
+
+An update downloads only what is new. For a change of the program itself that is about 30 MB. A version with other packages, fonts or models can bring some hundred MB. Without `--download` the server builds the new version itself, which takes much longer.
 
 Always add `--web`, also when another guide says to run `install-headless.sh` or `upgrade-headless.sh`. If you installed with `--agent`, add that as well, also to `update-helper.sh install`.
 

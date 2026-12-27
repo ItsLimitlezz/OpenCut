@@ -13,8 +13,8 @@ export GIT_TERMINAL_PROMPT=0
 
 UNIT=openchatcut-update.service
 CHECK_SECONDS=${OCC_UPDATE_CHECK_SECONDS:-21600}
-# While GitHub still builds the newest version.
-BUILDING_SECONDS=${OCC_UPDATE_BUILDING_SECONDS:-180}
+# While GitHub still builds the newest version, which takes a few minutes.
+BUILDING_SECONDS=${OCC_UPDATE_BUILDING_SECONDS:-30}
 # The commit from before an update. While this file exists, the update has not ended.
 FROM=docker/.update-from
 LOG=docker/.update-log

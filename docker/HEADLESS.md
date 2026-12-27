@@ -81,7 +81,7 @@ Update the checkout to the release you want, then run the script with the option
 
 If you installed with `--agent`, add it here and to `--rollback` as well. The script refuses to run without it, because the [agent](#the-built-in-agent) would be off afterwards.
 
-The script builds the new image and makes a [backup](#backup-and-restore) while the service goes on. Then it stops the service, adds what is new to the backup, and starts the new version. It says which version runs in the end, and exits nonzero unless that is the new one.
+The script builds the new image and makes a [backup](#backup-and-restore) while the service goes on. Then it stops the service, adds what is new to the backup, and starts the new version. Only these last steps take the service away, usually for less than half a minute. It says which version runs in the end, and exits nonzero unless that is the new one.
 
 - **If the build or the backup fails,** the installed version stays as it was.
 - **If the new version does not become ready,** the script shows its log and starts the previous image again. If the new version had changed the format of the library, it also restores the backup. If the previous version is not ready either, for example because the disk is full, the script says so and leaves it installed.
@@ -95,7 +95,7 @@ To go back later, for example because the new version has a bug, run this from t
 
 This returns to the version before the last upgrade, once. Edits since the upgrade stay if both versions write the library in the same format. Otherwise the backup from before the upgrade comes back, without those edits. They stay in a folder `replaced-…` in the library, and only the newer version can read them. The script says which of the two happens.
 
-The previous image keeps the tag `openchatcut-headless:previous`, so `docker image prune` spares it. After the next upgrade, that command frees the space of the one before. Each upgrade adds two backups. `occ_server backup prune --from /backup --keep 14` removes old ones. The script keeps its notes in `docker/.upgrade-state`. Do not delete this file between an upgrade and its rollback. To give images a tag of your own, set `OCC_IMAGE_TAG` in `.env`, and keep it the same across upgrades.
+The previous image keeps a tag with the name of the server, `openchatcut-headless:previous-openchatcut-headless` unless you chose another Compose project name, so `docker image prune` spares it and a second server on the computer does not take it away. After the next upgrade, that command frees the space of the one before. Each upgrade adds two backups. `occ_server backup prune --from /backup --keep 14` removes old ones. The script keeps its notes in `docker/.upgrade-state`. Do not delete this file between an upgrade and its rollback. To give images a tag of your own, set `OCC_IMAGE_TAG` in `.env`, and keep it the same across upgrades.
 
 ### The format of the library
 

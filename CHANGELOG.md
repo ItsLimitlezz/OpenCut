@@ -30,6 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed / 调整
 
+- Updates of a server download only what is new, about 30 MB for a change of the program instead of up to 1.4 GB, and take the editor away for a much shorter time. / 服务器更新只下载变化的部分：程序改动约 30 MB（此前最多 1.4 GB），编辑器的停机时间也大幅缩短。
 - 离线 MCP 编辑会话改用三方合并（`mergeProjectEdit`）并在比较中忽略 `activeTimelineId` / `selectedId` / `selectedIds` 等纯 UI 状态；无关的人工修改不再打断外部 Agent 会话，真正冲突仍需重新处理（#151）。
   Offline MCP edit sessions now three-way merge and ignore UI-only fields (`activeTimelineId`, `selectedId`, `selectedIds`); unrelated manual edits no longer stale the session while real conflicts still surface (#151).
 

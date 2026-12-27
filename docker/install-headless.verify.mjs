@@ -20,6 +20,7 @@ case " $* " in
   " pull "*) exit "\${PULL-0}" ;;
   *" config "*) [ -z "\${BROKEN-}" ] || { echo 'OCC_PROVIDER_KEYS_FILE is missing' >&2; exit 1; } ;;
   *"{{.Service}}"*) echo "\${SERVICES-server}" ;;
+  *" exec -T web cat "*) [ -z "\${CADDYFILE-}" ] || cat "\$CADDYFILE" ;;
   *" user list "*) echo "\${PEOPLE-Nobody yet.}" ;;
   *" ps "*) echo "\${HEALTH-healthy}" ;;
 esac
@@ -75,6 +76,14 @@ for (const [options, prefix, image] of [
     `${prefix} up --pull missing --detach --wait --wait-timeout 60 --no-deps --force-recreate web`,
   ]);
   assert(calls.every((call) => call.startsWith(prefix)));
+}
+// A proxy that has the current Caddyfile goes on, because everybody would lose the connection once more.
+for (const [CADDYFILE, isNew] of [['docker/Caddyfile', false], ['docker/WEB.md', true]]) {
+  const { status, stderr, calls } = install(['--web', '--reuse-image'], { SERVICES: 'web', CADDYFILE });
+  assert.equal(status, 0, stderr);
+  assert.equal(calls.findLast((call) => call.includes(' up ')), (
+    `${web} up --pull missing --detach --wait --wait-timeout 60 --no-deps ${isNew ? '--force-recreate ' : ''}web`
+  ));
 }
 assert.match(install(['--web']).stdout, /user add anna --admin/);
 assert.doesNotMatch(install(['--web'], { PEOPLE: 'LOGIN  NAME' }).stdout, /user add/);
@@ -137,4 +146,42 @@ const dockerfile = readFileSync(join(ROOT, 'Dockerfile'), 'utf8');
 const [, stage] = dockerfile.split(`FROM headless AS ${server.build.target}\n`);
 assert.match(stage.split('\nFROM ')[0], /TCP-LISTEN:5201\S* TCP:127\.0\.0\.1:5200 & exec occ /);
 
-console.log('install-headless.verify: options, a missing setting and the network passed');
+// ── What a server downloads for an update: only layers with new content ──
+const stages = Object.fromEntries(dockerfile.replace(/\\\n/g, ' ').split(/^FROM /m).slice(1).map((text) => {
+  const [, base, name] = /^(\S+) AS (\S+)/.exec(text);
+  return [name, { base, steps: text.split('\n').filter((line) => /^(COPY|RUN) /.test(line)) }];
+}));
+assert.deepEqual([stages['headless-web'].base, stages.headless.base, stages.server.base], ['headless', 'server', 'system']);
+for (const name of ['server', 'headless', 'headless-web']) {
+  const { steps } = stages[name];
+  const parts = steps.slice(steps.findIndex((step) => step.startsWith('COPY ')));
+  assert.deepEqual(parts.filter((step) => !/^COPY --link .*--chown=1000:1000 /.test(step)), [], `a layer of ${name} depends on those before it`);
+}
+// No image without a passed check of all its parts.
+assert.match(stages.checked.steps.join(), /^RUN occ doctor /);
+assert(stages.headless.steps.some((step) => step.includes('--from=checked')));
+
+// A new test or version in package.json does not install the packages again, but a new package does.
+{
+  const packagesFor = (changed) => {
+    const [from, to] = ['from', 'to'].map((name) => mkdtempSync(join(DIR, name)));
+    for (const name of ['package.json', 'package-lock.json']) {
+      const content = JSON.parse(readFileSync(join(ROOT, name), 'utf8'));
+      changed(content);
+      if (content.packages) changed(content.packages['']);
+      writeFileSync(join(from, name), JSON.stringify(content));
+    }
+    const { status, stderr } = spawnSync(process.execPath, [join(ROOT, 'docker/npm-packages.mjs'), from, to], { encoding: 'utf8' });
+    assert.equal(status, 0, stderr);
+    return ['package.json', 'package-lock.json'].map((name) => readFileSync(join(to, name), 'utf8'));
+  };
+  const now = packagesFor(() => {});
+  assert.deepEqual(packagesFor((content) => { content.version = '9.9.9'; if (content.scripts) content.scripts['verify:new'] = 'tsx new.verify.ts'; }), now);
+  assert.notDeepEqual(packagesFor((content) => { if (content.dependencies) content.dependencies.new = '1.0.0'; }), now);
+  const [manifest, lock] = now.map((text) => JSON.parse(text));
+  const real = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  for (const name of ['dependencies', 'devDependencies', 'overrides', 'engines']) assert.deepEqual(manifest[name], real[name]);
+  assert.deepEqual(lock.packages[''].dependencies, real.dependencies);
+}
+
+console.log('install-headless.verify: options, a missing setting, the network and the layers passed');
