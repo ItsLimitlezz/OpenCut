@@ -27,6 +27,7 @@ function assetView(asset: MediaAsset): JsonObject {
     height: asset.height,
     fps: rate && rate.numerator / rate.denominator,
     sizeBytes: asset.sourceSize,
+    sourcePage: asset.sourcePage,
     ...(isTranscribed(asset) ? { transcribed: true } : {}),
   };
 }

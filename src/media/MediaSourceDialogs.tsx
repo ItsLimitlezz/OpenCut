@@ -52,13 +52,14 @@ function useServerImport({ assets, fps, folderId, onCreateFolder, onIngestAsset,
 }
 
 export function MediaSourceDialogs(props: MediaSourceDialogsProps) {
-  const { open, onClose, onImportMobile, pickFiles, pickDirectory } = props;
+  const { open, onClose, folderId, onImportMobile, pickFiles, pickDirectory } = props;
   const importSource = useServerImport(props);
   if (!open) return null;
-  if (hostedPage()) {
-    return open === 'phone' ? <PhoneLinkDialog onClose={onClose} />
-      : <ServerImportDialog onClose={onClose} onImport={(source) => void importSource(source)} />;
-  }
-  return open === 'phone' ? <MobileUploadDialog onClose={onClose} onImport={onImportMobile} />
-    : <NetworkImportDialog close={onClose} pick={(files) => pickFiles(files, true)} directory={pickDirectory} receive={(file) => pickFiles([file], false)} />;
+  if (open === 'phone') return hostedPage() ? <PhoneLinkDialog onClose={onClose} /> : <MobileUploadDialog onClose={onClose} onImport={onImportMobile} />;
+  const link = {
+    close: onClose, receive: (file: File) => pickFiles([file], false),
+    importRecord: (record: MobileUploadRecord) => onImportMobile({ ...record, folderId }),
+  };
+  return hostedPage() ? <ServerImportDialog {...link} onImport={(source) => void importSource(source)} />
+    : <NetworkImportDialog {...link} pick={(files) => pickFiles(files, true)} directory={pickDirectory} />;
 }

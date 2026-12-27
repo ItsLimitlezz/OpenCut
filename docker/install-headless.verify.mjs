@@ -17,10 +17,12 @@ case " $* " in
   *" --images "*) echo openchatcut-web:0.2.18 ;;
   " compose version ") exit "\${COMPOSE-0}" ;;
   " info ") [ -z "\${DENIED-}" ] || { echo 'permission denied while trying to connect to the docker API' >&2; exit 1; } ;;
-  " pull "*) exit "\${PULL-0}" ;;
+  " pull "*) [ "\${PULL-0}" = 0 ] || { echo 'not found' >&2; exit 1; } ;;
+  " image inspect "*) [ -z "\${NEW-}" ] ;;
   *" config "*) [ -z "\${BROKEN-}" ] || { echo 'OCC_PROVIDER_KEYS_FILE is missing' >&2; exit 1; } ;;
   *"{{.Service}}"*) echo "\${SERVICES-server}" ;;
   *" exec -T web cat "*) [ -z "\${CADDYFILE-}" ] || cat "\$CADDYFILE" ;;
+  *" occ doctor "*) echo "\${DOCTOR-}"; exit "\${ILL-0}" ;;
   *" user list "*) echo "\${PEOPLE-Nobody yet.}" ;;
   *" ps "*) echo "\${HEALTH-healthy}" ;;
 esac
@@ -35,14 +37,15 @@ chmodSync(join(DIR, 'git'), 0o755);
 // In a checkout of its own, because the installer also approves folders of the machine.
 const CHECKOUT = join(DIR, 'checkout');
 mkdirSync(join(CHECKOUT, 'docker'), { recursive: true });
-for (const name of ['install-headless.sh', 'server-image.sh', 'may-use-docker.sh', 'folders.sh', 'Caddyfile', 'WEB.md']) copyFileSync(join(import.meta.dirname, name), join(CHECKOUT, 'docker', name));
+for (const name of ['install-headless.sh', 'server-image.sh', 'pull-image.sh', 'may-use-docker.sh', 'folders.sh', 'Caddyfile', 'WEB.md']) copyFileSync(join(import.meta.dirname, name), join(CHECKOUT, 'docker', name));
+writeFileSync(join(DIR, 'sync'), '#!/bin/sh\n', { mode: 0o755 });
 
 function install(options, env = {}) {
   writeFileSync(LOG, '');
   const { status, stdout, stderr } = spawnSync('sh', [join(CHECKOUT, 'docker/install-headless.sh'), ...options], {
     encoding: 'utf8', env: { PATH: `${DIR}:${process.env.PATH}`, HOME: DIR, OCC_USUAL_FOLDERS: 'none', ...env },
   });
-  return { status, stdout, stderr, calls: readFileSync(LOG, 'utf8').trim().split('\n').filter((call) => !['compose version', 'info'].includes(call)) };
+  return { status, stdout, stderr, calls: readFileSync(LOG, 'utf8').trim().split('\n').filter((call) => !/^(compose version|info|images? .*)$/.test(call)) };
 }
 const up = ({ status, stderr, calls }) => {
   assert.equal(status, 0, stderr);
@@ -90,8 +93,18 @@ for (const [CADDYFILE, isNew] of [['docker/Caddyfile', false], ['docker/WEB.md',
     `${web} up --pull missing --detach --wait --wait-timeout 60 --no-deps ${isNew ? '--force-recreate ' : ''}web`
   ));
 }
+// The image of the proxy only comes if it is missing.
+assert.equal(install(['--web']).calls.filter((call) => call.startsWith('pull ')).length, 0);
+assert.equal(install(['--web'], { NEW: 'yes' }).calls.filter((call) => call.startsWith('pull ')).length, 1);
 assert.match(install(['--web']).stdout, /user add anna --admin/);
 assert.doesNotMatch(install(['--web'], { PEOPLE: 'LOGIN  NAME' }).stdout, /user add/);
+// For the installer for people: nothing that they have no use for, unless something is wrong.
+const brief = install(['--web'], { OCC_BRIEF: 'yes', DOCTOR: 'warn agent' });
+assert.deepEqual([brief.status, /user add|warn/.test(brief.stdout + brief.stderr)], [0, false]);
+assert.match(install(['--web'], { DOCTOR: 'warn agent' }).stdout, /warn agent/);
+const ill = install(['--web'], { OCC_BRIEF: 'yes', DOCTOR: 'fail fonts', ILL: '1' });
+assert.equal(ill.status, 1);
+assert.match(ill.stderr, /fail fonts/);
 const forgotten = install([], { SERVICES: 'server\nweb' });
 assert.equal(forgotten.status, 1);
 assert.match(forgotten.stderr, /Add --web/);

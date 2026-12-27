@@ -18,7 +18,8 @@ import {
   directR2UploadAllowed, mediaName, readBody, sendError, sendJson,
 } from './upload-route-http.ts';
 import { diskUpload } from './upload-route-storage.ts';
-import { handleImportUrl, handleUpload } from './upload-route-write.ts';
+import { handleUpload } from './upload-route-write.ts';
+import { createImportUrlRoute } from './import-url-route.ts';
 
 export { directR2UploadAllowed, maxUploadBytes } from './upload-route-http.ts';
 
@@ -285,7 +286,8 @@ export function registerUploadRoutes(
     if (authorized) void handlePresign(req, res);
   });
   server.middlewares.use('/upload', (req, res) => { void handleUpload(req, res, logger); });
+  const importUrl = createImportUrlRoute(logger);
   server.middlewares.use('/api/import-url', (req, res) => {
-    if (requireEditorMutation(req, res)) void handleImportUrl(req, res, logger);
+    if ((req.method === 'GET' ? requireEditorRead : requireEditorMutation)(req, res)) void importUrl(req, res);
   });
 }

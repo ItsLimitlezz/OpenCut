@@ -10,7 +10,7 @@ export const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
 export const SCOPES = [
   'read', // Read projects, timelines, versions, proposals, approvals, questions, jobs, agent runs; render still images; download artifacts.
   'create', // Create projects.
-  'import', // Browse the approved media roots and import files from them.
+  'import', // Browse the approved media roots and import files from them, and from links to the internet.
   'upload', // Upload media and import it.
   'edit', // Apply edits; start and cancel jobs that edit; save, restore and delete versions.
   'propose', // Submit an edit for review without applying it.

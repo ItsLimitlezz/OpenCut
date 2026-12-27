@@ -25,7 +25,7 @@ The file `docker-compose.folders.yml` is only there if [folders of this machine 
 
 The installer waits for readiness and exits nonzero on failure. To install a newer version later, use the [upgrade script](#upgrade-and-go-back). To start an installed image again without building or pulling, for example after a change to `.env`, use `./docker/install-headless.sh --reuse-image`. This option fails if the image is missing. Do not use it after an update, because the old image may not know the new settings. Keep the same Compose project name across runs. To inspect a failure, use `occ_compose logs --tail 100 server`, or see [Health, status and log](#health-status-and-log) for a service that runs. If the service cannot start, run `occ_compose run --rm --no-deps server doctor --json`.
 
-The preflight checks writable storage, FFmpeg, FFprobe, Chromium, the Remotion bundle, a bundled font, whisper.cpp, Silero VAD and MediaPipe assets. A missing dependency blocks startup. It also checks the speech model. Without that one the service starts, and only transcription is off.
+The preflight checks writable storage, FFmpeg, FFprobe, Chromium, the Remotion bundle, a bundled font, whisper.cpp, Silero VAD and MediaPipe assets. A missing dependency blocks startup. It also checks the speech model, and yt-dlp for the [import from links](WEB.md#import-from-a-link). Without them the service starts, and only transcription or that import is off.
 
 ## Make a cut
 

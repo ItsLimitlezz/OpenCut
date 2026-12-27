@@ -248,7 +248,7 @@ main .cc-hosted-connect { margin:0 0 20px; }
 /* Fingers need more room than a mouse. */
 @media (pointer:coarse) {
   .cc-hosted-touch button, .cc-hosted-touch a { min-width:40px !important; min-height:40px !important; justify-content:center; }
-  .cc-hosted-touch label { min-height:40px; }
+  .cc-hosted-touch :is(label,.cc-link-tool) { min-height:40px; }
   .cc-hosted-avatar { min-width:32px; min-height:32px; }
   .cc-project-actions button { min-width:36px; min-height:36px; }
 }

@@ -44,6 +44,7 @@ There is also a server without any screen, which you control with commands or an
 ## What it does
 
 - **Timeline.** Video and audio tracks, trim, split, ripple, snapping, keyframes, markers, versions, undo.
+- **Import from a link.** Paste the page of a video, such as one on YouTube, choose the quality, and it lands in your media. Only for videos that you own or may use.
 - **Cut by words.** It transcribes your footage. Delete a sentence, and the cut follows. Remove pauses, and search what was said.
 - **Captions.** Automatic, styled, translated, and exported as SRT.
 - **Picture.** Effects, transitions, LUTs, chroma key, zooms, motion graphics and reframing.
@@ -69,7 +70,7 @@ Then open `http://localhost:5199`. For the desktop window, run `npm run desktop:
 
 ### On your own server
 
-You need a Linux computer. On Ubuntu this also installs Docker; elsewhere, [install Docker](https://docs.docker.com/engine/install/) first. It installs the server in your own network and gives you a link to your first login:
+You need a Linux computer with a processor from Intel or AMD. On Ubuntu and Debian this also installs Docker; elsewhere it says how you do that. It installs the server in your own network and gives you a link to your first login:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh

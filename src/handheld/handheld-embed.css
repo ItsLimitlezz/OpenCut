@@ -178,5 +178,6 @@ html[data-cc-ui='handheld'] .cc-chat-header .cc-header-btn > span[aria-hidden] {
 /* The dialogs of a server: wide enough that their buttons share a line. */
 html[data-cc-ui='handheld'] .cc-hosted-touch[aria-modal] { width:calc(560px * var(--hh-unit)) !important; }
 html[data-cc-ui='handheld'] .cc-hosted-touch a { height:auto !important; min-height:calc(44px * var(--hh-unit)) !important; padding-block:0; }
+html[data-cc-ui='handheld'] .cc-hosted-touch .cc-link-tool { min-height:calc(44px * var(--hh-unit)); }
 /* On a phone held upright the name makes room for the account button at the end. */
 @media (max-width:30rem) { html[data-cc-ui='handheld'] .cc-dashboard-titlebar > svg { display:none !important; } }

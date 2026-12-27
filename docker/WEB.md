@@ -6,13 +6,19 @@ This guide starts with nothing and ends with a login. You type commands into a t
 
 ## The short way, at home
 
-On a Linux computer, one command does steps 2 to 4 for a server in your own network. On Ubuntu it also installs Docker. On another Linux, [install Docker](https://docs.docker.com/engine/install/) first.
+On a Linux computer, one command does steps 2 to 4 for a server in your own network. The computer needs a processor from Intel or AMD, about 12 GB of free space, and the internet. On Ubuntu and on Debian 13 or newer the command also installs Docker. On another Linux it prints the lines with which you install Docker yourself.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh
 ```
 
-Run it as your normal user, without `sudo`. It also makes a folder "CTD Projects" in your home folder, and lets admins of the editor use [some places of this computer](#approve-folders-of-the-server). It ends with a link, where you choose your password. Then go on with [step 5](#5-trust-the-server). If it stops, it says why, and you can run it again. Downloading the image with `docker pull` is not enough: the server also needs its settings, a second container and its storage.
+Run it as your normal user, without `sudo`. It also makes a folder "CTD Projects" in your home folder, and lets admins of the editor use [some places of this computer](#approve-folders-of-the-server). If it asks for a password, it is the one with which you log in to this computer. If the terminal says that it does not know `curl`, run `sudo apt-get install -y curl` first, and if it does not know `sudo` either, `su - -c 'apt-get install -y curl'`. If all you see is a line that starts with `curl: (6)`, the computer has no internet.
+
+It ends with a link, where you choose your password. Then go on with [step 5](#5-trust-the-server). If it stops, it says why and what to do. After that, run the same command again: it goes on where it stopped, also if you closed the window or the computer went off in the middle. If you lost the link, the same command prints a new one. You do not have to restart the computer, and when it restarts, the server and its update button start by themselves.
+
+Your router should always give this computer the same number: see [At home](#at-home), point 2.
+
+Downloading the image with `docker pull` is not enough: the server also needs its settings, a second container and its storage.
 
 For a private network or a public domain, or to decide everything yourself, start here:
 
@@ -32,7 +38,7 @@ The editor works at one address only. If you want to use it at home and elsewher
 
 You need a Linux computer with a processor from Intel or AMD that stays switched on. It needs no screen.
 
-1. Install Docker: follow [the instructions for your Linux](https://docs.docker.com/engine/install/). Then follow [the first section here](https://docs.docker.com/engine/install/linux-postinstall/), so that you can use it without `sudo`, and log in to the server again. `docker compose version` has to print a version: the package `docker.io` of Ubuntu needs `docker-compose-v2` next to it.
+1. Install Docker: follow [the instructions for your Linux](https://docs.docker.com/engine/install/). Then follow [the first section here](https://docs.docker.com/engine/install/linux-postinstall/), so that you can use it without `sudo`, and log in to the server again. `docker compose version` has to print a version: the package `docker.io` needs `docker-compose-v2` next to it on Ubuntu, and `docker-compose` on Debian 13.
 2. Get CTD Edit Studio:
 
    ```sh
@@ -414,15 +420,27 @@ nas:/volume1/media  /mnt/nas  nfs  nofail,_netdev  0  0
 An admin can bring media into a project without sending it through the browser. In the open project, choose the three dots in *My Media*, then *Server, NAS and links*:
 
 - **Choose files** or **Import folder** opens the folders that you [approved](#approve-folders-of-the-server). A folder is imported with everything below it, and its subfolders become folders in *My Media*.
-- **Direct link** lets the server download one file. The link has to open the file itself, not a page about it, and it has to work for anybody on the internet. The server refuses addresses of your own network.
+- **A link** to a video page such as YouTube, or to a media file, lets the server download it: see [below](#import-from-a-link).
 
-The progress is shown in the editor, where you can also cancel. Keep the project open meanwhile. If you import the same folder again later, only what is new is added. The server does not watch folders by itself; only the desktop app does that.
+The progress is shown in the editor, where you can also cancel. Keep the project open meanwhile, and for a link also the window. If you import the same folder again later, only what is new is added. The server does not watch folders by itself; only the desktop app does that.
 
 - **Files from a folder are not copied.** The project only refers to them, so a large film takes no space in the library. Do not move, rename, change or delete them, or they are missing in the project. Only of a video that browsers cannot play does the server also keep a converted copy. If the NAS is off, its media is not there until the NAS is back.
 - **Files from a link are copied** into the library, like an upload.
-- **Everybody in the project sees the media,** also people who are not admins. They do not see the folders themselves, and nothing else in them.
+- **Everybody in the project sees the media,** also people who are not admins. The editor shows them neither the folders nor anything else in them. During an export, though, a program in the project can read other files beside an imported one, and below its folder, if it knows their names. So keep media of a project in a folder of its own, and [share only with people you trust](#share-only-with-people-you-trust).
 - **The agent of the editor** can look for media in approved folders too, and so can [other programs](REMOTE.md) with a key that has the scope `import`. A folder that contains the library itself is not offered to anybody for importing.
 - **Backups** do not have the files of approved folders. Keep a copy of them, or add `--with-originals` to the [backup](HEADLESS.md#backup-and-restore). If they have moved, `media relink` finds them again.
+
+### Import from a link
+
+An admin can import a video from its page, for example on YouTube. Choose the three dots in *My Media*, then *Server, NAS and links*, and paste the address. On a handheld, press *Link* above the media. The server looks at the page and shows the title, the length and the size. Then choose the best quality, 1080p, 720p or only the sound. The video goes into the media of the open project, with the title as its name. A link to a media file works too, and agents can do the same.
+
+**Only download what you own or are allowed to use.**
+
+- **What works without waiting:** up to 1080p most sites have a file that the editor can use as it is. Better qualities often have to be converted, which takes a while.
+- **What does not work:** pages that need a login, videos with copy protection, lists of several videos, and live streams. The server never logs in anywhere and uses no cookies. Vimeo, for one, asked for a login when this was written. Some sites also take a rented server for a robot and refuse it.
+- **Limits:** a file can be as large as an upload, and a download may take half an hour. Whoever closes the window stops it.
+- **When it stops working:** sites change often, and then the program that reads their pages, [yt-dlp](https://github.com/yt-dlp/yt-dlp), is too old. Press *Update yt-dlp* in the same window. This downloads the newest official release, compares its checksum, and tries whether it starts. If anything is wrong, the server goes on with the one that it had. The new one is kept beside the projects, so it stays after a restart, and an update of the server replaces it only by a newer one. `occ_server doctor` shows which one is in use.
+- **A program of your own:** set `OPENCHATCUT_YTDLP_PATH` in the environment of the container to its path. The button then disappears.
 
 ### From a phone
 
@@ -571,7 +589,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 
 | What you see | What to do |
 | --- | --- |
-| `unknown shorthand flag: 'f' in -f` | Docker Compose is missing. On Ubuntu: `sudo apt-get install docker-compose-v2`. |
+| `unknown shorthand flag: 'f' in -f` | Docker Compose is missing. On Ubuntu: `sudo apt-get install docker-compose-v2`. On Debian 13: `sudo apt-get install docker-compose`. |
 | `permission denied while trying to connect to the docker API` | `sudo usermod -aG docker $USER`, then restart the server computer (`sudo reboot`). |
 | `mismatched image rootfs and manifest layers` | `docker pull` with the tag `cache` is not the server. Use the installer: step 4. |
 | The installer says `Set OCC_WEB_HOST` | Write the address into `.env`: step 3. |
@@ -584,6 +602,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 | The installer says `error while creating mount source path` or `not a shared or slave mount` | An approved folder is gone or cannot be opened. Mount its disk again, or take it away with `./docker/folders.sh remove`, and run the installer again. |
 | A folder is "Not reachable now" | Is its disk or NAS mounted? `ls` on the server shows it. If it is, use `occ_compose restart server`. If that does not help, the user with the number 1000 may not open it. |
 | After a move of the files, the server does not start again | `occ_compose logs --tail 50 server` says what is missing, usually a disk that is not mounted. |
+| An import from a link says that the site did not answer as expected | Press *Update yt-dlp* in the same window, and [try again](#import-from-a-link). |
 | `502` | The service is starting or has stopped. `occ_server status` says what is wrong, and `occ_compose logs --tail 50 server` shows its last messages. |
 | The link to choose a password has expired or was used | `occ_server user reset <login>` prints a new one. |
 | An empty page, or an error about SSL, at another address of the server | The editor answers only at the address in `.env`. Use that one. |
@@ -594,7 +613,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 
 Everything goes through [Caddy](https://caddyserver.com), a second container that encrypts the connection. It is the only one that others can reach, and it passes on only what is meant for the editor. The address for the operator and for the keys that you made for SSH stays closed, as without `--web`. Without a login, only one thing gets in: a program with a [key that somebody made for their own agent](#use-your-own-claude-code-with-this-server). Such a key opens nothing but the tools for agents and their files, and a wrong one is slowed down like a wrong password. The container has only the disks that Docker gives it and the [approved folders](#approve-folders-of-the-server). Passwords are stored as scrypt hashes, and sessions and links only as checksums.
 
-With `--web` the service itself can reach the internet and your local network, because agents, generation and online media need that. Without it, [it cannot](HEADLESS.md#model-providers).
+With `--web` the service itself can reach the internet and your local network, because agents, generation and online media need that. Without it, [it cannot](HEADLESS.md#model-providers). An [import from a link](#import-from-a-link) only reaches the internet: every connection that it makes is checked, also after a redirect, and one to your own network is refused.
 
 To remove the web editor and keep the service and all projects:
 
