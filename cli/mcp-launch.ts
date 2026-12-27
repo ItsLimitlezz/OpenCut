@@ -141,7 +141,7 @@ export function detectLaunchSpec(options: DetectLaunchOptions = {}): McpLaunchSp
           args: [electronCli, resolve(repoRoot, 'desktop-dist', 'main.mjs')],
           cwd: repoRoot,
           env,
-          description: 'OpenChatCut development electron app',
+          description: 'CTD Edit Studio development electron app',
         };
       }
       const viteCli = join(repoRoot, 'node_modules', 'vite', 'bin', 'vite.js');
@@ -152,7 +152,7 @@ export function detectLaunchSpec(options: DetectLaunchOptions = {}): McpLaunchSp
           args: [viteCli, '--config', 'config/vite.config.ts'],
           cwd: repoRoot,
           env,
-          description: 'OpenChatCut development server',
+          description: 'CTD Edit Studio development server',
         };
       }
       const npm = platform === 'win32' ? 'npm.cmd' : 'npm';
@@ -163,7 +163,7 @@ export function detectLaunchSpec(options: DetectLaunchOptions = {}): McpLaunchSp
           shell: platform === 'win32',
           cwd: repoRoot,
           env,
-          description: 'OpenChatCut development electron app (npm run desktop:dev:shared)',
+          description: 'CTD Edit Studio development electron app (npm run desktop:dev:shared)',
         };
       }
       if (hasScript('dev:shared')) {
@@ -173,7 +173,7 @@ export function detectLaunchSpec(options: DetectLaunchOptions = {}): McpLaunchSp
           shell: platform === 'win32',
           cwd: repoRoot,
           env,
-          description: 'OpenChatCut development server (npm run dev:shared)',
+          description: 'CTD Edit Studio development server (npm run dev:shared)',
         };
       }
     }

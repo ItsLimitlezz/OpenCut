@@ -21,6 +21,7 @@ import { compensateAacEncoderDelay, remotionFfRunner, rendersRemotionAacTrack } 
 import { renderDirectHardware } from './direct-hardware.mjs';
 import { assertMaterializedRenderSnapshot, normalizeH264Profile } from './render-contract.mjs';
 import { resolveRenderTimeout } from './render-timeout.mjs';
+import './linked-media.mjs';
 import { getServeUrl } from './serve-bundle.mjs';
 import { resolveServerVideoDecoder } from './video-decoder.mjs';
 

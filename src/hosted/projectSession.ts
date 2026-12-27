@@ -70,9 +70,7 @@ export class ProjectSession {
     this.projectId = projectId;
     this.seat = new WriterSeat(call, projectId, clientId, this.closed.signal);
     this.follower = new Follower({
-      call,
-      projectId,
-      closed: this.closed.signal,
+      call, projectId, closed: this.closed.signal,
       onNews: (news) => this.observe(news),
       onFailure: (error) => { if (!this.lostAccess(codeOf(error))) this.publish(); },
     });

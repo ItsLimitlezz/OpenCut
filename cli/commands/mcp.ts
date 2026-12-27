@@ -60,7 +60,7 @@ function parseTimeout(commandLine: CommandLine): number {
 }
 
 function authMessage(url: string): string {
-  return `OpenChatCut is running at ${url}, but rejected the MCP token (HTTP 401). `
+  return `CTD Edit Studio is running at ${url}, but rejected the MCP token (HTTP 401). `
     + 'Set OPENCHATCUT_MCP_TOKEN to the token the app uses (or make sure occ runs with the same HOME/profile as the app), then retry.';
 }
 
@@ -140,17 +140,17 @@ export async function runMcpCommand(commandLine: CommandLine, _json: boolean): P
   if (!endpoint) {
     if (noLaunch) {
       throw new CliError(
-        `OpenChatCut is not reachable at ${candidates.join(', ')}. Start the app, or run occ mcp without --no-launch (or with --launch '<command>').`,
+        `CTD Edit Studio is not reachable at ${candidates.join(', ')}. Start the app, or run occ mcp without --no-launch (or with --launch '<command>').`,
       );
     }
     const spec = resolveLaunchSpec(commandLine);
     if (!spec) {
       throw new CliError(
-        `OpenChatCut is not reachable at ${candidates.join(', ')} and no OpenChatCut app or development checkout was found. `
+        `CTD Edit Studio is not reachable at ${candidates.join(', ')} and no app or development checkout was found. `
         + 'Start the app first, pass --launch \'<command>\', set OPENCHATCUT_MCP_LAUNCH, or point --url/OPENCHATCUT_MCP_URL at a running instance.',
       );
     }
-    writeStderr(`[occ mcp] OpenChatCut is not reachable at ${candidates.join(', ')}; starting ${spec.description}`);
+    writeStderr(`[occ mcp] CTD Edit Studio is not reachable at ${candidates.join(', ')}; starting ${spec.description}`);
     const launched = startLaunchSpec(spec);
     const waited = await waitForMcpEndpoint({
       candidates,
@@ -161,7 +161,7 @@ export async function runMcpCommand(commandLine: CommandLine, _json: boolean): P
     if (waited.status === 'timeout') {
       launched.stop();
       throw new CliError(
-        `OpenChatCut did not become ready at ${candidates.join(', ')} within ${timeoutMs}ms (${spec.description}). ${waited.detail}. `
+        `CTD Edit Studio did not become ready at ${candidates.join(', ')} within ${timeoutMs}ms (${spec.description}). ${waited.detail}. `
         + 'Check that the app starts normally, or pass --launch \'<command>\' / OPENCHATCUT_MCP_LAUNCH with a working launch command.',
       );
     }

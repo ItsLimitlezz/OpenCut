@@ -156,6 +156,7 @@ async function tryWith(input: 'pad' | 'touch' | 'desktop'): Promise<void> {
     console.log(`  ${input}: ok`);
   } catch (error) {
     await shoot('failed').catch(() => undefined);
+    console.error(`${input}: the dialog says ${JSON.stringify(await run(text).catch(() => undefined))}, and the program was called ${JSON.stringify(readNotes(notes).map(({ args }) => args?.at(-1)))}`);
     throw error;
   } finally {
     held = [];

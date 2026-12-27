@@ -82,7 +82,7 @@ const [shown, json, extra] = await Promise.all([
   run(['status'], { OPENCHATCUT_PORT }), run(['status', '--json'], { OPENCHATCUT_PORT }), run(['status', 'now']),
 ]);
 assert.equal(shown.status, 0, shown.stderr);
-assert.match(shown.stdout, /^OpenChatCut \d\S+, up 0h \dm: ready\nok {4}database\nok {4}storage\nok {4}disk\nfree {2}library \d+\.\d GiB, .*\njobs {2}0 running, 0 queued, at most 50\nwait {2}0 approvals, 0 questions\nagent off, because no model provider is set up\n$/);
+assert.match(shown.stdout, /^CTD Edit Studio \d\S+, up 0h \dm: ready\nok {4}database\nok {4}storage\nok {4}disk\nfree {2}library \d+\.\d GiB, .*\njobs {2}0 running, 0 queued, at most 50\nwait {2}0 approvals, 0 questions\nagent off, because no model provider is set up\n$/);
 assert.deepEqual(JSON.parse(json.stdout).checks, passed);
 assert.equal(extra.status, 2);
 
@@ -123,7 +123,7 @@ const [gone, all, errors, last, wrong, elsewhere] = await Promise.all([
   run(['logs', '--data-dir', join(TEST_ROOT, 'other')]),
 ]);
 assert.deepEqual([gone.status, JSON.parse(gone.stderr).error.code], [6, 'unreachable']);
-assert.match(all.stdout, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d {2}info {3}OpenChatCut \S+ started, process \d+\n/);
+assert.match(all.stdout, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d {2}info {3}CTD Edit Studio \S+ started, process \d+\n/);
 assert.deepEqual(JSON.parse(errors.stdout).entries.map(({ message }: { message: string }) => message.split(':', 1)[0]), [
   `[headless] ignoring unreadable jobs record ${slow.slice(-41, -5)}`,
   ...(isRoot ? [] : ['[headless] could not count what waits for somebody']),

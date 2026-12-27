@@ -42,12 +42,12 @@ function useServerImport({ assets, fps, folderId, onCreateFolder, onIngestAsset,
   }, []);
   return async (source: ServerSource) => {
     setError(null);
-    const message = await importFromServer(source, {
+    const notice = await importFromServer(source, {
       folderId, fps, assets: () => pool.current, createFolder: onCreateFolder, addAsset: onIngestAsset,
-    }).catch((error: unknown) => directoryImportErrorMessage(error, t));
-    if (!message) return;
-    if (isShown.current) setError(message);
-    else showAppToast(message, { error: true });
+    }).catch((error: unknown) => ({ text: directoryImportErrorMessage(error, t), isProblem: true }));
+    if (!notice) return;
+    if (notice.isProblem && isShown.current) setError(notice.text);
+    else showAppToast(notice.text, { error: notice.isProblem });
   };
 }
 

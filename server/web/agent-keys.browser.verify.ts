@@ -125,6 +125,7 @@ try {
   const [made] = await listMachineKeys();
   assert.deepEqual([made!.name, made!.scopes, made!.projectId], ['My laptop', ['read', 'propose'], undefined]);
   await click(desk, 'Linux');
+  await desk.until(`document.querySelectorAll('${DIALOG} pre').length > 1`, 'the certificate'); // The page asks the server for it.
   const [trust, connect] = await code(desk) as [string, string];
   assert(connect.startsWith(`claude mcp add --transport http --scope user openchatcut-server ${origin}/api/headless/v1/mcp --header "Authorization: Bearer occ1.${made!.id}.`), connect);
   // The commands do what they say, in a home of their own.

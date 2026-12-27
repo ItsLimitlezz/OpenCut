@@ -102,7 +102,7 @@ try {
   await click(desk, 'NAS');
   await click(desk, 'trip');
   await click(desk, 'Import');
-  await shows(desk, 'Skipped 2');
+  await shows(desk, 'Already in the project: 2.');
   await stored(2);
 
   // ── The phone of a member ──

@@ -183,7 +183,7 @@ assert.match(portInUse.stderr, /Cannot listen on port/);
 assert.match(inUse.stderr, /in use/);
 assert.match(notASocket.stderr, /not a socket/);
 assert.match(noFolder.stderr, /folder must exist/);
-assert.equal(JSON.parse(libraryInUse.stderr).error.message, 'Another OpenChatCut service already uses this library. Stop it first.');
+assert.equal(JSON.parse(libraryInUse.stderr).error.message, 'Another CTD Edit Studio service already uses this library. Stop it first.');
 assert.equal(readFileSync(file, 'utf8'), 'mine');
 assert.equal((await call('/healthz')).status, 200);
 assert.equal((await getJob(project.id, lost.id, 0, new AbortController().signal)).error, undefined);

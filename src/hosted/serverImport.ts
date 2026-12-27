@@ -131,8 +131,14 @@ function failureText(failures: ReadonlyMap<string, readonly string[]>): string[]
   });
 }
 
+export interface ImportNotice {
+  readonly text: string;
+  /** Something is not in the project. Otherwise it was there before. */
+  readonly isProblem: boolean;
+}
+
 /** Imports all of it, and returns what the person should know, or null when everything is in the project now. */
-export async function importFromServer(source: ServerSource, target: ImportTarget): Promise<string | null> {
+export async function importFromServer(source: ServerSource, target: ImportTarget): Promise<ImportNotice | null> {
   const projectId = openProjectId();
   const controller = new AbortController();
   const { signal } = controller;
@@ -197,8 +203,11 @@ export async function importFromServer(source: ServerSource, target: ImportTarge
     globalThis.removeEventListener?.('hashchange', leave);
     row.end();
   }
-  if (duplicates) notes.push(t('已跳过 {n} 个项目中已有的文件。', { n: duplicates }));
   const problems = [...(stopped ? [stopped] : []), ...failureText(failures), ...notes];
-  if (!problems.length) return null;
-  return [...(added.length ? [t('已导入 {n} 个文件。', { n: added.length })] : []), ...problems].join(' ');
+  if (!problems.length && !duplicates) return null;
+  const text = [
+    ...(added.length ? [t('已导入 {n} 个文件。', { n: added.length })] : []), ...problems,
+    ...(duplicates ? [t('已跳过 {n} 个项目中已有的文件。', { n: duplicates })] : []),
+  ].join(' ');
+  return { text, isProblem: problems.length > 0 };
 }

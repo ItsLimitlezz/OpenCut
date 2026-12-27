@@ -109,7 +109,6 @@ await saved((doc) => clips(doc) === 1 && doc.assets.length === 1
   && doc.timelines[0]!.items.every(({ src }) => src === undefined || src.startsWith('/media/uploads/')), 'The video');
 await cut(ana, 27);
 await saved((doc) => clips(doc) === 2, 'The cut');
-const place = await timecode(ana);
 
 // Another machine opens the project as she left it. It only watches until she takes over there.
 const { revision } = await stored();
@@ -117,7 +116,7 @@ const laptop = await second.newWindow();
 await logIn(laptop, 'ana');
 await laptop.run((id) => { location.hash = `#/editor/${id}`; }, projectId);
 await laptop.shows('You are editing this project in another window.');
-await until(async () => await timecode(laptop) === place, async () => `The laptop is at ${await timecode(laptop)}.`);
+await until(async () => await timecode(laptop) === await timecode(ana), async () => `The laptop is at ${await timecode(laptop)} and Ana at ${await timecode(ana)}.`);
 assert.equal((await stored()).revision, revision, 'to look changes nothing');
 await cut(ana, 22);
 await saved((doc) => clips(doc) === 3, 'The next cut');
