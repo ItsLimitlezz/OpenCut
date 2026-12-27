@@ -33,6 +33,6 @@ export function claimFile(path: string, taken: string): () => void {
 export function claimLibrary(): () => void {
   return claimFile(
     join(runtimeProfile().rootDir, 'headless', 'service.lock'),
-    'Another OpenChatCut service already uses this library. Stop it first.',
+    'Another CTD Edit Studio service already uses this library. Stop it first.',
   );
 }

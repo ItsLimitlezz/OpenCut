@@ -202,7 +202,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
   return {
     async start() {
       releaseLibrary = claimLibrary();
-      endLog = installServiceLog(`OpenChatCut ${appPackage.version}`);
+      endLog = installServiceLog(`CTD Edit Studio ${appPackage.version}`);
       try {
         await removeUnfinishedRecords();
         await Promise.all([

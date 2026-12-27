@@ -68,7 +68,7 @@ const folder = { folder: 'NAS', paths: ['trip'] };
   const { added, folders, target } = pool([
     { sourceFilename: 'huge.mov', sourceSize: 9e9, sourceModifiedAt: 5 } as MediaAsset, { sourceContentHash: hashOf('a.png') } as MediaAsset,
   ]);
-  assert.match((await importFromServer(folder, target))!, /2/);
+  assert.match((await importFromServer(folder, target))!.text, /2/);
   assert.deepEqual([asked, known, added.length, folders.size], [['trip/a.png'], [hashOf('a.png')], 0, 0]);
 }
 
@@ -76,7 +76,8 @@ const folder = { folder: 'NAS', paths: ['trip'] };
 {
   serve([file('bad.png'), file('good.png')], (path) => (path === 'bad.png' ? failure('unreadable', 'forbidden') : answer(published(path))), { unsupported: 3 });
   const { added, target } = pool();
-  const message = (await importFromServer(folder, target))!;
+  const { text: message, isProblem } = (await importFromServer(folder, target))!;
+  assert(isProblem);
   assert.deepEqual(added.map(({ name }) => name), ['good.png']);
   assert.match(message, /bad\.png/);
   assert.match(message, /1000/);
@@ -87,7 +88,7 @@ const folder = { folder: 'NAS', paths: ['trip'] };
 for (const [reason, code] of [['away', 'unavailable'], [undefined, 'storage_full']] as const) {
   serve([file('a.png'), file('b.png'), file('c.png')], (path) => (path === 'b.png' ? failure(reason!, code) : answer(published(path))));
   const { added, target } = pool();
-  assert.match((await importFromServer(folder, target))!, /1 .*(NAS|磁盘空间)/);
+  assert.match((await importFromServer(folder, target))!.text, /1 .*(NAS|磁盘空间)/);
   assert.deepEqual([asked, added.length], [['a.png', 'b.png'], 1]);
 }
 
@@ -101,7 +102,7 @@ for (const stop of [() => activeUploads()[0]!.cancel(), () => goTo('#/')]) {
   const importing = importFromServer(folder, target);
   await until(() => asked.length === 2);
   stop();
-  assert.match((await importing)!, /1/);
+  assert.match((await importing)!.text, /1/);
   assert.deepEqual([ended, added.length, activeUploads().length], [true, 1, 0]);
   goTo('#/editor/p1');
 }

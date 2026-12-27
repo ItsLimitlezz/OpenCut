@@ -101,9 +101,9 @@ assert.equal(`${JSON.parse(noKey.stderr).error.message}\n`, noKeyPlain.stderr, '
 assert.equal(help.status, 0, help.stderr);
 
 assert.equal(needsMore.status, 1);
-assert.match(needsMore.stderr, /needs the full OpenChatCut installation.*`occ remote` works without it/);
+assert.match(needsMore.stderr, /needs the full CTD Edit Studio installation.*`occ remote` works without it/);
 assert.doesNotMatch(needsMore.stderr, /unexpected failure|\n\s+at /);
-assert.match(JSON.parse(needsMoreJson.stderr).error.message, /full OpenChatCut installation/);
+assert.match(JSON.parse(needsMoreJson.stderr).error.message, /full CTD Edit Studio installation/);
 
 for (const outcome of [projects, where, keys]) assert.equal(outcome.status, 0, outcome.stderr);
 assert.deepEqual(JSON.parse(projects.stdout), []);

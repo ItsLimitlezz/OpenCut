@@ -214,5 +214,5 @@ export async function runServeCommand(line: CommandLine, json: boolean): Promise
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
   if (json) printJson({ origin, socket, pid: process.pid, web: webAddress });
-  else writeStdout(`OpenChatCut headless listening on ${origin}${socket === undefined ? '' : ` and ${socket}`}${web ? `. The editor for ${web.origin} listens on ${webAddress}` : ''}`);
+  else writeStdout(`CTD Edit Studio headless listening on ${origin}${socket === undefined ? '' : ` and ${socket}`}${web ? `. The editor for ${web.origin} listens on ${webAddress}` : ''}`);
 }

@@ -143,7 +143,7 @@ async function runOperation(line: CommandLine, name: string): Promise<JsonObject
 function operationList({ principal, version, operations }: Discovery): string {
   const limit = principal.projectId ? `, only for project ${principal.projectId}` : '';
   return [
-    `OpenChatCut ${version}, key "${principal.name}" (${principal.scopes.join(', ')})${limit}`,
+    `CTD Edit Studio ${version}, key "${principal.name}" (${principal.scopes.join(', ')})${limit}`,
     '',
     renderTable(['operation', 'scope', 'what it does'], operations.map(({ name, scope, description }) => (
       [name, scope, description.replace(/(?<=\.) .*/s, '')]

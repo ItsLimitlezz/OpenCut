@@ -77,7 +77,7 @@ const INPUT_LOST = failed('service_restarted', true, 'The service stopped before
 const KEEPS_DYING = failed('interrupted_repeatedly', false, `This job was interrupted ${MAX_INTERRUPTIONS} times, perhaps because it needs more memory than the server has. Give the server more, or make the job smaller: export a shorter range or a lower resolution, or transcribe with a smaller speech model.`);
 const SUBMISSION_UNKNOWN = failed('submission_unknown', false, 'This job sent a paid request and stopped before it knew the result. The request was not sent again. Look at the account of the provider before you repeat the job.');
 const NOT_PAID_AGAIN = failed('restored_before_payment', false, 'This job came back with a backup. It was about to send a paid request, which was not sent, because the original job may already have sent it. Look at the account of the provider before you start the job again.');
-const OUTDATED = failed('service_outdated', true, 'OpenChatCut was updated while the service was running. Restart the service, then start the job again.');
+const OUTDATED = failed('service_outdated', true, 'CTD Edit Studio was updated while the service was running. Restart the service, then start the job again.');
 
 let attemptJob = runAttempt;
 
