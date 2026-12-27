@@ -5,11 +5,12 @@
 // lost to somebody who worked from an older revision.
 import { MEDIA_ROOT, TEST_ROOT, writeWav } from '../server/headless/test-library.ts';
 import assert from 'node:assert/strict';
-import { type ChildProcessByStdio, execFileSync, spawn, type SpawnOptions } from 'node:child_process';
+import { type ChildProcessByStdio, execFile, spawn, type SpawnOptions } from 'node:child_process';
 import { on, once } from 'node:events';
 import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
+import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -25,6 +26,8 @@ interface Finished { readonly status: number | null; readonly stdout: string; re
 /** Runs one operation over some transport: its result, or `{ error: { code, message, details? } }`. */
 type Call = (operation: string, args: Json) => Promise<Json>;
 
+// Never the variants that block: the service closes an idle connection meanwhile, and the next request would still use it.
+const execute = promisify(execFile);
 const MAIN = join(import.meta.dirname, 'main.ts');
 const TSX = import.meta.resolve('tsx');
 const LAPTOP = join(TEST_ROOT, 'laptop');
@@ -200,7 +203,7 @@ const [direct, bridge] = await Promise.all([
 
 const SOURCE = join(MEDIA_ROOT, 'source.mp4');
 // Red from frame 18 to 53, black before and after.
-execFileSync(ffmpegBin(), [
+await execute(ffmpegBin(), [
   '-v', 'error', '-f', 'lavfi', '-i', "color=black:s=320x180:r=24,drawbox=c=red:t=fill:enable='between(n,18,53)'",
   '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '3', '-c:v', 'libx264', '-c:a', 'aac', SOURCE,
 ]);
@@ -347,13 +350,13 @@ const [cutProject] = await Promise.all([everyTransport(), oneProject(), nothingI
 const LONG = 600;
 
 /** How many frames a video has. */
-const framesOf = (path: string): number => Number.parseInt(execFileSync(ffprobeBin(), [
+const framesOf = async (path: string): Promise<number> => Number.parseInt((await execute(ffprobeBin(), [
   '-v', 'error', '-select_streams', 'v', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', path,
-], { encoding: 'utf8' }), 10);
+])).stdout, 10);
 /** The average colour of its first frame. */
-const colourOf = (path: string) => [...execFileSync(ffmpegBin(), [
+const colourOf = async (path: string) => [...(await execute(ffmpegBin(), [
   '-v', 'error', '-i', path, '-frames:v', '1', '-vf', 'scale=1:1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-',
-])] as [number, number, number];
+], { encoding: 'buffer' })).stdout] as [number, number, number];
 
 /** Returns the service that runs afterwards. */
 async function exports(): Promise<Child> {
@@ -387,14 +390,14 @@ async function exports(): Promise<Child> {
   const { artifacts } = await remote(laptop, 'list_artifacts', '--project', projectId);
   assert.deepEqual(artifacts.map(({ id }: Json) => id), [done.artifactId]);
   const { path: long } = await remote(laptop, 'download', done.artifactId, '--project', projectId, '--out', LAPTOP);
-  assert.equal(framesOf(long), LONG);
+  assert.equal(await framesOf(long), LONG);
 
   const inProject = ['--project', cutProject];
   const started = await remote(laptop, 'start_export', ...inProject, '--args', '{"name":"First cut"}');
   const { artifactId } = await remote(laptop, 'wait', started.job.id, ...inProject);
   const { path } = await remote(laptop, 'download', artifactId, ...inProject, '--out', LAPTOP);
   assert.equal(path, join(LAPTOP, 'First cut.mp4'));
-  assert.equal(framesOf(path), 36);
+  assert.equal(await framesOf(path), 36);
   // The same picture as a still, which the client saves as a file and an agent sees as an image.
   const look = ['render_frames', ...inProject, '--args', '{"frames":[0]}', '--out', LAPTOP];
   const { images: [still] } = await remote(laptop, ...look);
@@ -406,7 +409,7 @@ async function exports(): Promise<Child> {
   writeFileSync(seen, content[1].data, 'base64');
   // The source is black before the part that was cut out.
   for (const picture of [path, still.path, seen]) {
-    const [red, green, blue] = colourOf(picture);
+    const [red, green, blue] = await colourOf(picture);
     assert(red > 180 && green < 60 && blue < 60, `${picture} is not red: ${[red, green, blue]}`);
   }
   return service;
