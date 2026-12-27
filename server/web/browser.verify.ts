@@ -111,6 +111,8 @@ await cut(ana, 27);
 await saved((doc) => clips(doc) === 2, 'The cut');
 
 // Another machine opens the project as she left it. It only watches until she takes over there.
+await until(async () => (await call(ana, 'open_project', { projectId })).view?.frame === 27, async () => (
+  `The server knows ${JSON.stringify((await call(ana, 'open_project', { projectId })).view)} and Ana is at ${await timecode(ana)}.`));
 const { revision } = await stored();
 const laptop = await second.newWindow();
 await logIn(laptop, 'ana');

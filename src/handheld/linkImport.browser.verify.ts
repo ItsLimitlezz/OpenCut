@@ -156,7 +156,8 @@ async function tryWith(input: 'pad' | 'touch' | 'desktop'): Promise<void> {
     console.log(`  ${input}: ok`);
   } catch (error) {
     await shoot('failed').catch(() => undefined);
-    console.error(`${input}: the dialog says ${JSON.stringify(await run(text).catch(() => undefined))}, and the program was called ${JSON.stringify(readNotes(notes).map(({ args }) => args?.at(-1)))}`);
+    // In the message, because a test run shows only the end of what is printed.
+    if (error instanceof Error) error.message += `\n${input}: the dialog says ${JSON.stringify(await run(text).catch(String))}, and the program got ${JSON.stringify(readNotes(notes).map(({ args }) => args?.slice(-3)))}`;
     throw error;
   } finally {
     held = [];
