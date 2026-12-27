@@ -198,7 +198,7 @@ export function FolderPicker(props: FolderPickerProps) {
   // Not inside of the dialog that opened it, which may be scaled. React would still tell that one about the clicks.
   return createPortal(
     <div onClick={(event) => { event.stopPropagation(); onClose(); }} style={{ ...backdrop, zIndex: 1250 }}>
-      <div ref={dialogRef} className="cc-hosted-touch" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onClick={(event) => event.stopPropagation()} style={{ ...card, width: 520, height: '80vh', outline: 'none', fontFamily: 'Geist, system-ui, sans-serif' }}>
+      <div ref={dialogRef} className="cc-hosted-touch" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onClick={(event) => event.stopPropagation()} style={{ ...card, width: 520, height: '80vh', outline: 'none', fontFamily: '"Hanken Grotesk", system-ui, sans-serif' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '13px 16px', borderBottom: `0.5px solid ${theme.border}` }}>
           <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{title}</span>
           <button type="button" onClick={onClose} title={t('关闭')} aria-label={t('关闭')} style={iconBtn}><Icon name="x" size={15} /></button>

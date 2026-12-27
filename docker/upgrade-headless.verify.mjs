@@ -114,8 +114,8 @@ else if (line.startsWith('image inspect')) console.log(imageOf(args.at(-1)));
 else if (line === 'compose version') console.log('v2.24');
 else if (line === 'compose config --quiet');
 else if (line === 'compose config --images server') console.log(TAG);
-else if (line === 'compose config') console.log('name: ' + PROJECT + '\\nservices:\\n  server:\\n    container_name: other\\nnetworks:\\n  default:\\n    name: ' + PROJECT + '_default');
 else if (first === 'run') world.failMount && fail('not a shared or slave mount');
+else if (line === 'compose config') console.log('name: ' + PROJECT + '\\nservices:\\n  server:\\n    container_name: other\\nnetworks:\\n  default:\\n    name: ' + PROJECT + '_default');
 else if (first === 'pull') {
   if (world.failBuild) fail('no such image');
   images[world.checkout.id] = world.checkout;

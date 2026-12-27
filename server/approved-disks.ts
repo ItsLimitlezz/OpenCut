@@ -2,8 +2,9 @@
 // ordinary one, empty and on another disk: what the server wrote there would fill that disk, and disappear once the
 // right one is back. So the server has to know where a disk belongs. docker/folders.sh says it for those that it
 // knows, and this remembers every other one that it ever saw. No imports of other modules of the server.
+import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { readFile, statfs } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -60,16 +61,22 @@ function remember(paths: readonly string[]): void {
   }
 }
 
-/** One at a time for each disk: one that never ends would otherwise take one thread of this process after the other. */
-const questions = new Map<string, Promise<boolean>>();
-async function answers(disk: string): Promise<boolean> {
-  // Unlike other questions, a NAS cannot leave this one to what the machine remembers.
-  const running = questions.get(disk) ?? statfs(disk).then(() => true, () => false).finally(() => questions.delete(disk));
-  questions.set(disk, running);
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<boolean>((resolve) => { timer = setTimeout(resolve, ANSWER_MS, false); });
-  return Promise.race([running, late]).finally(() => clearTimeout(timer));
-}
+/**
+ * A program asks, because a question that never ends would keep one of the four threads with which this process
+ * reads files, and four such disks all of them. Unlike other questions, a NAS cannot leave "stat -f" to what the
+ * machine remembers.
+ */
+const answers = (disk: string) => new Promise<boolean>((resolve) => {
+  const asking = execFile('stat', ['-f', disk], (error) => {
+    clearTimeout(late);
+    resolve(!error);
+  });
+  // Not the time limit of execFile: that one waits until the program has ended, however long this takes.
+  const late = setTimeout(() => {
+    asking.kill('SIGKILL');
+    resolve(false);
+  }, ANSWER_MS);
+});
 
 export interface Disks {
   /** Whether a disk belongs exactly there and is not mounted. */

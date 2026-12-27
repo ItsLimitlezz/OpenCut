@@ -4,6 +4,7 @@ import './headless/test-library.ts';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Disks, disksBelow, mountsIn } from './approved-disks.ts';
@@ -61,6 +62,25 @@ if (process.env[INSIDE]) {
   mount('nas');
   await forgetful(folder);
   assert.deepEqual(JSON.parse(readFileSync(memory, 'utf8')), [join(folder, 'nas')]);
+
+  // Many disks that do not answer: each is given up, and this process can still read files meanwhile.
+  const silent = Array.from({ length: 6 }, (_, index) => `silent${index}`);
+  for (const name of silent) {
+    mkdirSync(join(folder, name));
+    mount(name);
+  }
+  mkdirSync(join(folder, 'bin'));
+  writeFileSync(join(folder, 'bin/stat'), '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
+  const { PATH } = process.env;
+  process.env.PATH = `${join(folder, 'bin')}:${PATH}`;
+  const asked = await disksBelow(folder);
+  let answered = 0;
+  const all = silent.map((name) => asked.isAway(join(folder, name)).then((isAway) => { answered += 1; return isAway; }));
+  await readFile(memory);
+  assert.equal(answered, 0, 'reading a file did not wait for them');
+  assert.deepEqual(await Promise.all(all), silent.map(() => true));
+  process.env.PATH = PATH;
+  assert.equal(await asked.isAway(join(folder, silent[0]!)), false);
   process.exit();
 }
 
