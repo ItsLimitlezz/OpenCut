@@ -180,6 +180,8 @@ async function renderMediaOptimized(options) {
     : null;
   const hardwareOptions = {
     ...renderOptions,
+    // Players take HD video for BT.709. Remotion's default is BT.601 without saying so, which shifts every colour.
+    colorSpace: 'bt709',
     ...(fractionalScaledSize(renderOptions) ? { disallowParallelEncoding: true } : {}),
     concurrency: resolveRenderConcurrency({
       composition: renderOptions.composition, frameRange: renderOptions.frameRange,
