@@ -47,7 +47,8 @@ export async function killProcesses(tempDir: string, spared?: number): Promise<v
       stopped.add(pid);
     }
   }
-  for (const pid of stopped) signalProcess(pid, 'SIGKILL');
+  // Children first: if this process is killed meanwhile, only a living parent still leads to them.
+  for (const pid of [...stopped].reverse()) signalProcess(pid, 'SIGKILL');
 }
 
 /** Memory of the whole attempt in bytes. Counts what processes share only once. */
