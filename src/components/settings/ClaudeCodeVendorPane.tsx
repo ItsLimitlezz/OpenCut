@@ -18,6 +18,8 @@ export function ClaudeCodeVendorPane({ page, hint, ctx, children, rawOverrides, 
 }) {
   const t = useT();
   const status = ctx.claudeCode.status;
+  // It explains how to sign in on this computer. On a server the card above does that.
+  const note = status?.serverInstall ? undefined : page.note;
   const statusLabel = !status ? t('状态未知')
     : !status.installed ? t('CLI 未安装')
       : status.account?.loggedIn ? t('已登录')
@@ -38,9 +40,9 @@ export function ClaudeCodeVendorPane({ page, hint, ctx, children, rawOverrides, 
       </div>
       <ClaudeCodeAccountCard controller={ctx.claudeCode} />
       <section style={fieldCardBox}>
-        {page.note && <div style={pageNote}>{t(page.note)}</div>}
+        {note && <div style={pageNote}>{t(note)}</div>}
         {page.noteAction && <SettingsNoteAction config={page.noteAction} onOpenPage={ctx.openPage} />}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: page.note ? 9 : 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: note ? 9 : 0 }}>
           {children}
         </div>
         {capabilityModelId && (

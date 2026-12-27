@@ -10,6 +10,7 @@ import type {
 import { getKey } from '../keystore.ts';
 import {
   CopilotProcessError,
+  copilotServerSignIn,
   listCopilotModels,
   readCopilotAuth,
   stopCopilotClient,
@@ -118,6 +119,12 @@ async function requireInstallation(): Promise<CopilotInstallation> {
 }
 
 async function copilotStatus(): Promise<CopilotAgentStatus> {
+  const status = await inspectCopilot();
+  const serverSignInCommand = copilotServerSignIn();
+  return serverSignInCommand ? { ...status, serverSignInCommand } : status;
+}
+
+async function inspectCopilot(): Promise<CopilotAgentStatus> {
   const installation = await inspectCopilotInstallation();
   if (!installation.installed) {
     return {
@@ -151,7 +158,8 @@ async function copilotStatus(): Promise<CopilotAgentStatus> {
       account: auth.authenticated
         ? { login: auth.login, authType: auth.authType, host: auth.host }
         : null,
-      ...(auth.authenticated ? {} : { error: 'Not signed in. Run `copilot login` in a terminal.' }),
+      // On a server the page shows the command for it.
+      ...(auth.authenticated || copilotServerSignIn() ? {} : { error: 'Not signed in. Run `copilot login` in a terminal.' }),
     };
   } catch (error) {
     return {

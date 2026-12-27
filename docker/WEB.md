@@ -169,11 +169,34 @@ An admin can let the chat in the editor work with their own Claude account, with
 
 1. Open *Settings*, choose *Anthropic · Claude Code* and click *Install Claude Code*. The server downloads the official program from Anthropic, about 300 MB. A Claude Code that is already on the server computer does not help, because the editor runs in a container and cannot see it.
 2. The page then shows a command. Run it in a terminal of the server. It prints a link: open it on any device, sign in, and paste the code that you get back into the terminal.
-3. Click *Run again* on the page. Then choose Claude Code as the model of the chat.
+3. Click *Refresh status* on the page. Then choose Claude Code as the model of the chat.
 
 You sign in with Claude Code itself, so the editor never sees your password or the code. The sign-in stays on the server and survives updates. To sign out, run the same command with `logout` in place of `login`.
 
 The chat of every admin of the server uses this account. A Claude subscription is for one person, so if somebody else is an admin too, use an API key instead.
+
+### Use your ChatGPT subscription in the chat
+
+This works with Codex, the program of OpenAI, and needs no terminal:
+
+1. Open *Settings*, choose *OpenAI · Codex* and click *Install Codex*. The server downloads the official program of OpenAI, which takes about 420 MB on the disk. You can close the window meanwhile.
+2. Click *Use device code*. The page shows an address and a code. Open the address on any device, sign in to ChatGPT and enter the code. If ChatGPT refuses, allow device codes in its security settings first. In a workspace of a company, its administrator has to allow them.
+3. The page notices by itself that you are signed in. Then choose Codex as the model of the chat.
+
+You sign in on the page of OpenAI, so the editor never sees your password. The sign-in stays on the server and survives updates. *Log out* on the same page removes it. *Update Codex* gets the newest version; wait until the chat has finished, because it starts Codex again.
+
+This account, too, is used by the chat of every admin, and a ChatGPT subscription is for one person.
+
+### Use GitHub Copilot in the chat
+
+Its program is already part of the server, so there is nothing to install. Open *Settings* and choose *GitHub Copilot*. Run the command from the page in a terminal of the server, open the address that it prints on any device, and enter the code. Then it asks whether it may store the token as plain text: answer `y`, because a container has no keychain, and without it the sign-in is lost. Click *Refresh status* on the page.
+
+The token lies in the folder of the projects on the server, in `copilot/config.json`. Only the server and whoever controls its computer can read it. To sign out, delete that file and restart the server:
+
+```sh
+docker compose -f docker-compose.headless.yml exec server rm /home/node/.openchatcut/copilot/config.json
+docker compose -f docker-compose.headless.yml restart server
+```
 
 ## Add people
 
@@ -255,7 +278,7 @@ Always add `--web`, also when another guide says to run `install-headless.sh` or
 
 Make a backup every night on another disk: see [Backup and restore](HEADLESS.md#backup-and-restore). It has all projects and media, the accounts with their passwords, and who may open what. After a restore on a new server everybody has to log in again, and somebody whom you had disabled after the backup is no longer disabled, so look at `occ_server user list`. A library that has accounts keeps its own.
 
-Not in it are the keys of providers, the sign-in of Claude Code, the file `.env` and the certificate. Keep a copy of `.env`. After a move to another server, repeat step 5.
+Not in it are the keys of providers, the sign-ins of Claude Code, Codex and Copilot, the file `.env` and the certificate. Keep a copy of `.env`. After a move to another server, repeat step 5.
 
 For the commands in that guide, use these two in place of the ones it defines:
 

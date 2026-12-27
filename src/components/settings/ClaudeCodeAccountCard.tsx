@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { ClaudeCodeAgentStatus } from '../../../shared/claude-code-agent';
 import { useT } from '../../i18n/locale';
 import { tMessage } from '../../i18n/message';
-import { theme, themeAlpha } from '../../theme';
-import { Icon } from '../icons';
+import { theme } from '../../theme';
 import type { ClaudeCodeSettingsController } from './useClaudeCodeSettings';
-
-const COPY_FEEDBACK_MS = 1_600;
+import { ValueRow } from './ValueRow';
 
 type AccountState = 'loading' | 'installing' | 'missing' | 'signed-out' | 'signed-in' | 'error';
 
@@ -56,8 +54,8 @@ function StatusSummary({ state, controller }: {
       ? [t('服务器上还没有 Claude Code'), t('服务器会从 Anthropic 下载官方版本，约 300 MB。之后用你自己的 Claude 账号登录。')]
       : [t('未检测到 Claude Code CLI'), t('请先安装官方 Claude Code CLI，然后刷新状态。')],
     'signed-out': [t('尚未登录 Claude'), onServer
-      ? t('在服务器的终端运行此命令，打开它显示的链接，登录后把代码粘贴回终端。然后点击“重新检测”。')
-      : t('在终端完成登录后点击“重新检测”。')],
+      ? t('在服务器的终端运行此命令，打开它显示的链接，登录后把代码粘贴回终端。然后点击“刷新状态”。')
+      : t('在终端完成登录后点击“刷新状态”。')],
     'signed-in': [t('已登录 Claude'), onServer
       ? t('此服务器的所有管理员都使用这个 Claude 账号。') : t('凭据与续期均由 Claude Code CLI 管理。')],
     error: [t('Claude Code 暂时不可用'), controller.error ?? status?.error ?? t('请刷新后重试。')],
@@ -92,23 +90,11 @@ function AccountMetadata({ status }: { status: ClaudeCodeAgentStatus }) {
 
 function SignInCommands({ command }: { command: string | undefined }) {
   const t = useT();
-  if (command) return <div style={loginDetails}><ValueRow label={t('登录')} value={command} prominent /></div>;
+  if (command) return <div style={loginDetails}><ValueRow label={t('登录')} value={command} kind="command" /></div>;
   return (
     <div style={loginDetails}>
-      <ValueRow label={t('登录')} value="claude auth login" prominent />
-      <ValueRow label={t('长期令牌')} value="claude setup-token" prominent />
-    </div>
-  );
-}
-
-function ValueRow({ label, value, prominent = false }: {
-  label: string; value: string; prominent?: boolean;
-}) {
-  return (
-    <div style={valueRow}>
-      <span style={valueLabel}>{label}</span>
-      <code tabIndex={0} style={{ ...valueCode, ...(prominent ? prominentCode : {}) }}>{value}</code>
-      <CopyButton value={value} />
+      <ValueRow label={t('登录')} value="claude auth login" kind="command" />
+      <ValueRow label={t('长期令牌')} value="claude setup-token" kind="command" />
     </div>
   );
 }
@@ -123,7 +109,7 @@ function ActionRow({ state, controller, onLoadModels }: {
     return (
       <div style={actions}>
         <ActionButton primary disabled={busy} onClick={onLoadModels}>{controller.modelBusy ? t('读取中…') : t('读取模型')}</ActionButton>
-        <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('重新检测')}</ActionButton>
+        <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('刷新状态')}</ActionButton>
         {canInstall && <ActionButton disabled={busy} onClick={() => { void controller.install(); }}>{t('更新 Claude Code')}</ActionButton>}
       </div>
     );
@@ -134,7 +120,7 @@ function ActionRow({ state, controller, onLoadModels }: {
       {canInstall && state !== 'signed-out' && (
         <ActionButton primary disabled={busy} onClick={() => { void controller.install(); }}>{t('安装 Claude Code')}</ActionButton>
       )}
-      <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('重新检测')}</ActionButton>
+      <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('刷新状态')}</ActionButton>
     </div>
   );
 }
@@ -148,31 +134,6 @@ function ActionButton({ children, onClick, disabled = false, primary = false }: 
     <button type="button" onClick={onClick} disabled={disabled}
       style={{ ...button, color, background, opacity: disabled ? 0.5 : 1, cursor: disabled ? 'default' : 'pointer' }}>
       {children}
-    </button>
-  );
-}
-
-function CopyButton({ value }: { value: string }) {
-  const t = useT();
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const copy = async (): Promise<void> => {
-    try {
-      if (!navigator.clipboard) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(value);
-      setState('copied');
-    } catch {
-      setState('failed');
-    }
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setState('idle'), COPY_FEEDBACK_MS);
-  };
-  const label = state === 'copied' ? t('已复制') : state === 'failed' ? t('复制失败') : t('复制');
-  return (
-    <button type="button" onClick={() => { void copy(); }} title={label} aria-label={label} style={copyButton}>
-      <Icon name={state === 'copied' ? 'check' : 'copy'} size={11} />
-      {label}
     </button>
   );
 }
@@ -194,22 +155,10 @@ const metadata: React.CSSProperties = {
   fontSize: 10.5, lineHeight: 1.35, overflowWrap: 'anywhere',
 };
 const loginDetails: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6 };
-const valueRow: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 };
-const valueLabel: React.CSSProperties = { width: 52, flex: '0 0 52px', color: theme.textDim, fontSize: 10.5 };
-const valueCode: React.CSSProperties = {
-  display: 'block', minWidth: 0, overflow: 'hidden', color: 'inherit', fontFamily: 'Geist Mono, ui-monospace, SFMono-Regular, Menlo, monospace',
-  fontSize: 10.5, lineHeight: 1.45, textOverflow: 'ellipsis', whiteSpace: 'nowrap', userSelect: 'all',
-};
-const prominentCode: React.CSSProperties = { color: theme.textStrong, fontSize: 13, fontWeight: 700 };
 const actions: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 };
 const button: React.CSSProperties = {
   minHeight: 28, padding: '4px 9px', border: `0.5px solid ${theme.border}`, borderRadius: 4,
   font: 'inherit', fontSize: 10.5, fontWeight: 500,
-};
-const copyButton: React.CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 4, flex: '0 0 auto', minHeight: 24,
-  padding: '2px 6px', border: `0.5px solid ${theme.border}`, borderRadius: 4,
-  background: themeAlpha.ink(0.04), color: theme.textMuted, cursor: 'pointer', fontSize: 10,
 };
 const errorText: React.CSSProperties = {
   paddingTop: 7, borderTop: `0.5px solid ${theme.border}`, color: theme.danger,

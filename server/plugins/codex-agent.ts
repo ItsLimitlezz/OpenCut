@@ -2,7 +2,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import type {
   CodexAccountSummary,
-  CodexAgentModel,
   CodexAgentModelsResponse,
   CodexAgentStatus,
   CodexLoginMode,
@@ -23,6 +22,8 @@ import {
   MINIMUM_CODEX_VERSION,
   type CodexInstallation,
 } from '../codex/installation.ts';
+import { mapCodexModels, reasoningEffort } from '../codex/models.ts';
+import { codexOnServer } from '../codex/server-install.ts';
 import { reviewInput, reviewClient, UnsupportedReviewAudio } from '../codex/review-input.ts';
 import { codexTurnManager } from '../codex/turn-manager.ts';
 
@@ -141,12 +142,21 @@ function accountSummary(value: unknown): CodexAccountSummary | null {
   };
 }
 
+const NOT_INSTALLED: CodexAgentStatus = { installed: false, version: null, account: null, loginPending: false };
+
 async function codexStatus(): Promise<CodexAgentStatus> {
+  const serverInstall = codexOnServer.state();
+  // Half of the files are there while it installs, so there is nothing to ask yet. A turn that still runs goes on.
+  const status = serverInstall?.running ? NOT_INSTALLED : await inspectCodex();
+  return { ...status, ...(serverInstall ? { serverInstall } : {}) };
+}
+
+async function inspectCodex(): Promise<CodexAgentStatus> {
   const installation = await inspectCodexInstallation();
   if (!installation.installed) {
     activeClient?.stop();
     activeClient = null;
-    return { installed: false, version: null, account: null, loginPending: false };
+    return NOT_INSTALLED;
   }
   if (!installation.supported || !installation.path) {
     activeClient?.stop();
@@ -181,54 +191,6 @@ async function codexStatus(): Promise<CodexAgentStatus> {
       error: 'Codex app-server is unavailable. Restart OpenChatCut and try again.',
     };
   }
-}
-
-function reasoningEffort(value: unknown): string | null {
-  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null;
-}
-
-function mapReasoningEfforts(value: unknown): CodexAgentModel['supportedReasoningEfforts'] {
-  if (!Array.isArray(value)) return [];
-  const efforts: Array<CodexAgentModel['supportedReasoningEfforts'][number]> = [];
-  const seen = new Set<string>();
-  for (const candidate of value) {
-    const effort = object(candidate);
-    const name = reasoningEffort(effort?.reasoningEffort);
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    const description = typeof effort?.description === 'string' && effort.description.length <= 512
-      ? effort.description.trim()
-      : '';
-    efforts.push({ reasoningEffort: name, description });
-  }
-  return efforts;
-}
-
-export function mapCodexModels(value: unknown): CodexAgentModel[] {
-  const data = object(value)?.data;
-  if (!Array.isArray(data)) throw new Error('invalid model response');
-  const models: CodexAgentModel[] = [];
-  const seen = new Set<string>();
-  for (const candidate of data) {
-    const model = object(candidate);
-    const rawId = typeof model?.id === 'string' ? model.id : typeof model?.model === 'string' ? model.model : '';
-    if (!rawId || rawId.length > 256 || seen.has(rawId) || model?.hidden === true) continue;
-    seen.add(rawId);
-    const displayName = typeof model?.displayName === 'string' && model.displayName.length <= 512
-      ? model.displayName.trim()
-      : '';
-    const supportedReasoningEfforts = mapReasoningEfforts(model?.supportedReasoningEfforts);
-    const defaultReasoningEffort = reasoningEffort(model?.defaultReasoningEffort);
-    models.push({
-      ...(Array.isArray(model?.inputModalities) ? { supportsImages: model.inputModalities.includes('image') } : {}),
-      id: rawId,
-      label: displayName || rawId,
-      isDefault: model?.isDefault === true,
-      defaultReasoningEffort,
-      supportedReasoningEfforts,
-    });
-  }
-  return models;
 }
 
 async function codexModels(): Promise<CodexAgentModelsResponse> {
@@ -288,6 +250,8 @@ function loginResponse(value: unknown, mode: CodexLoginMode): CodexLoginStartRes
 
 async function startLogin(body: Record<string, unknown>): Promise<CodexLoginStartResponse> {
   const mode = loginMode(body.mode);
+  // It ends at a localhost address of the computer that Codex runs on, which a browser elsewhere cannot reach.
+  if (mode === 'chatgpt' && codexOnServer.state()) throw new HttpError(400, 'Sign in with a device code on a server.');
   const { client } = await requireClient();
   const value = await client.startLogin(mode);
   try {
@@ -434,13 +398,17 @@ async function handleCodexRequest(req: IncomingMessage, res: ServerResponse): Pr
     return sendJson(res, 200, { ok: true });
   }
   if (path === '/turn' && req.method === 'POST') return streamTurn(req, res, await readJson(req));
+  if (path === '/install' && req.method === 'POST') {
+    if (!codexOnServer.start()) throw new HttpError(404, 'not found');
+    return sendJson(res, 202, await codexStatus());
+  }
   if (path === '/tool-result' && req.method === 'POST') {
     const outcome = codexTurnManager.settleToolResult(toolResultRequest(await readJson(req, TOOL_RESULT_BODY_LIMIT)));
     if (outcome === 'unknown-request') throw new HttpError(404, 'unknown or completed requestId');
     if (outcome === 'unknown-call') throw new HttpError(404, 'unknown or completed callId');
     return sendJson(res, 200, { ok: true });
   }
-  const known = ['/status', '/models', '/login/start', '/login/cancel', '/logout', '/turn', '/tool-result'];
+  const known = ['/status', '/models', '/login/start', '/login/cancel', '/logout', '/turn', '/tool-result', '/install'];
   if (known.includes(path)) throw new HttpError(405, 'method not allowed');
   throw new HttpError(404, 'not found');
 }

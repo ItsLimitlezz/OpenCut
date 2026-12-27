@@ -1,3 +1,5 @@
+import type { ServerInstall } from './server-programs.ts';
+
 export interface CodexAccountSummary {
   readonly type: 'chatgpt' | 'apiKey';
   readonly email: string | null;
@@ -10,6 +12,8 @@ export interface CodexAgentStatus {
   readonly account: CodexAccountSummary | null;
   readonly loginPending: boolean;
   readonly error?: string;
+  /** Only where the editor runs on a server that can install it: its people have no other way. */
+  readonly serverInstall?: ServerInstall;
 }
 export interface CodexReasoningEffort {
   readonly reasoningEffort: string;
