@@ -9,14 +9,19 @@ import { derivativeQueue } from '../derivative-queue.ts';
 import { directoryMediaKind } from '../directory-watch-import.ts';
 import { scrubInternalPaths } from '../error-scrub.ts';
 import { ApiError } from '../headless/contract.ts';
+import { purgedMediaOf } from '../headless/purged-media.ts';
 import { lightCopy, lightCopyFile, type LightProfile } from '../headless/previews.ts';
-import { isClientStreamAbort, resolveOrHydrateUploadFile, resolveUploadFile, serveDiskFile, uploadNameOfSource } from '../media-dir.ts';
+import {
+  isClientStreamAbort, resolveOrHydrateUploadFile, resolveUploadFile, serveDiskFile, uploadNameOfSource, uploadReadDirs,
+} from '../media-dir.ts';
+import { recordedMediaReferenceSource } from '../media-references.ts';
 import { sendJson } from '../plugins/export-http.ts';
 import { extractUploadAudio } from '../plugins/extract-audio.ts';
 import { PREVIEW_HANDLERS, previewFingerprint, serveCachedFile, type PreviewAudience } from '../plugins/media-preview.ts';
 import { normalizeUpload, type NormalizeRequestBody } from '../plugins/normalize-media.ts';
 import { probeResolvedSource, resolveProbeSource } from '../plugins/probe-media.ts';
 import type { RoutePolicy, WebCall } from './contract.ts';
+import { requireReachable } from './folders.ts';
 import { projectWithMedia, recordMedia } from './media-access.ts';
 
 const READ = ['GET', 'HEAD'];
@@ -27,10 +32,16 @@ const notFound = () => new ApiError('not_found', 'None of your projects has this
 /** The project through which the caller has a file, for authorize(). An admin needs none. */
 async function projectsWith({ accounts, session: { user } }: WebCall, name: string | null, scope?: 'upload'): Promise<readonly string[]> {
   if (!name) throw notFound();
-  if (user.isAdmin) return [];
-  const projectId = await projectWithMedia(accounts, user, name, scope);
-  if (!projectId) throw notFound();
-  return [projectId];
+  const projectId = user.isAdmin ? undefined : await projectWithMedia(accounts, user, name, scope);
+  // Still open in a window, although its project was deleted.
+  const isPurged = projectId === null && scope !== 'upload' && (await purgedMediaOf(user.id)).has(name);
+  if (projectId === null && !isPurged) throw notFound();
+  // The file may be in a folder of a NAS that is off. What follows would wait for it, and everybody with it.
+  for (const directory of uploadReadDirs()) {
+    const source = recordedMediaReferenceSource(directory, name);
+    if (source) await requireReachable(source);
+  }
+  return projectId ? [projectId] : [];
 }
 
 const addressedName = ({ url }: WebCall) => uploadNameOfSource(url.pathname);
@@ -43,8 +54,11 @@ function forFfmpeg(name: string): string {
   throw new ApiError('unsupported_media_type', 'This does not work for an SVG image.');
 }
 
+/** From this server, or once more from the R2 bucket that has a copy. */
+const fileOf = async (name: string) => resolveUploadFile(name) ?? (await resolveOrHydrateUploadFile(name))?.file;
+
 async function versionOf(name: string): Promise<string> {
-  const file = resolveUploadFile(name);
+  const file = await fileOf(name);
   const info = file && await stat(file).catch(() => null);
   if (!info) throw notFound();
   return previewFingerprint(info);
@@ -81,7 +95,7 @@ async function stream(res: ServerResponse, sending: Promise<void>): Promise<void
 async function sendOriginal(call: WebCall, res: ServerResponse): Promise<void> {
   const { req } = call;
   const name = addressedName(call)!;
-  const file = resolveUploadFile(name) ?? (await resolveOrHydrateUploadFile(name))?.file;
+  const file = await fileOf(name);
   if (!file) throw notFound();
   if (isKept(req, res, await versionOf(name))) return;
   res.setHeader('X-OpenChatCut-Media-Authority', 'server');
@@ -146,6 +160,7 @@ const probedName = ({ body }: WebCall) => uploadNameOfSource(String(body?.source
 async function probe(call: WebCall, res: ServerResponse): Promise<void> {
   const name = probedName(call);
   // Without a name only an admin gets here: the source is a file of the program or a public address.
+  if (name) await fileOf(name);
   const source = resolveProbeSource(name ? UPLOADS + forFfmpeg(name) : String(call.body!.source ?? ''));
   if ('error' in source) throw new ApiError('invalid_request', scrubInternalPaths(source.error));
   const found = await probeResolvedSource(source).catch((error: Error) => {
@@ -182,6 +197,7 @@ export const mediaRoutes: readonly RoutePolicy[] = [
     authorize: (call) => projectsWith(call, queriedName(call)),
     async handle(call, res) {
       const { req, url } = call;
+      await fileOf(queriedName(call)!);
       // In the one spelling that was checked.
       url.searchParams.set('src', UPLOADS + encodeURIComponent(forFfmpeg(queriedName(call)!)));
       req.url = url.pathname + url.search;

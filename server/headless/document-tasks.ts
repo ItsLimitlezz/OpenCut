@@ -120,7 +120,7 @@ export const createDocumentTasks = (service: AskService) => ({
     const isOwnWork = last?.revision === expectedRevision && last.by === lease.actor?.id;
     const { status } = await commitOfflineStoredProject({
       projectId, expectedRevision, doc, ownership: lease, canCommit: () => true,
-      versionName: 'Before an edit in the web editor', automaticVersionEveryMs: isOwnWork ? AUTOMATIC_VERSION_EVERY_MS : 0,
+      versionName: 'Before an edit in the web editor', changedBy: lease.actor, automaticVersionEveryMs: isOwnWork ? AUTOMATIC_VERSION_EVERY_MS : 0,
     });
     if (status === 'applied') {
       lastSaves.set(projectId, { by: lease.actor?.id, revision });

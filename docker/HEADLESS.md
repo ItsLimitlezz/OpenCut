@@ -10,7 +10,7 @@ Use an x86-64 Linux host with Docker Engine, Compose v2.24 or newer and a checko
 ./docker/install-headless.sh
 
 occ_compose() {
-  docker compose -f docker-compose.headless.yml "$@"
+  docker compose -f docker-compose.headless.yml $([ ! -f docker-compose.folders.yml ] || echo -f docker-compose.folders.yml) "$@"
 }
 occ_server() {
   occ_compose exec -T server occ "$@" < /dev/null
@@ -20,6 +20,8 @@ occ_compose ps
 occ_server doctor --json
 occ_server tools ls --all --json > headless-tools.json
 ```
+
+The file `docker-compose.folders.yml` is only there if [folders of this machine are approved](WEB.md#approve-folders-of-the-server), which `--web` does with some by itself. All scripts here use it by themselves.
 
 The installer waits for readiness and exits nonzero on failure. To install a newer version later, use the [upgrade script](#upgrade-and-go-back). To start an installed image again without building or pulling, for example after a change to `.env`, use `./docker/install-headless.sh --reuse-image`. This option fails if the image is missing. Do not use it after an update, because the old image may not know the new settings. Keep the same Compose project name across runs. To inspect a failure, use `occ_compose logs --tail 100 server`, or see [Health, status and log](#health-status-and-log) for a service that runs. If the service cannot start, run `occ_compose run --rm --no-deps server doctor --json`.
 
@@ -62,8 +64,8 @@ For a regular CLI session, replace `occ mcp --no-launch` with a command such as 
 
 [The Compose file](../docker-compose.headless.yml) selects the headless build target and pins the Node base by digest. It publishes no ports. Inside the container, `occ serve` listens on `127.0.0.1:5199` and on the Unix socket `/run/occ/occ.sock`. Both offer `GET /healthz` and `GET /readyz`, the operator's MCP endpoint at `/api/external-mcp/mcp` and the API for remote clients under `/api/headless/v1/`. Browser origins are rejected.
 
-- `server-data` holds the project store, media, uploads, exports, keys, the log and the generated `mcp-token` under `/home/node/.openchatcut`. This token gives full access and is private to the operator. To keep all of this in a folder of your choice, set `OCC_DATA_DIR`: see [Choose the folder for projects](WEB.md#choose-the-folder-for-projects).
-- `server-import` holds source files under `/import`. Keep originals available. To use existing server storage, replace that mount with a read-only bind such as `/srv/footage:/import:ro` and skip the copy step. Grant the container's `node` user read access. The image sets `AGENT_IMPORT_ROOTS=/import`. For a native `occ serve` process the default is the library's `import` directory.
+- `server-data` holds the project store, media, uploads, exports, keys, the log and the generated `mcp-token` under `/home/node/.openchatcut`. This token gives full access and is private to the operator. An administrator of the web editor can [move the library](WEB.md#choose-where-the-projects-are) to another disk: then the project store, the media, the exports and the log are there, and the token, the settings and the plugins stay in `server-data`. `occ_server where` shows which folder is used. To keep everything, the token too, in a folder of your choice, set `OCC_DATA_DIR`: see [Choose the folder for projects](WEB.md#choose-the-folder-for-projects).
+- `server-import` holds source files under `/import`. Keep originals available. To use existing server storage, replace that mount with a read-only bind such as `/srv/footage:/import:ro` and skip the copy step. Grant the container's `node` user read access. The image sets `AGENT_IMPORT_ROOTS=/import`. For a native `occ serve` process the default is the library's `import` directory. Folders that you [approve for the web editor](WEB.md#approve-folders-of-the-server) count as well.
 - `server-socket` holds the Unix socket. To let SSH clients reach it, set `OCC_SOCKET_DIR` to a host folder instead: see [Connect](REMOTE.md#3-connect).
 - `server-backup` is the place for backups, under `/backup`. A backup on the same disk is lost with it, so set `OCC_BACKUP_DIR` to a folder on another one: see [Backup and restore](#backup-and-restore).
 - The log of the container is kept in five files of 10 MB. `occ_compose logs server` shows it.
@@ -81,7 +83,7 @@ Update the checkout to the release you want, then run the script with the option
 
 If you installed with `--agent`, add it here and to `--rollback` as well. The script refuses to run without it, because the [agent](#the-built-in-agent) would be off afterwards.
 
-The script builds the new image and makes a [backup](#backup-and-restore) while the service goes on. Then it stops the service, adds what is new to the backup, and starts the new version. It says which version runs in the end, and exits nonzero unless that is the new one.
+The script builds the new image and makes a [backup](#backup-and-restore) while the service goes on. Then it stops the service, adds what is new to the backup, and starts the new version. Only these last steps take the service away, usually for less than half a minute. It says which version runs in the end, and exits nonzero unless that is the new one.
 
 - **If the build or the backup fails,** the installed version stays as it was.
 - **If the new version does not become ready,** the script shows its log and starts the previous image again. If the new version had changed the format of the library, it also restores the backup. If the previous version is not ready either, for example because the disk is full, the script says so and leaves it installed.
@@ -93,9 +95,9 @@ To go back later, for example because the new version has a bug, run this from t
 ./docker/upgrade-headless.sh --rollback
 ```
 
-This returns to the version before the last upgrade, once. Edits since the upgrade stay if both versions write the library in the same format. Otherwise the backup from before the upgrade comes back, without those edits. They stay in a folder `replaced-…` in the library, and only the newer version can read them. The script says which of the two happens.
+This returns to the version before the last upgrade, once. Edits since the upgrade stay if both versions write the library in the same format. Otherwise the backup from before the upgrade comes back, without those edits. They stay in a folder `replaced-…` in the library, and only the newer version can read them. The script says which of the two happens. If the library was moved to another disk since, and the previous version cannot know that, the script refuses until you have moved it back.
 
-The previous image keeps the tag `openchatcut-headless:previous`, so `docker image prune` spares it. After the next upgrade, that command frees the space of the one before. Each upgrade adds two backups. `occ_server backup prune --from /backup --keep 14` removes old ones. The script keeps its notes in `docker/.upgrade-state`. Do not delete this file between an upgrade and its rollback. To give images a tag of your own, set `OCC_IMAGE_TAG` in `.env`, and keep it the same across upgrades.
+The previous image keeps a tag with the name of the server, `openchatcut-headless:previous-openchatcut-headless` unless you chose another Compose project name, so `docker image prune` spares it and a second server on the computer does not take it away. After the next upgrade, that command frees the space of the one before. Each upgrade adds two backups. `occ_server backup prune --from /backup --keep 14` removes old ones. The script keeps its notes in `docker/.upgrade-state`. Do not delete this file between an upgrade and its rollback. To give images a tag of your own, set `OCC_IMAGE_TAG` in `.env`, and keep it the same across upgrades.
 
 ### The format of the library
 
@@ -151,7 +153,7 @@ Credentials are replaced by `[redacted]` before anything is written or printed: 
 
 Not in a backup:
 
-- **Originals under `/import`**, which the service never copies. The backup knows their size and checksum, so they can be found again. Keep a copy of them, or store them too with `--with-originals`.
+- **Originals under `/import` and in approved folders**, which the service never copies. The backup knows their size and checksum, so they can be found again. Keep a copy of them, or store them too with `--with-originals`.
 - **Secrets**: the keys of providers, also those in the file that `OCC_PROVIDER_KEYS_FILE` names, the operator's `mcp-token` and the sign-in of xAI. The backup knows which ones the library had, and the restore lists those that are missing. Set them up again.
 - **What the built-in agent needs to go on with an unfinished run**, in the web editor and in the service. The editor shows such runs as interrupted, and runs of the service fail.
 

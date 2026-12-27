@@ -1,0 +1,20 @@
+// EN dictionary: choosing in the approved folders of a server (key = Chinese original text).
+export default {
+  '服务器上还没有批准任何文件夹。请在服务器的程序文件夹中运行，并换成你自己的文件夹：': 'No folder of the server is approved yet. Run this on the server, in its program folder, with a folder of your own:',
+  '随后它会显示一条命令，运行后文件夹就会出现在这里。如果服务器也要写入该文件夹，请加上 --writable。': 'It then prints a command. Once you have run that, the folder appears here. If the server shall also write into it, add --writable.',
+  '暂时无法访问': 'Not reachable now',
+  '只读': 'Read only',
+  '服务器无法打开此文件夹。它所在的磁盘或 NAS 可能已关闭或未挂载，或者编号为 1000 的用户没有权限。': 'The server cannot open this folder. Its disk or NAS may be off or not mounted, or the user with the number 1000 has no access.',
+  '此文件夹已不存在。': 'This folder no longer exists.',
+  '此文件夹中没有子文件夹': 'No folders in this folder',
+  '此文件夹中的内容过多，只显示了前面的部分。': 'There is too much in this folder. Only the first part is shown.',
+  '使用所选文件': 'Use selected files',
+  '选择此文件夹': 'Choose this folder',
+  '服务器只能读取此文件夹，因为它所在的磁盘是只读的。请选择其他文件夹。': 'The server can only read this folder, because its disk is read-only. Choose another one.',
+  '服务器不能写入此文件夹。它所在的磁盘（例如 exFAT、NTFS 或 Windows 共享）不记录文件属于谁。请选择其他文件夹，或在服务器的 /etc/fstab 中为它加上以下选项，然后重新挂载：': 'The server cannot write into this folder. Its disk, such as exFAT, NTFS or a Windows share, does not know who owns a file. Choose another folder, or add these options for it to /etc/fstab on the server and mount it again:',
+  '服务器可以打开此文件夹，但不能写入，因为它属于其他用户。请选择其中服务器可以写入的文件夹，或在服务器上运行以下命令为它新建一个（请把 … 换成路径的开头）。如果是 NAS，请在 NAS 上更改权限。': 'The server can open this folder but not write into it, because it belongs to somebody else. Choose a folder in it that the server may write into, or make one: run this on the server, and put the beginning of the path in place of the three dots. On a NAS, change the permissions there.',
+  '这里已有同名的文件夹或文件。': 'There is something with this name already.',
+  '不能使用这个名称。': 'This name is not possible.',
+  '磁盘已满。': 'The disk is full.',
+  '创建': 'Create',
+};

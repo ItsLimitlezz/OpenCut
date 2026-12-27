@@ -64,9 +64,34 @@ let_go() {
   docker rmi "$held" > /dev/null 2>&1 || :
 }
 
+# Upgrades used to call the image to go back to just "previous", and nobody would remove that name any more. It
+# stays if another server on this computer may have to go back to it, or if nobody could look.
+forget_old_names() {
+  [ "$(docker ps --all --filter label=com.docker.compose.service=server \
+    --format '{{.Label "com.docker.compose.project"}}' | sort -u)" != "$server" ] \
+    || docker rmi "${image%:*}:previous" "${image%:*}:installed" > /dev/null 2>&1 || :
+}
+
 go_back() {
   read -r phase previous backup format < "$state"
   docker image inspect "$previous" > /dev/null
+  if [ "$phase" = switching ] || [ "$phase" = settled ]; then
+    # If nobody can look, the next lines say so, once the service has stopped.
+    report=$(occ where --json 2> /dev/null) || report=
+    case "$report" in
+      *'"isMoving": true'*)
+        say 'The server is moving its files to another folder. Wait for the end of that, then run this again.'
+        exit 1
+        ;;
+      *'"isMoved": true'*)
+        docker image inspect --format '{{json .Config.Env}}' "$previous" | grep -q OPENCHATCUT_DEFAULT_DATA_DIR= || {
+          say 'The previous version only knows the own disk of the server, but the files are in another folder.' \
+            'In the web editor, choose "Use the server'"'"'s own disk" in Settings, Storage, and move them. Then run this again.'
+          exit 1
+        }
+        ;;
+    esac
+  fi
   trap 'say "$unfinished"' EXIT
   if [ "$phase" != returning ]; then
     compose stop server
@@ -123,13 +148,18 @@ for option; do
 done
 # In this order, as the installer does: the network of the second file replaces that of the first.
 files="${has_agent:+ -f docker-compose.headless.agent.yml}${has_web:+ -f docker-compose.web.yml}"
+# The approved folders of this machine: docker/folders.sh.
+[ ! -f docker-compose.folders.yml ] || files="$files -f docker-compose.folders.yml"
 options="${has_agent:+ --agent}${has_web:+ --web}"
 compose version > /dev/null
 exec 9< docker-compose.headless.yml
 trap 'exit 1' HUP INT TERM # Otherwise the traps for EXIT would say nothing after Ctrl-C.
 flock -n 9 || { say 'Another upgrade is running.'; exit 1; }
 image=$(compose config --images server)
-held=${image%:*}:installed
+# With the name of this server in them, because another one on this computer may use the same image name.
+server=$(compose config | sed -n 's/^name: //p')
+held=${image%:*}:installed-$server
+kept=${image%:*}:previous-$server
 
 container=$(installed_container)
 if [ -n "$container" ] && [ -z "$has_agent" ] \
@@ -180,19 +210,21 @@ if [ "$(docker image inspect --format '{{.Id}}' "$image")" = "$previous" ]; then
 fi
 say 'Making a backup. The service goes on meanwhile.'
 back_up || keep_installed 'The backup failed.'
+# Before the stop, because only a new version changes the format, and nobody can work from then on.
+format=$(library_format) || format=
+[ -n "$format" ] || keep_installed 'The library cannot be read.'
 trap 'say "$unfinished"' EXIT
 compose stop server || keep_installed 'The service did not stop.'
 # Again, now that nothing changes any more. Only what is new since the first one takes time.
 back_up || keep_installed 'The backup failed.'
-format=$(library_format) || format=
-[ -n "$format" ] || keep_installed 'The library cannot be read.'
 
 remember switching
-docker tag "$previous" "${image%:*}:previous"
+docker tag "$previous" "$kept"
 let_go
 if install; then
   remember settled
   trap - EXIT
+  forget_old_names
   say 'The new version is running. To go back to the previous one: ./docker/upgrade-headless.sh --rollback'"$options"
   exit
 fi

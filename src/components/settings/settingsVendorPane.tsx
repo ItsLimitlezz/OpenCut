@@ -4,6 +4,7 @@ import { DECISIONS, decisionServices, defaultDecisionModel } from '../../../shar
 import { decisionMark } from '../../../shared/decision-catalog';
 import { useVisibleRefresh } from '../useLiveDirectories';
 import { useState } from 'react';
+import { onOwnMachine } from '../../hosted/availability';
 import { theme, themeAlpha } from '../../theme';
 import { t, useT } from '../../i18n/locale';
 import { errorText, tMessage } from '../../i18n/message';
@@ -28,6 +29,7 @@ import { LocalModelPackPane } from './LocalModelPackPane';
 import { SemanticModelPackPane } from './SemanticModelPackPane';
 import { SettingsNoteAction } from './SettingsNoteAction.tsx';
 import { StorageLocationStatus } from './StorageLocationStatus';
+import { hostedNote, hostedPane } from '../../hosted/hostedPanes';
 import type { FieldCtx } from './settingsFieldContext';
 export type { FieldCtx } from './settingsFieldContext';
 import {
@@ -69,6 +71,8 @@ export function VendorPane({ page, hint, ctx }: {
   useVisibleRefresh(Boolean(cli), () => {
     if (cli && !cli.modelBusy) void cli.discoverModels();
   });
+  const hosted = hostedPane(page.key);
+  if (hosted) return hosted;
   if (page.connection === 'codex') return <CodexVendorPane page={page} hint={hint} ctx={ctx} />;
   if (page.connection === 'copilot') return (
     <CopilotVendorPane page={page} hint={hint} ctx={ctx} rawOverrides={capabilityOverridesValue(ctx)}
@@ -86,6 +90,7 @@ export function VendorPane({ page, hint, ctx }: {
   if (page.key === 'llm/vision') return <VisionModelPane />;
   if (page.kind === 'local-models') return <LocalModelsPane page={page} fields={page.fields} ctx={ctx} />;
   const on = vendorConfigured(ctx.status, page, ctx.codex.status, ctx.copilot.status, ctx.claudeCode.status);
+  const note = hostedNote(page.key) ?? page.note;
   return (
     <div style={pane}>
       <div>
@@ -98,9 +103,9 @@ export function VendorPane({ page, hint, ctx }: {
       </div>
       <section style={fieldCardBox}>
         {page.key === 'storage/projects' && <StorageLocationStatus status={ctx.status} refresh={ctx.refreshStatus} />}
-        {page.note && <div style={pageNote}>{t(page.note)}</div>}
+        {note && <div style={pageNote}>{t(note)}</div>}
         {page.noteAction && <SettingsNoteAction config={page.noteAction} onOpenPage={ctx.openPage} />}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: page.note ? 9 : 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: note ? 9 : 0 }}>
           {page.fields.filter(f => !page.key.startsWith('jev/') || f.kind !== 'toggle')
             .map(f => <FieldRow key={f.name} field={f} ctx={ctx} />)}
           {page.key.startsWith('jev/') && (
@@ -334,7 +339,7 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
       <span style={fieldHead}>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
           {t(field.label)}
-          {configured && <span style={sourceTag}>{st?.source === 'env' ? '.env.local' : t('本次设置')}</span>}
+          {configured && <span style={sourceTag}>{st?.source !== 'env' ? t('本次设置') : onOwnMachine() ? '.env.local' : t('服务器配置')}</span>}
         </span>
         {clearable && (
           <button type="button" onClick={(e) => { e.preventDefault(); onToggleClear(field); }}

@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { acquireExportPermit } from '../plugins/export-runtime.ts';
 import { TaskLimiter } from '../task-limiter.ts';
-import { actorOf, ApiError, serviceStopping, type Principal } from './contract.ts';
+import { actorOf, ApiError, OPERATOR, serviceStopping, type Principal } from './contract.ts';
 import { storageFailure, toApiError } from './dispatch.ts';
 import { JOB_KINDS, type JobKind } from './job-kinds.ts';
 import { killProcesses } from './job-processes.ts';
@@ -378,6 +378,15 @@ export async function cancelJob(projectId: string, jobId: string, { scopes }: Pr
     throw new ApiError('unavailable', 'The job is still stopping. Read it again with get_job.');
   }
   return currentJob(projectId, jobId, entry);
+}
+
+/** Cancel everything that a project still has, also what is only being accepted. Throws when one does not stop in time. */
+export async function cancelJobsOf(projectId: string): Promise<void> {
+  const ids = [...active].filter(([, { request }]) => request.projectId === projectId).map(([id]) => id);
+  // One that is refused while it stops leaves no record, and that is as good.
+  await Promise.all(ids.map((id) => cancelJob(projectId, id, OPERATOR).catch((error: unknown) => {
+    if (!(error instanceof ApiError && error.code === 'not_found')) throw error;
+  })));
 }
 
 /** Take over the unfinished jobs of a previous run, and remove what the others left. Nothing runs yet. */

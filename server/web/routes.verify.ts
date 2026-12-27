@@ -7,7 +7,9 @@ import { existsSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { ViteDevServer } from 'vite';
+import { SERVER_STORAGE_PATH } from '../../shared/hosted-editor.ts';
 import { createHeadlessApi } from '../headless/http.ts';
+import { savedSettings } from '../headless/provider-keys.ts';
 import { getKey, KEY_NAMES, seedKeystore } from '../keystore.ts';
 import { serverPlugins } from '../plugins/index.ts';
 import { initializeSqliteProjectStore } from '../storage/sqlite-store.ts';
@@ -26,7 +28,7 @@ await initializeSqliteProjectStore();
 const LEFT_OUT = [
   'cross-origin-isolation', // The gate sets these headers on every answer.
   'project-store', // The web has its own.
-  'local-media', 'export-destination', 'export-media-sources', 'mobile-upload', 'resource-preview',
+  'export-destination', 'export-media-sources', 'mobile-upload', 'resource-preview',
 ].map((name) => `openchatcut-${name}`);
 /** Of plugins that run here for another reason. */
 const CLOSED = ['/api/external-agent', '/api/external-mcp/mcp', '/upload/list'];
@@ -114,17 +116,29 @@ const saved = await call('/api/keys', { token: admin, body: { LLM_ANTHROPIC_API_
 assert.equal(saved.status, 200, saved.text);
 assert(!saved.text.includes(PROVIDER_KEY));
 assert.equal(getKey('LLM_ANTHROPIC_API_KEY'), `${PROVIDER_KEY}-new`, 'the route behind the gate got the body');
-for (const name of ['AGENT_IMPORT_ROOTS', 'MEDIA_DIR', 'OPENCHATCUT_DATA_DIR', 'R2_BUCKET']) {
+for (const name of ['AGENT_IMPORT_ROOTS', 'MEDIA_DIR', 'OPENCHATCUT_DATA_DIR']) {
   const { status, json } = await call('/api/keys', { token: admin, body: { LLM_ANTHROPIC_API_KEY: 'x', [name]: '/' } });
   assert.deepEqual([status, json.code], [403, 'forbidden'], name);
 }
 assert.equal(getKey('LLM_ANTHROPIC_API_KEY'), `${PROVIDER_KEY}-new`);
+// The R2 bucket for the media is a setting like those of the providers, and as secret.
+const bucket = { R2_ACCOUNT_ID: 'account', R2_ACCESS_KEY_ID: `${PROVIDER_KEY}-id`, R2_SECRET_ACCESS_KEY: `${PROVIDER_KEY}-secret`, R2_BUCKET: 'media' };
+assert.equal((await call('/api/keys', { token: member, body: bucket })).status, 403);
+const withBucket = await call('/api/keys', { token: admin, body: bucket });
+assert.deepEqual([withBucket.status, withBucket.json.keys.R2_SECRET_ACCESS_KEY.configured, getKey('R2_BUCKET')], [200, true, 'media']);
+assert(!withBucket.text.includes(PROVIDER_KEY) && !(await call('/api/keys', { token: admin })).text.includes(PROVIDER_KEY));
+assert.deepEqual(savedSettings().R2_SECRET_ACCESS_KEY, `${PROVIDER_KEY}-secret`, 'the next start has it too');
+assert.equal((await call('/api/keys/test', { token: admin, body: { page: 'storage/r2', overrides: { R2_BUCKET: '' } } })).status, 200);
 // Testing a folder makes it, unless the environment says where the library is.
 delete process.env.OPENCHATCUT_DATA_DIR;
 const folder = join(TEST_ROOT, 'made-by-a-test');
 const tested = await call('/api/keys/test', { token: admin, body: { page: 'storage/projects', overrides: { OPENCHATCUT_DATA_DIR: folder } } });
 assert.deepEqual([tested.status, existsSync(folder)], [403, false], tested.text);
 assert.equal((await call('/api/keys/test', { token: admin, body: { page: 'llm/anthropic', overrides: { LLM_ANTHROPIC_API_KEY: '' } } })).status, 200);
+
+// Where the server keeps its files is nobody else's business.
+assert.equal((await call(SERVER_STORAGE_PATH, { token: member })).status, 403);
+assert.equal((await call(SERVER_STORAGE_PATH, { token: member, body: { projects: null, media: null } })).status, 403);
 
 // A path that the table and the routes behind it could read in two ways.
 for (const path of [

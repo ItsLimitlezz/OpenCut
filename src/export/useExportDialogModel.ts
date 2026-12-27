@@ -8,7 +8,7 @@ import {
   type TimelineState,
   type TrackId,
 } from '../editor/types';
-import { onOwnMachine } from '../hosted/availability';
+import { exportsOnServer, serverExportName } from '../hosted/exportRequest';
 import { useT } from '../i18n/locale';
 import { sanitizeFileName } from '../media/fileName';
 import {
@@ -54,9 +54,6 @@ export const EXPORT_TABS = [
   { key: 'xml', label: '剪辑工程', summary: 'FCPXML', icon: 'clipboard' },
   { key: 'jianying', label: '剪映草稿', summary: 'CapCut / 剪映', icon: 'video' },
 ] as const satisfies ReadonlyArray<{ key: ExportTab; label: string; summary: string; icon: IconName }>;
-
-/** The others write into folders of the person's machine, or need renders that no job on a server does. */
-export const HOSTED_EXPORT_TABS = EXPORT_TABS.filter(({ key }) => key !== 'mg' && key !== 'jianying');
 
 export const EXPORT_ACTION_LABELS: Record<ExportTab, string> = {
   video: '导出成片',
@@ -131,6 +128,11 @@ export interface ExportDialogModel {
   setNleFormat: Dispatch<SetStateAction<'fcp_xml' | 'fcp_xml_resolve'>>;
   includeMg: boolean;
   setIncludeMg: Dispatch<SetStateAction<boolean>>;
+  /** Of single motion graphics that the server renders. */
+  mgCodec: 'prores' | 'vp8';
+  setMgCodec: Dispatch<SetStateAction<'prores' | 'vp8'>>;
+  /** The server makes the file, and the browser downloads it. */
+  onServer: boolean;
   mgItems: TimelineItem[];
   base: string;
   outputName: string;
@@ -211,15 +213,19 @@ export function useExportDialogModel({ state, project, projectId, projectName, e
   const [nleFormat, setNleFormat] = useState<'fcp_xml' | 'fcp_xml_resolve'>('fcp_xml');
   const [includeMg, setIncludeMg] = useState(DEFAULT_INCLUDE_MG);
   const mgItems = useMemo(() => state.items.filter((item) => item.kind === 'motion-graphic'), [state.items]);
-  const includeAvailableMg = onOwnMachine() && effectiveIncludeMg(includeMg, mgItems);
+  const includeAvailableMg = effectiveIncludeMg(includeMg, mgItems);
+  const [mgCodec, setMgCodec] = useState<'prores' | 'vp8'>('prores');
+  const onServer = exportsOnServer(tab, includeAvailableMg);
   const base = sanitizeFileName(projectName, 'export');
   const workflow = useExportWorkflow({
     state, project, timelineId: project.activeTimelineId, projectId, projectName, base, tab, codec: video.codec, resolution: video.resolution,
     fps: video.fps, requestedVideoBitrate: video.requestedBitrate,
     subtitleFormat: subtitles.format, subtitleCaptions: subtitles.captions,
-    nleFormat, includeMg: includeAvailableMg, mgItems, onClose,
+    nleFormat, includeMg: includeAvailableMg, mgItems, mgCodec, onClose,
   }, exportJobs);
-  const name = outputName(base, tab, video, subtitles, nleFormat, t('{n} 个透明 MOV 文件', { n: mgItems.length }));
+  const name = onServer
+    ? serverExportName({ base, tab, codec: video.codec, mgCodec, mgItems, nleFormat })
+    : outputName(base, tab, video, subtitles, nleFormat, t('{n} 个透明 MOV 文件', { n: mgItems.length }));
   const qualityTag = qualityMode === 'master' ? ` · ${t('画质优先')}` : '';
   const codecLabel = video.codec === 'prores'
     ? 'MOV · ProRes 422 HQ'
@@ -233,7 +239,7 @@ export function useExportDialogModel({ state, project, projectId, projectName, e
     || (tab === 'mg' && mgItems.length === 0);
   return {
     tab, setTab, video, subtitles, nleFormat, setNleFormat, includeMg, setIncludeMg,
-    mgItems, base, outputName: name, videoSummary, workflow, disabled,
+    mgCodec, setMgCodec, onServer, mgItems, base, outputName: name, videoSummary, workflow, disabled,
     qualityMode, setQualityMode,
   };
 }

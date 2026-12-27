@@ -84,7 +84,7 @@ export function VersionHistory({ projectId, currentDoc, onRestore, onClose }: Ve
                 <span style={{ color: theme.textDim, lineHeight: 0 }}><Icon name="clock" size={14} /></span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tName(v.name)}</div>
-                  <div style={{ fontSize: 11, color: theme.textDim }}>{relTime(v.createdAt)}</div>
+                  <div style={{ fontSize: 11, color: theme.textDim }}>{relTime(v.createdAt)}{v.changedBy && ` · ${t('之后由 {name} 修改', { name: v.changedBy.name })}`}</div>
                 </div>
                 {canEdit && <button onClick={() => void handleRestore(v)} style={ghostBtn}>{t('恢复')}</button>}
                 {canEdit && <button onClick={() => handleDelete(v.id)} title={t('删除此版本')} style={iconBtn}><Icon name="x" size={13} /></button>}

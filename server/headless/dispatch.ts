@@ -1,6 +1,7 @@
 // The one gate every client passes: scope, arguments and project access are
 // checked here, before an operation runs, so no transport can skip a rule.
 import { randomUUID } from 'node:crypto';
+import { listExternalProjects, purgedProjectIds } from '../external-agent/projects.ts';
 import { getStoredEntry } from '../plugins/project-store.ts';
 import { SQLITE_BUSY } from '../storage/sqlite-store.ts';
 import {
@@ -23,18 +24,24 @@ export interface Dispatcher {
 }
 
 /** True for a listed project that is not in the trash. */
-async function projectExists(projectId: string): Promise<boolean> {
+export async function projectExists(projectId: string): Promise<boolean> {
   const { value } = await getStoredEntry('projects');
   return Array.isArray(value) && value.some((project) => (
     project !== null && typeof project === 'object' && project.id === projectId && !project.deletedAt
   ));
 }
 
+const wasDeleted = async (projectId: string): Promise<boolean> => (
+  (await listExternalProjects(true)).some(({ id }) => id === projectId) || (await purgedProjectIds()).includes(projectId));
+
 const scopesOf = ({ scope, otherScope }: Operation): readonly Scope[] => (otherScope ? [scope, otherScope] : [scope]);
+
+const isForAccount = ({ name }: Operation, { account }: Principal) => account?.operations?.has(name) !== false;
 
 function mayUse(operation: Operation, principal: Principal): boolean {
   return scopesOf(operation).some((scope) => principal.scopes.includes(scope))
-    && !(operation.access === 'library' && principal.projectId !== undefined);
+    && !(operation.access === 'library' && principal.projectId !== undefined)
+    && isForAccount(operation, principal);
 }
 
 const SQLITE_FULL = 13;
@@ -70,7 +77,9 @@ export function createDispatcher(operations: readonly Operation[]): Dispatcher {
 
   function requireScope(principal: Principal, scopes: readonly Scope[], what: string): void {
     if (!scopes.some((scope) => principal.scopes.includes(scope))) {
-      throw new ApiError('forbidden', `${what} needs a key with the "${scopes.join('" or "')}" scope.`);
+      throw new ApiError('forbidden', principal.account
+        ? `${what} needs the right "${scopes.join('" or "')}". Either this key was made without it, or the person it belongs to does not have it in this project.`
+        : `${what} needs a key with the "${scopes.join('" or "')}" scope.`);
     }
   }
 
@@ -79,7 +88,8 @@ export function createDispatcher(operations: readonly Operation[]): Dispatcher {
     if ((principal.projectId !== undefined && principal.projectId !== projectId) || principal.projectIds?.has(projectId) === false) {
       throw new ApiError('forbidden', 'This key is limited to another project.');
     }
-    if (!await projectExists(projectId)) throw new ApiError('not_found', `No project ${projectId}.`);
+    // The caller may have it open, and has to hear that it was deleted. Also from the trash it can come back.
+    if (!await projectExists(projectId)) throw new ApiError('not_found', `No project ${projectId}.`, await wasDeleted(projectId) ? { deleted: true } : undefined);
   }
 
   return {
@@ -89,6 +99,9 @@ export function createDispatcher(operations: readonly Operation[]): Dispatcher {
       if (!entry || (entry.operation.audience && !webUserId(context.principal))) throw new ApiError('not_found', `Unknown operation "${name}".`);
       const { operation, validate } = entry;
       const { principal } = context;
+      if (!isForAccount(operation, principal)) {
+        throw new ApiError('forbidden', `${name} uses what belongs to this server: its paid services, its folders or its log. Only an administrator of the server may use that, so this key cannot. Tell your user, and go on without it.`);
+      }
       requireScope(principal, scopesOf(operation), name);
       if (!mayUse(operation, principal)) {
         throw new ApiError('forbidden', `${name} is not available to a key limited to one project.`);

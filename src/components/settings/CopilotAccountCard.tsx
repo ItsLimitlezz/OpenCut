@@ -1,7 +1,9 @@
 import { useT } from '../../i18n/locale';
 import { tMessage } from '../../i18n/message';
+import { onOwnMachine } from '../../hosted/availability';
 import { theme } from '../../theme';
 import type { CopilotSettingsController } from './useCopilotSettings';
+import { ValueRow } from './ValueRow';
 
 type AccountState = 'loading' | 'missing' | 'unsupported' | 'signed-out' | 'signed-in' | 'error';
 
@@ -10,7 +12,8 @@ function accountState(controller: CopilotSettingsController): AccountState {
   if (controller.loading && !status) return 'loading';
   if (!status) return 'error';
   if (!status.installed) return 'missing';
-  if (!status.supported) return 'unsupported';
+  // Without a version it did not answer in time. Nobody on a server could do anything about an old one.
+  if (!status.supported) return status.version || onOwnMachine() ? 'unsupported' : 'error';
   if (status.authenticated) return 'signed-in';
   if (controller.error) return 'error';
   return 'signed-out';
@@ -36,6 +39,7 @@ export function CopilotAccountCard({ controller }: {
   const t = useT();
   const state = accountState(controller);
   const status = controller.status;
+  const command = status?.serverSignInCommand;
   const copy: Record<AccountState, readonly [string, string]> = {
     loading: [t('正在检查 Copilot CLI…'), t('正在读取本机 Copilot 运行时状态。')],
     missing: [
@@ -43,8 +47,11 @@ export function CopilotAccountCard({ controller }: {
       t('安装后重试：npm i -g @github/copilot（或 brew install copilot）。'),
     ],
     unsupported: [t('Copilot CLI 版本过低'), t('在终端运行 copilot update 后重试。')],
-    'signed-out': [t('尚未登录 Copilot'), t('在终端运行 copilot login 完成登录后点击刷新。')],
-    'signed-in': [t('已登录 GitHub Copilot'), t('凭据与续期均由 Copilot CLI 管理。')],
+    'signed-out': [t('尚未登录 Copilot'), command
+      ? t('在服务器的终端运行此命令，打开它显示的网址并输入代码。当它询问是否以明文保存令牌时，回答 y。然后点击“刷新状态”。')
+      : t('在终端运行 copilot login 完成登录后点击刷新。')],
+    'signed-in': [t('已登录 GitHub Copilot'), command
+      ? t('此服务器的所有管理员都使用这个 GitHub 账号。') : t('凭据与续期均由 Copilot CLI 管理。')],
     error: [t('无法连接 Copilot'), t('请确认开发服务正在运行后重试。')],
   };
   const [title, detail] = copy[state];
@@ -65,6 +72,7 @@ export function CopilotAccountCard({ controller }: {
         </div>
         {status?.version && <span style={versionTag}>v{status.version}</span>}
       </div>
+      {state === 'signed-out' && command && <ValueRow label={t('登录')} value={command} kind="command" />}
       <div style={actions}>
         <button type="button" style={button} disabled={controller.loading}
           onClick={() => { void controller.refresh(); }}>

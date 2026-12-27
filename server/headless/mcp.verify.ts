@@ -64,7 +64,7 @@ const http = createServer((req, res) => {
     res.writeHead(405, { Allow: 'POST' }).end();
     return;
   }
-  handled = handleHeadlessMcp(req, res, async () => caller, dispatcher);
+  handled = handleHeadlessMcp(req, res, { identify: async () => caller, dispatcher });
   handled.catch((error: unknown) => {
     if (error instanceof ApiError) res.writeHead(ERROR_STATUS[error.code]).end(error.code);
     else res.destroy();

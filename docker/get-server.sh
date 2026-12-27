@@ -5,6 +5,7 @@
 # again after an error or an interruption: it goes on where it stopped, and keeps the settings and everything
 # in the library. If it stops, it says what to do next, to somebody who has never used a terminal.
 # Optional: OCC_DIR=<folder for the program>, OCC_WEB_HOST=<name or number at which people reach the server>.
+# It also lets administrators choose folders of this computer in the editor. OCC_USUAL_FOLDERS=none turns that off.
 # .github/workflows/install-server.yml runs it on a new computer.
 set -eu
 
@@ -67,7 +68,11 @@ check_ports() {
   done
 }
 
-compose() { docker compose -f docker-compose.headless.yml -f docker-compose.web.yml "$@"; }
+compose() {
+  # The approved folders of this computer: docker/folders.sh.
+  [ ! -f docker-compose.folders.yml ] || set -- -f docker-compose.folders.yml "$@"
+  docker compose -f docker-compose.headless.yml -f docker-compose.web.yml "$@"
+}
 occ() { compose exec -T server occ "$@"; }
 
 # ── What the server needs ──
@@ -347,7 +352,7 @@ install() {
   # start has nothing to go back to.
   script=install-headless.sh
   if [ -n "$(compose ps --all --quiet server)" ] && has_people; then script=upgrade-headless.sh; fi
-  say 'Downloading and starting the server. This is about 2 GB, so it can take some minutes.'
+  say 'Downloading and starting the server. This is about 1.2 GB, so it can take some minutes.'
   # A container that has never run may have a broken image, for example from a power cut.
   start_server || {
     [ "$script" = install-headless.sh ] && has_never_run \

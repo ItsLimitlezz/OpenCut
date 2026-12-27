@@ -24,7 +24,7 @@ import {
 import { parseProjectEditOwnership, type ProjectEditOwnershipClaim } from '../external-agent/project-edit-ownership-codec.ts';
 import { listExternalProjects } from '../external-agent/projects.ts';
 import { getStoredEntry } from '../plugins/project-store.ts';
-import { ApiError, staleRevision, type JsonObject, type Principal } from './contract.ts';
+import { type Actor, actorOf, ApiError, staleRevision, type JsonObject, type Principal } from './contract.ts';
 import { storageFailure } from './dispatch.ts';
 import { withProjectLock } from './lock.ts';
 import { assertAllowedSources } from './source-guard.ts';
@@ -224,7 +224,7 @@ async function runEdit(input: EditInput, commit: boolean): Promise<DraftResult> 
       return 'saved';
     },
     commitProject: async (request) => {
-      const result = await commitAtRevision({ ...request, expectedRevision }).catch(keep);
+      const result = await commitAtRevision({ ...request, expectedRevision, changedBy: actorOf(input.principal) }).catch(keep);
       committed = result.revision;
       return result;
     },
@@ -324,10 +324,12 @@ export function replaceDocument(input: {
   readonly projectId: string;
   readonly expectedRevision: string;
   readonly doc: ProjectDoc;
+  /** Whose work this is, for the version that keeps the project as it was before. */
+  readonly changedBy?: Actor;
   /** Entries for the project store that belong to this change: both are stored, or neither. */
   readonly alongside?: Readonly<Record<string, unknown>>;
 }): Promise<Pick<EditResult, 'previousRevision' | 'revision' | 'changed'>> {
-  const { projectId, expectedRevision, alongside } = input;
+  const { projectId, expectedRevision, changedBy, alongside } = input;
   return withProjectLock(projectId, async () => {
     const doc = normalized(input.doc);
     if (revisionOf(doc) === expectedRevision) {
@@ -342,6 +344,7 @@ export function replaceDocument(input: {
         doc,
         ownership: claim,
         canCommit: () => !isProjectConnected(projectId),
+        changedBy,
         alongside,
       });
       return { previousRevision: expectedRevision, revision, changed: true };

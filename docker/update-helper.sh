@@ -13,8 +13,8 @@ export GIT_TERMINAL_PROMPT=0
 
 UNIT=openchatcut-update.service
 CHECK_SECONDS=${OCC_UPDATE_CHECK_SECONDS:-21600}
-# While GitHub still builds the newest version, or does not answer.
-BUILDING_SECONDS=${OCC_UPDATE_BUILDING_SECONDS:-180}
+# While GitHub still builds the newest version, which takes a few minutes, or does not answer.
+BUILDING_SECONDS=${OCC_UPDATE_BUILDING_SECONDS:-30}
 # The commit from before an update. While this file exists, the update has not ended.
 FROM=docker/.update-from
 LOG=docker/.update-log
@@ -35,6 +35,8 @@ building=
 error=
 
 compose() {
+  # Looks each time, because somebody can approve the first folder while this runs: docker/folders.sh.
+  [ ! -f docker-compose.folders.yml ] || set -- -f docker-compose.folders.yml "$@"
   docker compose -f docker-compose.headless.yml -f docker-compose.web.yml "$@"
 }
 

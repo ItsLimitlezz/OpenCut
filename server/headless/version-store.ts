@@ -13,6 +13,8 @@ export interface Version {
   readonly automatic?: boolean;
   /** Only on versions saved through this API. */
   readonly createdBy?: Actor;
+  /** Of an automatic version: who changed the project right after it. */
+  readonly changedBy?: Actor;
   readonly doc: ProjectDoc;
 }
 
@@ -45,8 +47,8 @@ export function requireVersion(value: unknown, versionId: string): Version {
   return version;
 }
 
-export function versionView({ id, name, createdAt, automatic, createdBy }: Version): JsonObject {
-  return { id, name, createdAt, automatic: automatic === true, ...(createdBy ? { createdBy } : {}) };
+export function versionView({ id, name, createdAt, automatic, createdBy, changedBy }: Version): JsonObject {
+  return { id, name, createdAt, automatic: automatic === true, ...(createdBy ? { createdBy } : {}), ...(changedBy ? { changedBy } : {}) };
 }
 
 export async function listVersionViews(projectId: string, pages: PageArguments): Promise<{

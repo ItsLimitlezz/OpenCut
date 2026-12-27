@@ -56,6 +56,7 @@ const name = (tag, id) => {
 const fail = (message) => { save(); console.error('fake docker: ' + message); process.exit(1); };
 const { images, tags, container, library, backups } = world;
 const TAG = 'openchatcut-headless:0.2.18';
+const PROJECT = process.env.COMPOSE_PROJECT_NAME ?? 'openchatcut-headless';
 const imageOf = (name) => images[name] ? name : tags[name] ?? fail('no such image ' + name);
 const start = () => {
   const { format, broken } = images[container.image];
@@ -68,7 +69,7 @@ const start = () => {
 const occ = (image, [command, sub, ...rest]) => {
   if (!images[image].tools) fail('unknown command ' + command);
   if (command === 'where' && world.failWhere) fail('no space left on device');
-  if (command === 'where') return console.log(JSON.stringify({ rootDir: '/library', libraryFormat: library.format }, null, 2));
+  if (command === 'where') return console.log(JSON.stringify({ rootDir: '/library', libraryFormat: library.format, isMoving: Boolean(world.isMoving), isMoved: Boolean(world.isMoved) }, null, 2));
   if (command === 'backup' && sub === 'create') {
     if (world.failBackup && !--world.failBackup) fail('the backup disk is full');
     const id = 'backup-' + (Object.keys(backups).length + 1);
@@ -101,15 +102,21 @@ appendFileSync(file + '.files', (args.join(' ').match(/ -f \\S+/g) ?? ['']).join
 const [first, second] = args;
 if (first === 'info') process.exit(0);
 if (first === 'tag') name(args[2], imageOf(second));
-else if (first === 'rmi') delete tags[second];
+else if (first === 'rmi') {
+  for (const tag of args.slice(1)) delete tags[tag];
+  for (const image of Object.keys(images)) if (!Object.values(tags).includes(image)) delete images[image];
+} else if (first === 'ps') world.failPs ? fail('no answer') : console.log([PROJECT, ...world.neighbours ?? []].join('\\n'));
 else if (first === 'start') container.running || start();
 else if (first === 'inspect' && args.includes('{{json .Config.Env}}')) console.log(JSON.stringify(['HOME=/home/node', ...container.agent ? ['OPENCHATCUT_PROVIDER_KEYS_FILE=/run/secrets/provider-keys.env'] : []]));
+else if (line.startsWith('image inspect --format {{json')) console.log(JSON.stringify(images[args.at(-1)].env ?? []));
 else if (first === 'inspect') console.log(container.image);
 else if (line.startsWith('image inspect')) console.log(imageOf(args.at(-1)));
 else if (line === 'compose version') console.log('v2.24');
 else if (line === 'compose config --quiet');
 else if (line === 'compose config --images server') console.log(TAG);
 else if (line === 'pull caddy') world.failPull && fail('not found');
+else if (first === 'run') world.failMount && fail('not a shared or slave mount');
+else if (line === 'compose config') console.log('name: ' + PROJECT + '\\nservices:\\n  server:\\n    container_name: other\\nnetworks:\\n  default:\\n    name: ' + PROJECT + '_default');
 else if (first === 'pull') {
   if (world.failBuild) fail('no such image');
   images[world.checkout.id] = world.checkout;
@@ -132,6 +139,7 @@ else if (line.startsWith('compose exec -T server sh -c')) console.log('The web e
 else if (line === 'compose exec -T server occ user list') console.log('LOGIN  NAME');
 else if (line.startsWith('compose ps --all')) console.log('openchatcut-headless-server-run-1f\\n' + (container ? 'openchatcut-headless-server-1' : ''));
 else if (line.startsWith('compose ps')) console.log(container?.running ? container.health : '');
+else if (line.startsWith('compose run --rm --no-deps -T --entrypoint sh server -c cat')); // Nobody has moved the library.
 else if (line.startsWith('compose run --rm --no-deps -T server')) occ(imageOf(TAG), args.slice(args.indexOf('server') + 1));
 else if (line.startsWith('compose up')) {
   if (!line.includes('--no-build')) fail('this would build again');
@@ -154,15 +162,18 @@ save();
 
 const OLD = { id: 'sha256:old', format: 1, tools: false };
 const NEW = { id: 'sha256:new', format: 2, tools: true };
+const PREVIOUS = 'openchatcut-headless:previous-openchatcut-headless';
 
 let count = 0;
 /** A server with version OLD on it, and a checkout of another one. */
-function serverWith(changes = {}) {
+function serverWith(changes = {}, shared = undefined) {
   const folder = join(root, String(count += 1));
   const bin = join(folder, 'bin');
   mkdirSync(join(folder, 'docker'), { recursive: true });
   mkdirSync(bin);
-  for (const name of ['upgrade-headless.sh', 'install-headless.sh', 'server-image.sh', 'pull-image.sh', 'may-use-docker.sh']) {
+  const home = `${folder}-home`;
+  mkdirSync(home);
+  for (const name of ['upgrade-headless.sh', 'install-headless.sh', 'server-image.sh', 'pull-image.sh', 'may-use-docker.sh', 'folders.sh']) {
     copyFileSync(join(import.meta.dirname, name), join(folder, 'docker', name));
   }
   writeFileSync(join(folder, 'docker-compose.headless.yml'), '');
@@ -172,10 +183,10 @@ function serverWith(changes = {}) {
   writeFileSync(join(bin, 'git'), '#!/bin/sh\ncase "$1" in config) echo https://github.com/Some/App.git ;; *) echo 1234 ;; esac\n');
   writeFileSync(join(bin, 'sync'), '#!/bin/sh\n'); // The real one waits for everything else on this computer, too.
   for (const name of ['docker', 'sleep', 'git', 'sync']) chmodSync(join(bin, name), 0o755);
-  const file = join(folder, 'world.json');
+  const file = shared ?? join(folder, 'world.json');
   const world = () => JSON.parse(readFileSync(file, 'utf8'));
   const change = (values) => writeFileSync(file, JSON.stringify({ ...world(), ...values }));
-  writeFileSync(file, JSON.stringify({
+  if (!shared) writeFileSync(file, JSON.stringify({
     images: { [OLD.id]: OLD },
     tags: { 'openchatcut-headless:0.2.18': OLD.id },
     container: { image: OLD.id, running: true, health: 'healthy' },
@@ -185,16 +196,22 @@ function serverWith(changes = {}) {
     ...changes,
   }));
   return {
+    folder,
+    home,
     world,
     change,
     edit: (text) => change({ library: { ...world().library, edits: [...world().library.edits, text] } }),
     files: () => readFileSync(`${file}.files`, 'utf8').split('\n').map((files) => files.trim()).filter(Boolean),
     log: () => readFileSync(`${file}.log`, 'utf8').trim().split('\n'),
+    file,
     pending: () => existsSync(join(folder, 'docker/.upgrade-state')),
+    /** What the last upgrade remembered. With a text, puts it back. */
+    state: (text) => (text === undefined ? readFileSync(join(folder, 'docker/.upgrade-state'), 'utf8') : writeFileSync(join(folder, 'docker/.upgrade-state'), text)),
     /** In a process group of its own, so that the pretended Docker can kill all of it. */
     async run(...args) {
+      const env = typeof args[0] === 'object' ? args.shift() : {};
       const script = spawn(join(folder, 'docker/upgrade-headless.sh'), args, {
-        cwd: root, detached: true, env: { PATH: `${bin}:${process.env.PATH}`, FAKE_DOCKER: file }, stdio: ['ignore', 'pipe', 'pipe'],
+        cwd: root, detached: true, env: { PATH: `${bin}:${process.env.PATH}`, FAKE_DOCKER: file, HOME: home, OCC_USUAL_FOLDERS: world().disks ?? 'none', ...env }, stdio: ['ignore', 'pipe', 'pipe'],
       });
       let output = '';
       for (const stream of [script.stdout, script.stderr]) stream.on('data', (text) => { output += text; });
@@ -203,6 +220,8 @@ function serverWith(changes = {}) {
     },
   };
 }
+/** Another checkout on the same Docker. The pretended one knows only one container, so the test puts back the first. */
+const serverBeside = ({ file }) => serverWith({}, file);
 /** Which version runs, whether it is ready, and what is in the library. */
 const outcome = ({ world }) => {
   const { container, library, tags } = world();
@@ -219,11 +238,13 @@ const ON_NEW = [NEW.id, 'healthy', 2, 'first,migrated'];
   assert.equal(code, 0, output);
   assert.match(output, /new version is running.*--rollback/);
   assert.deepEqual(outcome(host), ON_NEW);
-  assert.equal(host.world().tags['openchatcut-headless:previous'], OLD.id);
+  assert.equal(host.world().tags[PREVIOUS], OLD.id);
   const [firstBackup, stop, secondBackup] = ['backup create', 'compose stop', 'backup create'].reduce((found, text) => (
     [...found, host.log().findIndex((line, index) => line.includes(text) && index > (found.at(-1) ?? -1))]
   ), []);
   assert(firstBackup > 0 && stop > firstBackup && secondBackup > stop, 'one backup while it runs, one once nothing changes');
+  const down = host.log().slice(stop, host.log().findIndex((line) => line.startsWith('compose up')));
+  assert.equal(down.filter((line) => line.startsWith('compose run')).length, 1, 'nobody can work meanwhile, so only that backup');
 
   // The same version again is no upgrade, and must not forget the way back.
   const again = await host.run();
@@ -244,6 +265,23 @@ const ON_NEW = [NEW.id, 'healthy', 2, 'first,migrated'];
   assert.deepEqual(host.world().library.replaced, ['first', 'migrated', 'later']);
   const twice = await host.run('--rollback');
   assert.deepEqual([twice.code, twice.output], [1, 'There is no upgrade to go back from.\n']);
+  assert.deepEqual(outcome(host), ON_OLD);
+}
+
+// Files in a folder that was chosen in Settings: a version that does not know this must not start beside them.
+{
+  const host = serverWith();
+  await host.run();
+  for (const [changes, reason] of [[{ isMoving: true }, /is moving its files/], [{ isMoving: false, isMoved: true }, /only knows the own disk/]]) {
+    host.change(changes);
+    const { code, output } = await host.run('--rollback');
+    assert.equal(code, 1);
+    assert.match(output, reason);
+    assert.deepEqual(outcome(host), ON_NEW, 'it goes on');
+  }
+  const { images } = host.world();
+  host.change({ images: { ...images, [OLD.id]: { ...OLD, env: ['OPENCHATCUT_DEFAULT_DATA_DIR=/library'] } } });
+  assert.equal((await host.run('--rollback')).code, 0);
   assert.deepEqual(outcome(host), ON_OLD);
 }
 
@@ -276,9 +314,48 @@ const ON_NEW = [NEW.id, 'healthy', 2, 'first,migrated'];
   assert.equal((await host.run('--rollback', '--web', '--agent')).code, 0);
   assert.deepEqual([...outcome(host), host.world().web], [...ON_OLD, OLD.id]);
 
+  // The approved folders come along, also on the way back.
+  writeFileSync(join(host.folder, 'docker-compose.folders.yml'), '');
+  for (const args of [[], ['--rollback']]) {
+    const start = host.files().length;
+    assert.equal((await host.run('--web', '--agent', ...args)).code, 0);
+    assert(host.log().some((line) => line.includes('server backup create')));
+    assert.deepEqual([...new Set(host.files().slice(start))], [`${all} -f docker-compose.folders.yml`]);
+  }
+
   const offline = serverWith({ web: OLD.id, failPull: true });
   assert.match((await offline.run('--web')).output, /could not be downloaded[^]*stays as it was/);
   assert.deepEqual(outcome(offline), ON_OLD);
+}
+
+// The usual folders come with the first version that knows them, also if that one does not start and the previous one
+// has to run with them. A folder that Docker cannot mount stands in the way of neither.
+{
+  const disks = join(root, 'disks');
+  mkdirSync(disks);
+  const web = '-f docker-compose.headless.yml -f docker-compose.web.yml';
+  const approved = (host) => { try { return readFileSync(join(host.folder, 'docker-compose.folders.yml'), 'utf8'); } catch { return ''; } };
+  const started = (host) => readFileSync(join(host.folder, 'world.json.files'), 'utf8').split('\n')[
+    host.log().findLastIndex((line) => line.startsWith('compose up') && line.endsWith(' server'))].trim();
+
+  const host = serverWith({ web: OLD.id, disks, checkout: { ...NEW, broken: true } });
+  assert.equal((await host.run('--web')).code, 1);
+  assert.deepEqual(outcome(host), ON_OLD);
+  assert(approved(host).includes(`source: '${disks}'`) && approved(host).includes(`source: '${host.home}/CTD Projects'`));
+  assert.equal(started(host), `${web} -f docker-compose.folders.yml`, 'the previous version has them, too');
+  // What somebody takes away stays away with the next version.
+  const taken = spawnSync(join(host.folder, 'docker/folders.sh'), ['remove', disks], { env: { PATH: `${join(host.folder, 'bin')}:${process.env.PATH}`, FAKE_DOCKER: join(host.folder, 'world.json') }, encoding: 'utf8' });
+  assert.equal(taken.status, 0, taken.stderr);
+  host.change({ checkout: NEW });
+  assert.equal((await host.run('--web')).code, 0);
+  assert.deepEqual(outcome(host), ON_NEW);
+  assert(!approved(host).includes(disks) && approved(host).includes('/CTD Projects'));
+
+  const refusing = serverWith({ web: OLD.id, disks, failMount: true });
+  const { code, output } = await refusing.run('--web');
+  assert.equal(code, 0, output);
+  assert.match(output, /Docker cannot give .*disks to the server/);
+  assert.deepEqual([...outcome(refusing), approved(refusing), started(refusing)], [...ON_NEW, '', web]);
 }
 
 // The finished image from GitHub instead of a build. Its own name does not stay, or it would keep every version.
@@ -288,13 +365,52 @@ const ON_NEW = [NEW.id, 'healthy', 2, 'first,migrated'];
   assert.equal(code, 0, output);
   assert.deepEqual(outcome(host), ON_NEW);
   assert(host.log().includes('pull ghcr.io/some/app-server:1234') && !host.log().includes('compose build server'));
-  assert.deepEqual(Object.keys(host.world().tags).sort(), ['openchatcut-headless:0.2.18', 'openchatcut-headless:previous']);
+  assert.deepEqual(Object.keys(host.world().tags).sort(), ['openchatcut-headless:0.2.18', PREVIOUS]);
   assert.equal((await host.run('--rollback')).code, 0);
   assert.deepEqual(outcome(host), ON_OLD);
 
   const missing = serverWith({ failBuild: true });
   assert.match((await missing.run('--download')).output, /could not be downloaded[^]*stays as it was/);
   assert.deepEqual(outcome(missing), ON_OLD);
+}
+
+// ── Two servers on one computer ──
+// Each keeps the image that it can go back to, although both images have the same name.
+{
+  const host = serverWith({ neighbours: ['second'] });
+  const first = await host.run();
+  assert.equal(first.code, 0, first.output);
+  const { container, library, tags } = host.world();
+  // The other one, on the same Docker, goes from the version that is new here to a third one.
+  host.change({ checkout: { ...NEW, id: 'sha256:third' }, neighbours: ['openchatcut-headless'] });
+  assert.equal((await serverBeside(host).run({ COMPOSE_PROJECT_NAME: 'second' })).code, 0);
+  assert.equal(host.world().tags['openchatcut-headless:previous-second'], NEW.id);
+  assert.equal(host.world().tags[PREVIOUS], OLD.id);
+  host.change({ container, library, tags: { ...host.world().tags, 'openchatcut-headless:0.2.18': tags['openchatcut-headless:0.2.18'] } });
+  const back = await host.run('--rollback');
+  assert.equal(back.code, 0, back.output);
+  assert.deepEqual(outcome(host), ON_OLD);
+}
+
+// An upgrade by an older script called its image just "previous". Going back from it still works, and the name
+// goes with the next upgrade, unless another server may need it or nobody can tell.
+for (const [changes, stays] of [[{}, false], [{ neighbours: ['second'] }, true], [{ failPs: true }, true]]) {
+  const host = serverWith(changes);
+  assert.equal((await host.run()).code, 0);
+  const { [PREVIOUS]: old, ...tags } = host.world().tags;
+  host.change({ tags: { ...tags, 'openchatcut-headless:previous': old } });
+  const before = host.world();
+  const state = host.state();
+  assert.equal((await host.run('--rollback')).code, 0);
+  assert.deepEqual(outcome(host), ON_OLD);
+
+  host.change({ ...before, checkout: { ...NEW, id: 'sha256:third' } });
+  host.state(state);
+  const next = await host.run();
+  assert.equal(next.code, 0, next.output);
+  assert.equal(host.world().tags[PREVIOUS], NEW.id);
+  assert.equal('openchatcut-headless:previous' in host.world().tags, stays);
+  assert.equal(OLD.id in host.world().images, stays);
 }
 
 // ── A new version that never becomes ready ──
@@ -324,7 +440,7 @@ for (const [what, changes] of Object.entries({
   assert(output.includes(what) && output.includes('stays as it was') && !output.includes('not finished'), output);
   assert.deepEqual(outcome(host), ON_OLD);
   assert(!host.log().some((line) => line.startsWith('compose up')), 'its container was replaced');
-  if (changes.failBuild || changes.failBackup === 1) assert(!host.log().includes('compose stop server'), 'it was stopped');
+  if (changes.failBackup !== 2) assert(!host.log().includes('compose stop server'), 'it was stopped');
 }
 
 // ── Killed in the middle, then run again ──

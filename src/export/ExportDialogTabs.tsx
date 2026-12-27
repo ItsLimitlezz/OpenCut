@@ -2,6 +2,7 @@ import type { ProjectDoc, TimelineState } from '../editor/types';
 import { trackAlias } from '../editor/types';
 import { Icon } from '../components/icons';
 import { onOwnMachine } from '../hosted/availability';
+import { JianyingArchiveTab } from '../hosted/JianyingArchiveTab';
 import { useT } from '../i18n/locale';
 import { tMessage } from '../i18n/message';
 import { jianyingDraftPayload } from './jianyingDraftRequest';
@@ -29,7 +30,8 @@ import {
 import { useState } from 'react';
 
 /** The local server this page exports through runs on the same machine, so the
- * browser's OS is the one whose draft store the export writes to. */
+ * browser's OS is the one whose draft store the export writes to. From a hosted
+ * server the draft goes to this computer as well, as an archive to unpack. */
 const windowsHost = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
 
 const resolutionLabel = (value: string): string => value === '4k' ? '4K' : value;
@@ -134,7 +136,7 @@ function VideoTab({ video, busy, qualityMode, setQualityMode, enabled, qa, onTog
   return (
     <>
       <VideoSettings video={video} busy={busy} qualityMode={qualityMode} setQualityMode={setQualityMode} />
-      {onOwnMachine() && <QaSettings enabled={enabled} busy={busy} qa={qa} onToggle={onToggle} />}
+      <QaSettings enabled={enabled} busy={busy} qa={qa} onToggle={onToggle} />
     </>
   );
 }
@@ -144,16 +146,30 @@ function AudioTab() {
   return <InfoCard icon="music" title={t('MP3 音轨')} text={t('提取时间线中的完整混音，视频画面不会写入文件。')} />;
 }
 
-function MotionGraphicsTab({ count }: { count: number }) {
+interface MotionGraphicsTabProps {
+  mgCount: number;
+  mgCodec: 'prores' | 'vp8';
+  setMgCodec: (codec: 'prores' | 'vp8') => void;
+}
+
+function MotionGraphicsTab({ mgCount: count, mgCodec, setMgCodec }: MotionGraphicsTabProps) {
   const t = useT();
   return (
-    <InfoCard
-      icon="sparkles"
-      title={count ? t('{n} 个动态图层', { n: count }) : t('没有可导出的动态图层')}
-      text={count
-        ? t('逐个生成带透明通道的 ProRes 4444 MOV，方便在其他工程中复用。')
-        : t('先在时间线上添加 MG 动画，再从这里生成透明素材。')}
-    />
+    <>
+      <InfoCard
+        icon="sparkles"
+        title={count ? t('{n} 个动态图层', { n: count }) : t('没有可导出的动态图层')}
+        text={!count ? t('先在时间线上添加 MG 动画，再从这里生成透明素材。')
+          : onOwnMachine() ? t('逐个生成带透明通道的 ProRes 4444 MOV，方便在其他工程中复用。')
+            : t('逐个渲染带透明通道的文件，方便在其他工程中复用；多个动态图层会打包成一个 ZIP。')}
+      />
+      {!onOwnMachine() && (
+        <Row label={t('格式')}>
+          <Segmented options={[{ value: 'prores', label: 'ProRes 4444 (.mov)' }, { value: 'vp8', label: 'WebM (.webm)' }] as const}
+            value={mgCodec} onChange={setMgCodec} />
+        </Row>
+      )}
+    </>
   );
 }
 
@@ -212,10 +228,10 @@ function XmlTab({ state, nleFormat, includeMg, mgCount, setNleFormat, setInclude
           onChange={setNleFormat}
         />
       </Row>
-      {onOwnMachine() && <label className="cc-export-toggle">
+      <label className="cc-export-toggle">
         <span><strong>{t('同时打包动态图层')}</strong><small>{t('额外生成带透明通道的 ProRes 4444 MOV。')}</small></span>
         <input type="checkbox" checked={includeMg} onChange={(event) => setIncludeMg(event.target.checked)} disabled={mgCount === 0} />
-      </label>}
+      </label>
       <p className="cc-export-footnote">{t('导入后，请在剪辑软件中指向原始素材所在文件夹，以重新链接离线片段。')}</p>
     </>
   );
@@ -331,7 +347,7 @@ function JianyingTab({ project, base }: { project: ProjectDoc; base: string }) {
   );
 }
 
-export interface ExportTabContentProps extends VideoTabProps, XmlTabProps {
+export interface ExportTabContentProps extends VideoTabProps, XmlTabProps, MotionGraphicsTabProps {
   tab: ExportTab;
   state: TimelineState;
   project: ProjectDoc;
@@ -343,8 +359,9 @@ export interface ExportTabContentProps extends VideoTabProps, XmlTabProps {
 export function ExportTabContent(props: ExportTabContentProps) {
   if (props.tab === 'video') return <VideoTab {...props} />;
   if (props.tab === 'audio') return <AudioTab />;
-  if (props.tab === 'mg') return <MotionGraphicsTab count={props.mgCount} />;
+  if (props.tab === 'mg') return <MotionGraphicsTab {...props} />;
   if (props.tab === 'subtitles') return <SubtitlesTab state={props.state} subtitles={props.subtitles} />;
+  if (props.tab === 'jianying' && !onOwnMachine()) return <JianyingArchiveTab windows={windowsHost} />;
   if (props.tab === 'jianying') return <JianyingTab project={props.project} base={props.base} />;
   return <XmlTab {...props} />;
 }

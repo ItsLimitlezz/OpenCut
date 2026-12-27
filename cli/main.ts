@@ -1,8 +1,12 @@
 // `occ` — OpenChatCut command line. `occ remote` works with a service elsewhere and
 // must run from this file alone, so scripts/build-cli.mjs bundles main.ts with
 // nothing but Node built-ins. Every other command works on the local library and
-// comes from router.ts, which becomes a second file.
-import { resolve, sep } from 'node:path';
+// comes from router.ts or library-router.ts, which become files of their own.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 import { flagBoolean, flagText, parseCommandLine } from './args.ts';
 import { CliError, EXIT_OK, EXIT_USAGE } from './errors.ts';
 import { writeStderr, writeStdout } from './output.ts';
@@ -140,7 +144,7 @@ async function isInLibrary(path: string): Promise<boolean> {
 async function asCliError(error: unknown): Promise<CliError> {
   if (error instanceof Error) {
     if (error.name === 'CliError' || error.name === 'UsageError') return error as CliError;
-    if (['ExternalEditorCallError', 'LibraryFormatError', 'UnfinishedRestoreError'].includes(error.name)) return new CliError(error.message);
+    if (['ExternalEditorCallError', 'LibraryFormatError', 'UnfinishedRestoreError', 'LibraryPlaceError'].includes(error.name)) return new CliError(error.message);
     const { code, syscall, path, message } = error as NodeJS.ErrnoException;
     if (code === 'ERR_SQLITE_ERROR' || (syscall !== undefined && path !== undefined && await isInLibrary(path))) {
       return new CliError(
@@ -153,18 +157,40 @@ async function asCliError(error: unknown): Promise<CliError> {
   return new CliError(`unexpected failure: ${text}`);
 }
 
-/** Dynamic, because importing the router freezes the profile that --data-dir selects. */
-async function loadRouter(): Promise<typeof import('./router.ts')> {
+/** Those of library-router.ts, which starts much faster. */
+const LIBRARY_COMMANDS = ['backup', 'user', 'where'];
+
+/** Dynamic, because importing a router freezes the profile that --data-dir selects. */
+async function loadRouter(group: string): Promise<Pick<typeof import('./router.ts'), 'runCommand'>> {
   // What libraries will drop one day is news for developers, not for everyone who types a command.
   if (!process.noDeprecation) process.noDeprecation = true; // Read-only if the option of Node has set it.
   try {
-    return await import('./router.ts');
+    return await (LIBRARY_COMMANDS.includes(group) ? import('./library-router.ts') : import('./router.ts'));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ERR_MODULE_NOT_FOUND') throw error;
     throw new CliError(
       `This command needs the full OpenChatCut installation with its dependencies. \`occ remote\` works without it.\n(${(error as Error).message})`,
     );
   }
+}
+
+/**
+ * Before the service opens the library, a move of it that somebody asked for in Settings is carried out. In a process
+ * of its own, because one that has loaded the router keeps the folder that it found then.
+ */
+async function finishMove(argv: readonly string[]): Promise<void> {
+  if (!existsSync(join(homedir(), '.openchatcut', 'pending-move.json'))) return; // movePath() in server/library-move/plan.ts.
+  const child = spawn(process.execPath, [...process.execArgv, process.argv[1]!, ...argv.map((word) => (word === 'serve' ? 'finish-move' : word))], {
+    stdio: ['ignore', process.stderr, process.stderr],
+  });
+  const stop = () => {
+    child.kill('SIGKILL'); // Safe at any moment: the next start goes on.
+    process.exit(1);
+  };
+  process.once('SIGTERM', stop).once('SIGINT', stop);
+  const [status] = await once(child, 'exit') as [number | null];
+  process.off('SIGTERM', stop).off('SIGINT', stop);
+  if (status !== 0) throw new CliError('The move of the library was interrupted. The next start goes on with it.');
 }
 
 async function run(argv: readonly string[]): Promise<number> {
@@ -181,7 +207,8 @@ async function run(argv: readonly string[]): Promise<number> {
       const { runRemoteCommand } = await import('./commands/remote.ts');
       await runRemoteCommand({ positionals, flags }, flagBoolean(commandLine, 'json'));
     } else {
-      const { runCommand } = await loadRouter();
+      if (group === 'serve') await finishMove(argv);
+      const { runCommand } = await loadRouter(group);
       await runCommand(commandLine);
     }
     return EXIT_OK;

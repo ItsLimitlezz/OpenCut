@@ -13,7 +13,7 @@ import { uploadReadDirs } from '../media-dir.ts';
 import { resolveMediaReference } from '../media-references.ts';
 import { resolveProductAsset } from '../product-assets.ts';
 import type { AspectFit, TimelineItem, TimelineState } from '../../src/editor/types.ts';
-import { capcutLaunch } from './capcut-command.ts';
+import { capcutLaunch, type CapcutLaunch } from './capcut-command.ts';
 
 /** dev / worktree upload root; isolated profiles read only their own store but
  * dev media commonly lives here too. */
@@ -156,12 +156,15 @@ export function resolveMediaPath(
 }
 
 /** Runs one capcut-cli command, never through a shell of ours (capcut-command.ts). */
-function runCapcut(args: string[], timeoutMs = 120_000): Promise<unknown> {
+export function runCapcut(
+  args: string[],
+  { timeoutMs = 120_000, ffprobe = ffprobeBin(), launcher = (command: readonly string[]): CapcutLaunch => capcutLaunch(command) } = {},
+): Promise<unknown> {
   return new Promise((resolve, reject) => {
     // Use one probe for source-window validation and the CLI's duration/dimensions.
     // Different FFmpeg versions can disagree on the padding of short MP3s.
     const mediaCommand = args[0] === 'add-video' || args[0] === 'add-audio';
-    const launch = capcutLaunch(mediaCommand ? [...args, '--ffprobe-cmd', ffprobeBin()] : args);
+    const launch = launcher(mediaCommand ? [...args, '--ffprobe-cmd', ffprobe] : args);
     const child = spawn(launch.executable, launch.args, {
       env: { ...process.env, FORCE_COLOR: '0' },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -348,7 +351,7 @@ async function writeDraft(
   options: JianyingExportOptions,
   temporary: string | undefined,
 ): Promise<JianyingExportResult> {
-  const run = options.run ?? runCapcut;
+  const run = options.run ?? ((args: string[]) => runCapcut(args));
   const probe = options.probeDuration ?? probeMediaMicros;
   const { platform = process.platform, env = process.env, home = homedir() } = options;
   const request: JianyingExportRequest = {

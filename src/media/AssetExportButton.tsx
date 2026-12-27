@@ -2,6 +2,9 @@ import { useState } from 'react';
 import type { MediaAsset } from '../editor/types';
 import { useT } from '../i18n/locale';
 import { errorText } from '../i18n/message';
+import { onOwnMachine } from '../hosted/availability';
+import { startHostedGraphic } from '../hosted/hostedExport';
+import { showAppToast } from '../ui/appToast';
 import { exportMediaAsset } from './assetExport';
 
 interface AssetExportButtonProps {
@@ -19,7 +22,12 @@ export function AssetExportButton({ asset, fps, onError, onComplete }: AssetExpo
     setBusy(true);
     onError('');
     try {
-      await exportMediaAsset(asset, fps);
+      if (asset.kind === 'motion-graphic' && !onOwnMachine()) {
+        startHostedGraphic({ assetId: asset.id }, asset.name, t);
+        showAppToast(t('服务器正在渲染，完成后会自动下载。进度显示在“导出”窗口中。'));
+      } else {
+        await exportMediaAsset(asset, fps);
+      }
       onComplete?.();
     } catch (error) {
       onError(t('素材导出失败：{message}', { message: errorText(error) }));

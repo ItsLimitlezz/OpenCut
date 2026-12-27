@@ -33,6 +33,12 @@ export interface Principal {
   readonly projectId?: string;
   /** Set instead for a person who has several projects, while a request names none of them. */
   readonly projectIds?: ReadonlySet<string>;
+  /** Set for a key that somebody with an account made. Its scopes are already only those that the account has too. */
+  readonly account?: {
+    readonly userId: string;
+    /** Set unless it is an administrator: all that the account may call. */
+    readonly operations?: ReadonlySet<string>;
+  };
 }
 
 /** Who did something, as records keep it. */
@@ -90,6 +96,7 @@ export const ERROR_STATUS = {
   invalid_request: 400,
   unauthenticated: 401,
   forbidden: 403,
+  wrong_password: 403,
   not_found: 404,
   method_not_allowed: 405,
   conflict: 409,
@@ -100,6 +107,7 @@ export const ERROR_STATUS = {
   payload_too_large: 413,
   unsupported_media_type: 415,
   checksum_mismatch: 422,
+  too_many_attempts: 429,
   edit_rejected: 422,
   export_rejected: 422,
   transcription_rejected: 422,

@@ -144,6 +144,7 @@ try {
   await ada.run(() => document.querySelector<HTMLElement>('[aria-label=Account]')!.focus());
   await ada.click('Account');
   await ada.shows('Log out');
+  assert.equal(await press(ada, 'Tab'), 'Interface scale');
   assert.equal(await press(ada, 'Tab'), 'Log out');
   assert.equal(await press(ada, 'Escape'), 'Account');
   assert.equal(await ada.offers('Log out'), false);

@@ -6,6 +6,7 @@ import type { EditorWorkspaceViewProps } from '../../editor/EditorWorkspaceView'
 import { mayUseProviders, onOwnMachine } from '../../hosted/availability';
 import { HostedExports } from '../../hosted/HostedExports';
 import { hostedPage } from '../../hosted/hostedMode';
+import { HostedSuggestions } from '../../hosted/HostedSuggestions';
 import { logOut } from '../../hosted/leaving';
 import { useSessionState } from '../../hosted/useHostedProjectSession';
 import { ALL_LOCALES, getLocale, setLocale, useT, type Locale } from '../../i18n/locale';
@@ -113,7 +114,7 @@ export function MenuSheet({ bar, onOpenSheet, onOpenSettings, onOpenMcpGuide, on
     app('open-history', 'history', '历史版本', 'Version history', invoke('open-history')),
     app('open-design', 'palette', '设计风格(品牌)', 'Design style (brand)', invoke('open-design')),
     ...(mayUseProviders() ? [app('settings', 'sliders', '设置', 'Settings, models, providers, keys', onOpenSettings)] : []),
-    ...(onOwnMachine() ? [app('open-mcp-guide', 'plug', '外部 Agent 接入 (MCP)', 'Connect external agents (MCP)', onOpenMcpGuide)] : []),
+    app('open-mcp-guide', 'plug', onOwnMachine() ? '外部 Agent 接入 (MCP)' : '连接你自己的 Claude Code', 'Connect external agents (MCP), Claude Code, keys', onOpenMcpGuide),
     app('controller', 'gamepad', '手柄按键', 'Controller buttons, left-handed', () => setRemapping(true)),
     app('keyboard-shortcuts', 'keyboard', '编辑快捷键', 'Edit keyboard shortcuts', invoke('keyboard-shortcuts')),
     app('desktop-layout', 'layoutPanel', '切换到桌面布局', 'Switch to the desktop layout', () => switchLayout('desktop')),
@@ -166,6 +167,7 @@ export function MenuSheet({ bar, onOpenSheet, onOpenSettings, onOpenMcpGuide, on
             <div className="hh-rows">
               {project.map(row)}
               {mayUseProviders() && <WidgetRow label={t('生成任务')}><GenerationActivity projectId={bar.projectId} onResume={bar.onResumeGeneration} /></WidgetRow>}
+              {user && !isViewer && <WidgetRow label={t('修改建议')}><HostedSuggestions projectId={bar.projectId} /></WidgetRow>}
               <WidgetRow label={t('导出历史')}>{user ? <HostedExports projectId={bar.projectId} /> : <ExportHistory />}</WidgetRow>
               <SkinSelect label={t('皮肤')} />
               <LanguageSelect label={t('界面语言')} />

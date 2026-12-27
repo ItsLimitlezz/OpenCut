@@ -82,7 +82,13 @@ function machine() {
   git(checkout, 'config', 'remote.origin.url', 'https://github.com/Some/App.git');
   git(checkout, 'config', `url.${origin}.insteadOf`, 'https://github.com/Some/App.git');
   const folder = join(host, 'container/occ-update');
-  const read = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
+  const read = (path) => {
+    try {
+      return readFileSync(path, 'utf8');
+    } catch { // Not there yet, or replaced at this moment.
+      return '';
+    }
+  };
   const state = () => {
     const values = {};
     for (const line of read(join(folder, 'state')).split('\n').filter(Boolean)) {
@@ -139,10 +145,12 @@ const cases = {
     server.ask('update; touch /tmp/no');
     await sleep(3000);
     assert.deepEqual(server.upgrades(), []);
+    writeFileSync(join(server.checkout, 'docker-compose.folders.yml'), '');
     server.ask('update');
     const after = await server.until('installed', (state) => isIdle(state) && state.installed[0].startsWith(second));
     assert.deepEqual([after.latest, after.error, server.head()], [undefined, undefined, second]);
     assert.deepEqual(server.upgrades(), [`${second} --web --download --agent`]);
+    assert.match(readFileSync(join(server.host, 'docker.log'), 'utf8').split('\n').findLast((line) => line.includes(' exec ')), / -f docker-compose\.web\.yml -f docker-compose\.folders\.yml exec /);
     await stop();
   },
 
@@ -185,8 +193,8 @@ const cases = {
     const stop = server.start();
     await server.until('is offered', ({ latest }) => latest);
     server.ask('update');
-    // It removes this file once it waits, a moment after it has written down that it runs.
-    for (let left = 400; existsSync(join(server.host, 'pause')) && left; left -= 1) await sleep(50);
+    // Once it has read that it shall pause, or the second one would pause instead.
+    for (let left = 200; existsSync(join(server.host, 'pause')) && left; left -= 1) await sleep(50);
     await stop();
     mkdirSync(join(server.host, 'container'), { recursive: true });
     const stopAgain = server.start();

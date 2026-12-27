@@ -27,10 +27,6 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - name: Make room for the image
-        run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
       - name: Name the image
         id: name
         # A name in the registry has no capital letters.
@@ -48,7 +44,8 @@ jobs:
           # As in docker-compose.headless.yml.
           build-args: |
             NODE_IMAGE=node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
-          push: true
+          # zstd, because a server unpacks it several times faster than gzip. Docker can read it since version 23.
+          outputs: type=image,push=true,compression=zstd,oci-mediatypes=true
           provenance: false
           # "latest" is only what the page of the package offers for a download by hand. A server never uses it.
           tags: |
@@ -57,12 +54,11 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          # Layers that did not change keep their name, and a server does not download them again.
+          # Layers that did not change keep their name, and a server does not download them again: see Dockerfile.
+          # Both have to be compressed in the same way, or they would get other names when they come from the cache.
           # They are in a package of their own: in that of the server, its page would tell people to download them.
-          cache-from: |
-            type=registry,ref=${{ steps.name.outputs.image }}-build-cache:cache
-            type=registry,ref=${{ steps.name.outputs.image }}:cache
-          cache-to: type=registry,ref=${{ steps.name.outputs.image }}-build-cache:cache,mode=max
+          cache-from: type=registry,ref=${{ steps.name.outputs.image }}-build-cache:cache
+          cache-to: type=registry,ref=${{ steps.name.outputs.image }}-build-cache:cache,mode=max,compression=zstd,oci-mediatypes=true
 
   # The image is of no use to anybody if a new computer cannot install it.
   new-computer:

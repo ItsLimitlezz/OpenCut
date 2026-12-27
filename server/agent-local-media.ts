@@ -1,5 +1,5 @@
 import { opendir, stat } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import {
   AGENT_LOCAL_MEDIA_MAX_ENTRIES,
   isAgentLocalMediaRequest,
@@ -7,11 +7,19 @@ import {
   type AgentLocalMediaRequest,
   type AgentLocalMediaResult,
 } from '../shared/agent-local-media.ts';
-import { defaultMediaDirectory, resolveAgentMediaPath } from './local-path-import.ts';
+import { approvals } from './approved-folders.ts';
+import { authorizedRoots, defaultMediaDirectory, resolveAgentMediaPath } from './local-path-import.ts';
 import { directoryMediaKind } from './directory-watch-import.ts';
 
 export async function browseLocalMedia(request: unknown): Promise<AgentLocalMediaResult> {
   if (!isAgentLocalMediaRequest(request)) throw new Error('invalid local media browse request');
+  // Several folders without anything in common, so that the list of them is where to start.
+  if (request.path === undefined && approvals().length) {
+    const roots = authorizedRoots().map((path) => ({ path, name: basename(path), kind: 'directory' as const }));
+    const offset = request.offset ?? 0;
+    const end = offset + (request.limit ?? 100);
+    return { path: '', entries: roots.slice(offset, end), nextOffset: end < roots.length ? end : null, truncated: false, errors: [] };
+  }
   return listLocalMedia({ ...request, path: request.path ?? defaultMediaDirectory() });
 }
 

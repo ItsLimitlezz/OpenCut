@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getUiMode } from '../handheld/uiMode';
 import { useT } from '../i18n/locale';
 import { theme, themeAlpha } from '../theme';
 import type { HostedPage } from '../../shared/hosted-editor';
@@ -6,6 +7,7 @@ import { backToApp } from './appWindow';
 import { useDialogKeyboard } from './dialogKeyboard';
 import { HostedUpdate } from './HostedUpdate';
 import { logOut } from './leaving';
+import { PageScaleSelect } from './PageScaleSelect';
 import { loadUpdate, useServerUpdate } from './serverUpdate';
 
 /** Who is logged in, and the way out. Takes the place of the round picture at the end of the top bar. */
@@ -39,6 +41,9 @@ export function HostedAccount({ user }: { user: HostedPage['user'] }) {
               {user.login}{user.isAdmin ? ` · ${t('管理员')}` : ''}
             </span>
             {user.isAdmin && <button type="button" onClick={() => { close(); setUpdating(true); }} style={isNewer ? { ...menuButton, borderColor: theme.accent } : menuButton}>{isNewer ? t('更新服务器 · 有新版本') : t('更新服务器')}</button>}
+            {getUiMode() === 'desktop' && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, whiteSpace: 'nowrap' }}>{t('界面缩放')} <PageScaleSelect /></label>
+            )}
             {backToApp && <button type="button" onClick={backToApp} style={menuButton}>{t('返回应用')}</button>}
             <button type="button" disabled={leaving} onClick={() => void leave()} style={menuButton}>{leaving ? t('正在保存…') : t('退出登录')}</button>
           </div>

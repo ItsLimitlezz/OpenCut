@@ -43,6 +43,9 @@ const at = (id) => document.getElementById(id);
 at('show')?.addEventListener('change', (event) => { at('password').type = event.target.checked ? 'text' : 'password'; });
 at('leave').hidden = !navigator.userAgent.includes('${SERVER_WINDOW}');
 at('leave').addEventListener('click', () => window.close());
+// The address of a project, as in a QR code, is behind the # and would be lost here.
+const form = document.querySelector('form[action^="/login"]');
+if (form && /^#\\/editor\\/[\\w-]+$/.test(location.hash)) form.action += location.hash;
 if (at('invite')) {
   const read = () => {
     const [, login, code] = /^#(.+)\\.([\\w-]+)$/.exec(location.hash) ?? [];
@@ -158,3 +161,5 @@ export function problemPage(visit: Visit, error: string): string {
   const { text } = visit;
   return page(visit, text.logInTitle, `${alert(error)}<a href="/login${visit.layout}">${text.logIn}</a>`);
 }
+
+export const movingPage = (visit: Visit): string => page(visit, visit.text.movingTitle, `<p>${visit.text.moving}</p>`);

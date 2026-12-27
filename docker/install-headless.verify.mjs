@@ -2,7 +2,7 @@
 // two Compose files say about the network.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
@@ -22,6 +22,7 @@ case " $* " in
   *" config "*) [ -z "\${BROKEN-}" ] || { echo 'OCC_PROVIDER_KEYS_FILE is missing' >&2; exit 1; } ;;
   *"{{.Service}}"*) echo "\${SERVICES-server}" ;;
   *" occ doctor "*) echo "\${DOCTOR-}"; exit "\${ILL-0}" ;;
+  *" exec -T web cat "*) [ -z "\${CADDYFILE-}" ] || cat "\$CADDYFILE" ;;
   *" user list "*) echo "\${PEOPLE-Nobody yet.}" ;;
   *" ps "*) echo "\${HEALTH-healthy}" ;;
 esac
@@ -34,11 +35,15 @@ case "$1" in config) echo https://github.com/Some/App.git ;; *) echo 1234 ;; esa
 chmodSync(join(DIR, 'git'), 0o755);
 
 writeFileSync(join(DIR, 'sync'), '#!/bin/sh\n', { mode: 0o755 });
+// In a checkout of its own, because the installer also approves folders of the machine.
+const CHECKOUT = join(DIR, 'checkout');
+mkdirSync(join(CHECKOUT, 'docker'), { recursive: true });
+for (const name of ['install-headless.sh', 'server-image.sh', 'pull-image.sh', 'may-use-docker.sh', 'folders.sh', 'Caddyfile', 'WEB.md']) copyFileSync(join(import.meta.dirname, name), join(CHECKOUT, 'docker', name));
 
 function install(options, env = {}) {
   writeFileSync(LOG, '');
-  const { status, stdout, stderr } = spawnSync('sh', [join(ROOT, 'docker/install-headless.sh'), ...options], {
-    encoding: 'utf8', env: { PATH: `${DIR}:${process.env.PATH}`, ...env },
+  const { status, stdout, stderr } = spawnSync('sh', [join(CHECKOUT, 'docker/install-headless.sh'), ...options], {
+    encoding: 'utf8', env: { PATH: `${DIR}:${process.env.PATH}`, HOME: DIR, OCC_USUAL_FOLDERS: 'none', ...env },
   });
   return { status, stdout, stderr, calls: readFileSync(LOG, 'utf8').trim().split('\n').filter((call) => !/^(compose version|info|images? .*)$/.test(call)) };
 }
@@ -83,6 +88,14 @@ for (const [options, prefix, image] of [
 // The image of the proxy only comes if it is missing.
 assert.equal(install(['--web']).calls.filter((call) => call.startsWith('pull ')).length, 0);
 assert.equal(install(['--web'], { NEW: 'yes' }).calls.filter((call) => call.startsWith('pull ')).length, 1);
+// A proxy that has the current Caddyfile goes on, because everybody would lose the connection once more.
+for (const [CADDYFILE, isNew] of [['docker/Caddyfile', false], ['docker/WEB.md', true]]) {
+  const { status, stderr, calls } = install(['--web', '--reuse-image'], { SERVICES: 'web', CADDYFILE });
+  assert.equal(status, 0, stderr);
+  assert.equal(calls.findLast((call) => call.includes(' up ')), (
+    `${web} up --pull missing --detach --wait --wait-timeout 60 --no-deps ${isNew ? '--force-recreate ' : ''}web`
+  ));
+}
 assert.match(install(['--web']).stdout, /user add anna --admin/);
 assert.doesNotMatch(install(['--web'], { PEOPLE: 'LOGIN  NAME' }).stdout, /user add/);
 // For the installer for people: nothing that they have no use for, unless something is wrong.
@@ -113,6 +126,22 @@ assert(!forgotten.calls.some((call) => call.includes(' up ')), 'nothing has chan
     assert.equal(failed.status, 1);
     assert(!failed.calls.some((call) => call.includes(' up ')), 'nothing has changed');
   }
+}
+
+// The web editor comes with the usual folders, from the first start on. Without it nobody could choose in them.
+{
+  const disks = join(DIR, 'disks');
+  mkdirSync(disks);
+  const usual = { OCC_USUAL_FOLDERS: disks, SERVICES: 'web' };
+  rmSync(join(CHECKOUT, 'docker/.folders-offered'));
+  install(['--reuse-image'], { ...usual, SERVICES: 'server' });
+  assert(!existsSync(join(CHECKOUT, 'docker-compose.folders.yml')));
+  assert.equal(up(install(['--web', '--reuse-image'], usual)), `${web} -f docker-compose.folders.yml up --no-build --pull never ${rest}`);
+  assert(readFileSync(join(CHECKOUT, 'docker-compose.folders.yml'), 'utf8').includes(`source: '${disks}'`));
+  rmSync(join(CHECKOUT, 'docker-compose.folders.yml'));
+  // Whatever goes wrong there, the server starts.
+  rmSync(join(CHECKOUT, 'docker/folders.sh'));
+  assert.equal(up(install(['--web', '--reuse-image'], usual)), `${web} up --no-build --pull never ${rest}`);
 }
 
 const unknown = install(['--agent', '--network']);
@@ -150,5 +179,46 @@ assert.match(caddyfile, /reverse_proxy server:5201\n/);
 const dockerfile = readFileSync(join(ROOT, 'Dockerfile'), 'utf8');
 const [, stage] = dockerfile.split(`FROM headless AS ${server.build.target}\n`);
 assert.match(stage.split('\nFROM ')[0], /TCP-LISTEN:5201\S* TCP:127\.0\.0\.1:5200 & exec occ /);
+// The server starts them when somebody downloads a model or a skill. Node's own image has neither.
+const installed = dockerfile.split('apt-get install -y')[1].split('&& rm')[0].split(/\s+/);
+for (const program of ['curl', 'git']) assert(installed.includes(program), program);
 
-console.log('install-headless.verify: options, a missing setting and the network passed');
+// ── What a server downloads for an update: only layers with new content ──
+const stages = Object.fromEntries(dockerfile.replace(/\\\n/g, ' ').split(/^FROM /m).slice(1).map((text) => {
+  const [, base, name] = /^(\S+) AS (\S+)/.exec(text);
+  return [name, { base, steps: text.split('\n').filter((line) => /^(COPY|RUN) /.test(line)) }];
+}));
+assert.deepEqual([stages['headless-web'].base, stages.headless.base, stages.server.base], ['headless', 'server', 'system']);
+for (const name of ['server', 'headless', 'headless-web']) {
+  const { steps } = stages[name];
+  const parts = steps.slice(steps.findIndex((step) => step.startsWith('COPY ')));
+  assert.deepEqual(parts.filter((step) => !/^COPY --link .*--chown=1000:1000 /.test(step)), [], `a layer of ${name} depends on those before it`);
+}
+// No image without a passed check of all its parts.
+assert.match(stages.checked.steps.join(), /^RUN occ doctor /);
+assert(stages.headless.steps.some((step) => step.includes('--from=checked')));
+
+// A new test or version in package.json does not install the packages again, but a new package does.
+{
+  const packagesFor = (changed) => {
+    const [from, to] = ['from', 'to'].map((name) => mkdtempSync(join(DIR, name)));
+    for (const name of ['package.json', 'package-lock.json']) {
+      const content = JSON.parse(readFileSync(join(ROOT, name), 'utf8'));
+      changed(content);
+      if (content.packages) changed(content.packages['']);
+      writeFileSync(join(from, name), JSON.stringify(content));
+    }
+    const { status, stderr } = spawnSync(process.execPath, [join(ROOT, 'docker/npm-packages.mjs'), from, to], { encoding: 'utf8' });
+    assert.equal(status, 0, stderr);
+    return ['package.json', 'package-lock.json'].map((name) => readFileSync(join(to, name), 'utf8'));
+  };
+  const now = packagesFor(() => {});
+  assert.deepEqual(packagesFor((content) => { content.version = '9.9.9'; if (content.scripts) content.scripts['verify:new'] = 'tsx new.verify.ts'; }), now);
+  assert.notDeepEqual(packagesFor((content) => { if (content.dependencies) content.dependencies.new = '1.0.0'; }), now);
+  const [manifest, lock] = now.map((text) => JSON.parse(text));
+  const real = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  for (const name of ['dependencies', 'devDependencies', 'overrides', 'engines']) assert.deepEqual(manifest[name], real[name]);
+  assert.deepEqual(lock.packages[''].dependencies, real.dependencies);
+}
+
+console.log('install-headless.verify: options, a missing setting, the network and the layers passed');

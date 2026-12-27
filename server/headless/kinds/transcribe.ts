@@ -134,7 +134,7 @@ export const transcribeKind: JobKind<TranscribeArguments, TranscribeInput, Trans
         });
         const { transcriptGenerationId } = next.assets.find(({ id }) => id === assetId)!;
         const outcome: Outcome = { status: 'completed', output: { assetId, words: words.length, transcriptGenerationId, ...about } };
-        await replaceDocument({ projectId, expectedRevision: revision, doc: next, alongside: { [editKey(job)]: outcome } });
+        await replaceDocument({ projectId, expectedRevision: revision, doc: next, changedBy: job.createdBy, alongside: { [editKey(job)]: outcome } });
         return outcome;
       } catch (error) {
         if (!isInTheWay(error)) throw error;

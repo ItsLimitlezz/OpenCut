@@ -17,9 +17,12 @@ for option; do
     *) echo "Usage: $0 [--reuse-image | --download] [--agent] [--web]" >&2; exit 2 ;;
   esac
 done
-# shellcheck disable=SC2086 # $agent, $web and $image are several words, or none.
+# The approved folders of this machine: docker/folders.sh.
+folders=
+[ ! -f docker-compose.folders.yml ] || folders='-f docker-compose.folders.yml'
+# shellcheck disable=SC2086 # $agent, $web, $folders and $image are several words, or none.
 compose() {
-  docker compose -f docker-compose.headless.yml $agent $web "$@"
+  docker compose -f docker-compose.headless.yml $agent $web $folders "$@"
 }
 docker compose version > /dev/null 2>&1 || {
   echo 'Docker Compose is missing. On Ubuntu: sudo apt-get install docker-compose-v2. On Debian 13: sudo apt-get install docker-compose. Elsewhere: https://docs.docker.com/compose/install/linux/' >&2
@@ -35,6 +38,11 @@ fi
 if [ -n "$download" ]; then
   ./docker/server-image.sh --download "$(compose config --images server)"
   image='--no-build --pull never'
+fi
+if [ -n "$web" ]; then
+  # So that nobody has to approve a folder in a terminal first. This does something only once.
+  ./docker/folders.sh usual || echo 'The usual folders are not approved. The server works without them.' >&2
+  [ ! -f docker-compose.folders.yml ] || folders='-f docker-compose.folders.yml'
 fi
 # shellcheck disable=SC2086
 set -- $image
@@ -56,8 +64,11 @@ if [ -n "$web" ]; then
   # Nobody builds the image of the proxy, so a new computer has to download it, whatever the options say about the
   # server.
   ./docker/pull-image.sh --if-missing "$(compose config --images web)" proxy
-  # Always a new container, because Docker does not notice a change of the Caddyfile.
-  if ! compose up --pull missing --detach --wait --wait-timeout 60 --no-deps --force-recreate web; then
+  # Docker does not notice a change of the Caddyfile, so that needs a new container. Without one the proxy goes
+  # on, and an update cuts nobody off a second time.
+  set -- --force-recreate
+  if compose exec -T web cat /etc/caddy/Caddyfile < /dev/null 2> /dev/null | cmp -s - docker/Caddyfile; then set --; fi
+  if ! compose up --pull missing --detach --wait --wait-timeout 60 --no-deps "$@" web; then
     compose logs --tail 20 web >&2
     exit 1
   fi

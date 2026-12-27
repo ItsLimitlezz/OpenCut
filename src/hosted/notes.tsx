@@ -14,7 +14,7 @@ export function NoteButton({ children, onClick, isMain, disabled }: {
       type="button"
       disabled={disabled}
       onClick={onClick}
-      style={isMain ? { ...button, background: theme.accent, color: theme.onAccent } : button}
+      style={{ ...button, ...(isMain ? { background: theme.accent, color: theme.onAccent } : {}), ...(disabled ? { opacity: 0.5, cursor: 'default' } : {}) }}
     >
       {children}
     </button>

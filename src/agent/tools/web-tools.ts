@@ -3,6 +3,7 @@ import type { AgentContext } from '../context';
 import type { HarnessToolExecutionContext } from '../harness-context';
 import { webSearchSessionId } from './web-search-session';
 import type { MediaAsset } from '../../editor/types';
+import { onOwnMachine } from '../../hosted/availability';
 
 // Web tools: keyless Keenable or Parallel search/page reads when the user opts in;
 // otherwise saved Firecrawl keys retain Firecrawl behavior. Advanced scraping
@@ -55,7 +56,9 @@ function configError(data: Record<string, unknown>): unknown | null {
     return {
       error: data.error ?? 'Firecrawl not configured',
       configured: false,
-      hint: 'Set FIRECRAWL_API_KEY in .env.local and restart Vite.',
+      hint: onOwnMachine()
+        ? 'Set FIRECRAWL_API_KEY in .env.local and restart Vite.'
+        : 'An administrator adds a web search key under Settings. It works at once.',
     };
   }
   if (data.ok === false || (data.error && data.ok !== true && !data.results && !data.pages && !data.links && !data.markdown)) {

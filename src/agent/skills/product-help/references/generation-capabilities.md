@@ -75,7 +75,7 @@ ElevenLabs sound-generation: optional duration 0.5–30, influence 0–1, loop (
 
 ## Keys
 
-See [providers-and-keys.md](providers-and-keys.md). Configure in Settings or `.env.local`.
+See [providers-and-keys.md](providers-and-keys.md). Configure in Settings or `.env.local` (on a server: in Settings only, by an administrator).
 
 ## Checks
 

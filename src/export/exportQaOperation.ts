@@ -23,7 +23,7 @@ interface ExportQaContext {
   t: Translate;
 }
 
-function qaRequest(state: TimelineState, completed: ExportJobResult, fps: number): ExportQaRequest {
+export function qaRequest(state: TimelineState, completed: ExportJobResult, fps: number): ExportQaRequest {
   const baseline = exportQaExpectations(state);
   const expected = {
     ...baseline,

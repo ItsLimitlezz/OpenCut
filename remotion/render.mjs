@@ -320,7 +320,8 @@ export async function renderTimeline({
  * @param {import('../src/editor/types').TimelineState} args.state
  * @param {string} args.outputLocation
  * @param {'prores'|'vp8'|'h264'} [args.codec]
- * @param {boolean} [args.transparent]  render over transparency + carry alpha
+ * @param {boolean} [args.transparent]  render over transparency + carry alpha (prores and vp8)
+ * @param {(progress: number) => void} [args.onProgress]  0..1
  */
 export async function renderClip({
   state,
@@ -329,6 +330,7 @@ export async function renderClip({
   transparent = true,
   h264Profile,
   vaapiDevice,
+  onProgress,
   signal,
 }) {
   if (!state || !Array.isArray(state.items) || !state.items.length) {
@@ -362,6 +364,8 @@ export async function renderClip({
       ...(transparent && codec === 'prores'
         ? { proResProfile: '4444', imageFormat: 'png', pixelFormat: 'yuva444p10le' }
         : {}),
+      ...(transparent && codec === 'vp8' ? { imageFormat: 'png', pixelFormat: 'yuva420p' } : {}),
+      onProgress: onProgress ? ({ progress }) => onProgress(progress) : undefined,
       chromiumOptions: { gl: resolveRenderGlBackend() },
       browserExecutable: browserExecutable(),
       puppeteerInstance: browser,

@@ -1,3 +1,5 @@
+import type { ServerInstall } from './server-programs.ts';
+
 export interface ClaudeCodeAccountSummary {
   readonly loggedIn: boolean;
   readonly email: string | null;
@@ -14,10 +16,7 @@ export interface ClaudeCodeAgentStatus {
   readonly serverInstall?: ClaudeCodeServerInstall;
 }
 
-export interface ClaudeCodeServerInstall {
-  readonly running: boolean;
-  /** Why the last attempt failed. */
-  readonly error?: string;
+export interface ClaudeCodeServerInstall extends ServerInstall {
   /** For a terminal of the server. */
   readonly signInCommand: string;
 }

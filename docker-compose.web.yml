@@ -18,8 +18,9 @@ services:
     network_mode: !reset null
     networks: [default]
     volumes:
-      # Claude Code, if somebody installs it from the settings, and its sign-in.
+      # Claude Code and Codex, if somebody installs them from the settings, and their sign-ins.
       - server-claude:/home/node/.claude-code
+      - server-codex:/home/node/.codex-cli
   web:
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
@@ -48,4 +49,5 @@ services:
       start_period: 10s
 volumes:
   server-claude:
+  server-codex:
   web-certificates:

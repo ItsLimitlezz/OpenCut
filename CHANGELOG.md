@@ -10,7 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added / 新增
 
+- On a server, the first page of an administrator offers three ways to connect the chat to an AI, and Settings says what applies on a server instead of on the person's own computer. / 服务器版首页提供三种连接聊天 AI 的方式，设置中的说明也改为适用于服务器的内容。
 - On a server, an administrator installs Claude Code with a button in Settings and uses their own Claude subscription in the chat. / 服务器版可在设置中一键安装 Claude Code，用自己的 Claude 订阅驱动聊天。
+- The same for Codex: an administrator installs it on the server with a button in Settings, signs in to ChatGPT with a device code from any device, and uses that subscription in the chat. GitHub Copilot works there too; its page shows the command that signs in. / Codex 同样可在服务器设置中一键安装，并在任意设备上用设备代码登录 ChatGPT，用该订阅驱动聊天。GitHub Copilot 也可在服务器上使用，其设置页会显示登录命令。
 - The app is now **CTD Edit Studio** by CineTech Digital, with its own icon, colours, typeface and two themes, CTD Night and CTD Paper. Existing projects, settings, commands (`occ`) and MCP connections go on working. / 应用更名为 **CTD Edit Studio**，并采用 CineTech Digital 的图标、配色、字体和日间/夜间主题。现有工程、设置、`occ` 命令和 MCP 连接不受影响。
 - **AI 审片 (Cut Review)** — 新增内置 `cut-review` 工作流：用画面抽帧、音频试听（`listen_media`）与 `verify_export` 技术 QA，按时间线锚点输出有证据的审片报告，并可把修复落成最小编辑操作。支持可配置抽帧频率/分辨率与切点检查（#317, #318, #319）。
   Built-in `cut-review` workflow: evidence-based review with configurable frame sampling, optional audio listening (`listen_media`), export QA and time-anchored findings; merges the vision/audio tooling from #317–#319.
@@ -29,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed / 调整
 
+- Updates of a server download only what is new, about 30 MB for a change of the program instead of up to 1.4 GB, and take the editor away for a much shorter time. / 服务器更新只下载变化的部分：程序改动约 30 MB（此前最多 1.4 GB），编辑器的停机时间也大幅缩短。
 - 离线 MCP 编辑会话改用三方合并（`mergeProjectEdit`）并在比较中忽略 `activeTimelineId` / `selectedId` / `selectedIds` 等纯 UI 状态；无关的人工修改不再打断外部 Agent 会话，真正冲突仍需重新处理（#151）。
   Offline MCP edit sessions now three-way merge and ignore UI-only fields (`activeTimelineId`, `selectedId`, `selectedIds`); unrelated manual edits no longer stale the session while real conflicts still surface (#151).
 
@@ -60,6 +63,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed / 修复
 
+- On a server, saved products stay in the product library, and the models under Settings → Local models can be downloaded in the container. / 服务器版：保存的商品不再从商品资料库消失；容器内可以下载「本地模型」中的模型。
 - Idle MCP event streams send keepalives. Binding an offline project keeps the current tool list when the available tools are unchanged. (#286)
   MCP 事件流空闲时会发送保活消息。离线绑定工程时，若可用工具未变化，客户端无需刷新列表。
 - Exports check free disk space before rendering. Video decoding and browser fallback changes address stalls on some GPUs. Windows software exports use the expected AAC encoder. (#223, #304, #305)

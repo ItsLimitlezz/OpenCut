@@ -120,9 +120,9 @@ export const versionOperations: readonly Operation[] = [
       required: ['projectId', 'versionId', 'expectedRevision'],
       additionalProperties: false,
     },
-    async run({ projectId, versionId, expectedRevision }) {
+    async run({ projectId, versionId, expectedRevision }, { principal }) {
       const { doc } = await readVersion(projectId, versionId);
-      return { projectId, versionId, ...await replaceDocument({ projectId, expectedRevision, doc }) };
+      return { projectId, versionId, ...await replaceDocument({ projectId, expectedRevision, doc, changedBy: actorOf(principal) }) };
     },
   }),
   defineOperation<OneVersion>({

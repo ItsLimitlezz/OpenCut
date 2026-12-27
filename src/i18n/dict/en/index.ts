@@ -12,6 +12,7 @@ import fx from './fx';
 import generate from './generate';
 import hostedSession from './hostedSession';
 import serverPrograms from './serverPrograms';
+import serverStart from './serverStart';
 import handheld from './handheld';
 import library from './library';
 import media from './media';
@@ -22,6 +23,12 @@ import review from './review';
 import script from './script';
 import settings from './settings';
 import timeline from './timeline';
+import hostedExports from './hostedExports';
+import hostedCleanup from './hostedCleanup';
+import hostedAgents from './hostedAgents';
+import hostedFolders from './hostedFolders';
+import hostedStorage from './hostedStorage';
+import hostedImport from './hostedImport';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
 import toolErrors from './toolErrors';
@@ -29,8 +36,12 @@ import topbar from './topbar';
 import transcript from './transcript';
 
 export const EN: Record<string, string> = Object.assign(
-  {}, hostedSession, serverPrograms,
+  {}, hostedSession, serverPrograms, serverStart,
   agentRuns, audio, captions, catalog, chat, components, editor, exportPanel, fx, generate,
   handheld, library, media, messages, products, progress, review, script, settings, timeline, toolErrors, topbar, transcript,
-  hostedTransfer, serverConnection,
+  hostedFolders, hostedStorage, hostedTransfer, serverConnection,
+  hostedExports,
+  hostedCleanup,
+  hostedImport,
+  hostedAgents,
 );

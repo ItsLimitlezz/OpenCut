@@ -4,6 +4,7 @@
 import { revisionOf } from '../agent/external-edit-session';
 import type { ProjectDoc } from '../editor/types';
 import { USER_HEADER, type EditorView, type WriterInfo } from '../../shared/hosted-editor';
+import { projectIdFromProjectStoreKey } from '../../shared/project-store-validation';
 import { HEADLESS_API } from './headlessClient';
 
 export const LEASE_MS = 90_000;
@@ -34,6 +35,8 @@ export class TestServer {
   readonly projects = new Map<string, Project>();
   /** Names of the calls that changed something, in order. */
   readonly changes: string[] = [];
+  /** Projects in the trash. */
+  private readonly deleted = new Set<string>();
   private readonly watchers = new Set<() => void>();
   private nextId = 1;
   /** What every person keeps beside the documents. */
@@ -57,7 +60,7 @@ export class TestServer {
   private project(user: string, id: unknown, needsEdit = false): Project {
     const project = this.projects.get(String(id));
     const role = project?.roles.get(user);
-    if (!project || !role) throw new ServerError('not_found');
+    if (!project || !role) throw new ServerError('not_found', this.deleted.has(String(id)) ? { deleted: true } : {});
     if (needsEdit && role === 'viewer') throw new ServerError('forbidden');
     return project;
   }
@@ -135,7 +138,10 @@ export class TestServer {
       case 'update_project': {
         const project = this.project(user, projectId, true);
         if (args.name) project.name = String(args.name);
-        if (args.trashed) this.projects.delete(String(projectId));
+        if (args.trashed) {
+          this.projects.delete(String(projectId));
+          this.deleted.add(String(projectId));
+        }
         return { updated: true };
       }
       case 'save_editor_view': {
@@ -211,6 +217,10 @@ export class TestServer {
     try {
       if (!user || request.headers.get(USER_HEADER) !== user) throw new ServerError('unauthenticated');
       if (pathname === '/api/project-store/entry') return await this.entry(user, request, searchParams.get('key'));
+      if (pathname === '/api/project-store/keys') {
+        const keys = [...this.entries.keys()].filter((key) => key.startsWith(`${user} `)).map((key) => key.slice(user.length + 1));
+        return Response.json({ keys: keys.filter((key) => projectIdFromProjectStoreKey(key) === undefined) });
+      }
       if (!pathname.startsWith(HEADLESS_API)) {
         if (/^\/api\/project-store\/(?:merge|project)/.test(pathname)) this.forbidden.push(`${user} ${request.method} ${pathname}`);
         return Response.json({ error: 'not here' }, { status: 403 });
