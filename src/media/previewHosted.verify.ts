@@ -33,6 +33,10 @@ assert.deepEqual(asked, [`${query}&force=1`, query, query, query], 'only the fir
 await requestPreviewProxy('/media/uploads/a.mp4');
 assert.equal(asked.length, 4, 'a finished copy is kept');
 
+answers = [null, ready];
+await requestPreviewProxy('/media/uploads/c.mp4');
+assert.equal(asked.length, 6, 'a connection that is lost at once does not mark the video as broken');
+
 setPreviewSourceMode('proxy');
 answers = [ready];
 await requestPreviewProxy('/media/uploads/b.mp4');

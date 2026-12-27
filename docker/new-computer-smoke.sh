@@ -98,6 +98,8 @@ prepare() {
   hash -r
   for program in docker git; do ! command -v "$program" || fail "$program is still there"; done
 
+  # GitHub sets these for everybody, with the folders of the user that runs this.
+  sudo sed -i '/^XDG_/d' /etc/environment
   sudo useradd --create-home --shell /bin/bash --groups sudo "$PERSON"
   echo "$PERSON:$PASSWORD" | sudo chpasswd
   ssh-keygen -q -t ed25519 -N '' -f "$WORK/key"
