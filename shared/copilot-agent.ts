@@ -22,6 +22,8 @@ export interface CopilotAgentStatus {
   readonly authenticated: boolean;
   readonly account: CopilotAccountSummary | null;
   readonly error?: string;
+  /** Only where the editor runs on a server that comes with Copilot: signs in, in a terminal of the server. */
+  readonly serverSignInCommand?: string;
 }
 
 export interface CopilotAgentModel {

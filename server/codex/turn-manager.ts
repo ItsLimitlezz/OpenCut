@@ -8,7 +8,7 @@ import type {
   CodexTurnStreamEvent,
 } from '../../shared/codex-agent.ts';
 import {
-  CODEX_DISABLED_FEATURES,
+  disabledFeatures,
   CodexAppServerClient,
   CodexRpcError,
   CodexTimeoutError,
@@ -193,7 +193,7 @@ function threadStartParams(request: CodexTurnRequest, registration: ToolRegistra
     dynamicTools: registration.dynamicTools,
     config: {
       features: {
-        ...Object.fromEntries(CODEX_DISABLED_FEATURES.map((feature) => [feature, false])),
+        ...Object.fromEntries(disabledFeatures().map((feature) => [feature, false])),
         code_mode_host: true,
         ...(registration.nativeSearch ? { code_mode_tool_search: true } : {}),
       },

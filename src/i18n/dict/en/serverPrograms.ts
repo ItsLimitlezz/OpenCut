@@ -9,4 +9,13 @@ export default {
   '更新 Claude Code': 'Update Claude Code',
   '安装 Claude Code': 'Install Claude Code',
   '安装失败：{message}': 'The installation failed: {message}',
+  '正在服务器上安装 Codex…': 'Installing Codex on the server…',
+  '服务器上还没有 Codex': 'Codex is not on this server yet',
+  '服务器会从 npm 下载 OpenAI 的官方版本，安装后约 420 MB。之后用你自己的 ChatGPT 账号登录。': 'The server downloads OpenAI’s official version from npm. It takes about 420 MB of space. Then you sign in with your own ChatGPT account.',
+  '点击“使用设备代码”，在任意设备上打开显示的网址，登录并输入代码。需要先在 ChatGPT 的安全设置中允许设备代码。': 'Click “Use device code”. Open the address it shows on any device, sign in and enter the code. The security settings of ChatGPT must allow device codes.',
+  '此服务器的所有管理员都使用这个 ChatGPT 账号。': 'The chat of every administrator of this server uses this ChatGPT account.',
+  '更新 Codex': 'Update Codex',
+  '安装 Codex': 'Install Codex',
+  '在服务器的终端运行此命令，打开它显示的网址并输入代码。当它询问是否以明文保存令牌时，回答 y。然后点击“刷新状态”。': 'Run this command in a terminal of the server. Open the address it shows and enter the code. When it asks whether to store the token in plain text, answer y. Then click “Refresh status”.',
+  '此服务器的所有管理员都使用这个 GitHub 账号。': 'The chat of every administrator of this server uses this GitHub account.',
 };

@@ -4,6 +4,7 @@ import { access, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join, resolve, sep } from 'node:path';
 import { codexCommand } from './command.ts';
+import { codexFolder } from './server-install.ts';
 
 const VERSION_TIMEOUT_MS = 10_000;
 const VERSION_OUTPUT_LIMIT = 16 * 1024;
@@ -28,7 +29,10 @@ function pathCandidates(name: string): string[] {
 
 function configuredCandidates(): string[] {
   const configured = process.env.OPENCHATCUT_CODEX_PATH?.trim();
-  if (!configured) return [];
+  if (!configured) {
+    const folder = codexFolder(); // Where the server installs it.
+    return folder ? [join(folder, 'bin', 'codex')] : [];
+  }
   if (isAbsolute(configured) || configured.includes(sep) || configured.includes('/')) {
     return [resolve(configured)];
   }

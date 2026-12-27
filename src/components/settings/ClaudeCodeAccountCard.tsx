@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { ClaudeCodeAgentStatus } from '../../../shared/claude-code-agent';
 import { useT } from '../../i18n/locale';
 import { tMessage } from '../../i18n/message';
-import { theme, themeAlpha } from '../../theme';
-import { Icon } from '../icons';
+import { theme } from '../../theme';
 import type { ClaudeCodeSettingsController } from './useClaudeCodeSettings';
-
-const COPY_FEEDBACK_MS = 1_600;
+import { ValueRow } from './ValueRow';
 
 type AccountState = 'loading' | 'installing' | 'missing' | 'signed-out' | 'signed-in' | 'error';
 
@@ -92,23 +90,11 @@ function AccountMetadata({ status }: { status: ClaudeCodeAgentStatus }) {
 
 function SignInCommands({ command }: { command: string | undefined }) {
   const t = useT();
-  if (command) return <div style={loginDetails}><ValueRow label={t('登录')} value={command} prominent /></div>;
+  if (command) return <div style={loginDetails}><ValueRow label={t('登录')} value={command} kind="command" /></div>;
   return (
     <div style={loginDetails}>
-      <ValueRow label={t('登录')} value="claude auth login" prominent />
-      <ValueRow label={t('长期令牌')} value="claude setup-token" prominent />
-    </div>
-  );
-}
-
-function ValueRow({ label, value, prominent = false }: {
-  label: string; value: string; prominent?: boolean;
-}) {
-  return (
-    <div style={valueRow}>
-      <span style={valueLabel}>{label}</span>
-      <code tabIndex={0} style={{ ...valueCode, ...(prominent ? prominentCode : {}) }}>{value}</code>
-      <CopyButton value={value} />
+      <ValueRow label={t('登录')} value="claude auth login" kind="command" />
+      <ValueRow label={t('长期令牌')} value="claude setup-token" kind="command" />
     </div>
   );
 }
@@ -152,31 +138,6 @@ function ActionButton({ children, onClick, disabled = false, primary = false }: 
   );
 }
 
-function CopyButton({ value }: { value: string }) {
-  const t = useT();
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const copy = async (): Promise<void> => {
-    try {
-      if (!navigator.clipboard) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(value);
-      setState('copied');
-    } catch {
-      setState('failed');
-    }
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setState('idle'), COPY_FEEDBACK_MS);
-  };
-  const label = state === 'copied' ? t('已复制') : state === 'failed' ? t('复制失败') : t('复制');
-  return (
-    <button type="button" onClick={() => { void copy(); }} title={label} aria-label={label} style={copyButton}>
-      <Icon name={state === 'copied' ? 'check' : 'copy'} size={11} />
-      {label}
-    </button>
-  );
-}
-
 const card: React.CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: 10, padding: '11px 13px',
   background: theme.bg, border: `0.5px solid ${theme.border}`, borderRadius: 4,
@@ -194,22 +155,10 @@ const metadata: React.CSSProperties = {
   fontSize: 10.5, lineHeight: 1.35, overflowWrap: 'anywhere',
 };
 const loginDetails: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6 };
-const valueRow: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 };
-const valueLabel: React.CSSProperties = { width: 52, flex: '0 0 52px', color: theme.textDim, fontSize: 10.5 };
-const valueCode: React.CSSProperties = {
-  display: 'block', minWidth: 0, overflow: 'hidden', color: 'inherit', fontFamily: 'Geist Mono, ui-monospace, SFMono-Regular, Menlo, monospace',
-  fontSize: 10.5, lineHeight: 1.45, textOverflow: 'ellipsis', whiteSpace: 'nowrap', userSelect: 'all',
-};
-const prominentCode: React.CSSProperties = { color: theme.textStrong, fontSize: 13, fontWeight: 700 };
 const actions: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 };
 const button: React.CSSProperties = {
   minHeight: 28, padding: '4px 9px', border: `0.5px solid ${theme.border}`, borderRadius: 4,
   font: 'inherit', fontSize: 10.5, fontWeight: 500,
-};
-const copyButton: React.CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 4, flex: '0 0 auto', minHeight: 24,
-  padding: '2px 6px', border: `0.5px solid ${theme.border}`, borderRadius: 4,
-  background: themeAlpha.ink(0.04), color: theme.textMuted, cursor: 'pointer', fontSize: 10,
 };
 const errorText: React.CSSProperties = {
   paddingTop: 7, borderTop: `0.5px solid ${theme.border}`, color: theme.danger,

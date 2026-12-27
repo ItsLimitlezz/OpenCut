@@ -14,8 +14,8 @@ import {
   MINIMUM_CLAUDE_CODE_VERSION,
   type ClaudeCodeInstallation,
 } from '../claude-code/installation.ts';
-import { claudeCodeServerInstall, startClaudeCodeInstall } from '../claude-code/install.ts';
 import { FALLBACK_CLAUDE_CODE_MODELS, listClaudeCodeModels } from '../claude-code/models.ts';
+import { claudeCodeServerInstall, startClaudeCodeInstall } from '../claude-code/server-install.ts';
 import { runClaudeCodeTurn } from '../claude-code/turn-runner.ts';
 
 const JSON_BODY_LIMIT = 4 * 1024 * 1024;

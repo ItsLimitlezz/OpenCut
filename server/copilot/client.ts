@@ -1,15 +1,23 @@
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { CopilotClient, RuntimeConnection, type ModelInfo } from '@github/copilot-sdk';
 import type { CopilotAccountSummary, CopilotAgentModel } from '../../shared/copilot-agent.ts';
+import { folderFrom } from '../server-programs/install.ts';
 import { resolveCopilotCli } from './installation.ts';
+
+/** Only the image of the server sets it. The image comes with Copilot itself, so only the sign-in is missing there. */
+const copilotServerFolder = folderFrom('OPENCHATCUT_COPILOT_DIR');
 
 /**
  * Isolated Copilot home, mirroring `CODEX_HOME = ~/.openchatcut/codex`. Keeps
  * OpenChatCut's session state, config and logs out of the user's own
  * `~/.copilot` so an in-app run can never disturb their terminal CLI.
  */
-const COPILOT_HOME = join(homedir(), '.openchatcut', 'copilot');
+const copilotHome = (): string => copilotServerFolder() ?? join(homedir(), '.openchatcut', 'copilot');
+
+/** The image has COPILOT_HOME for it. Without --device-code Copilot opens a localhost address, which nobody elsewhere can reach. */
+export const copilotServerSignIn = (): string | undefined => (
+  copilotServerFolder() ? `docker exec -it ${hostname()} npx copilot login --device-code` : undefined);
 const RUNTIME_REQUEST_TIMEOUT_MS = 15_000;
 const MODEL_CACHE_TTL_MS = 5 * 60_000;
 
@@ -75,7 +83,7 @@ async function startCopilotClient(): Promise<CopilotClient> {
   const client = new CopilotClient({
     mode: 'empty',
     connection: RuntimeConnection.forStdio({ path, env: childEnvironment() }),
-    baseDirectory: COPILOT_HOME,
+    baseDirectory: copilotHome(),
     logLevel: 'error',
   });
   try {
@@ -108,9 +116,19 @@ export async function stopCopilotClient(): Promise<void> {
   await pending.then((client) => client.stop()).catch(() => undefined);
 }
 
-export async function readCopilotAuth(): Promise<CopilotAccountSummary & { authenticated: boolean }> {
+type CopilotAuth = CopilotAccountSummary & { readonly authenticated: boolean };
+let reading: Promise<CopilotAuth> | null = null;
+
+export function readCopilotAuth(): Promise<CopilotAuth> {
+  reading ??= readAuth().finally(() => { reading = null; });
+  return reading;
+}
+
+async function readAuth(): Promise<CopilotAuth> {
   const client = await copilotClient();
   const status = await runtimeRequest(client.getAuthStatus(), 'authentication check');
+  // It reads the sign-in only when it starts. So on a server the next question starts it again.
+  if (!status.isAuthenticated && copilotServerFolder()) await stopCopilotClient();
   return {
     authenticated: status.isAuthenticated === true,
     login: status.login ?? null,
