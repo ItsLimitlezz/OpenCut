@@ -1,5 +1,6 @@
 // What the web editor and its server say to each other. The page learns from HOSTED_META that it is
 // hosted, before it touches any storage of the browser.
+import type { DirectoryImportMediaKind } from './directory-import.ts';
 
 /** Name of a meta element whose content is a HostedPage as JSON. */
 export const HOSTED_META = 'openchatcut-hosted';
@@ -40,6 +41,48 @@ export interface ServerUpdate {
   readonly detail: readonly string[];
   /** Exports and other jobs that an update interrupts. They go on afterwards. */
   readonly jobs: number;
+}
+
+/**
+ * For an admin: GET answers { folders } with every ApprovedFolder, and with ?folder=<name>&path=<path> an ApprovedFolderListing.
+ * POST with an ApprovedPath and a `name` makes a folder there and answers its ApprovedPath.
+ */
+export const APPROVED_FOLDERS_PATH = '/api/approved-folders';
+
+/** A folder on the machine of the server that its operator approved with docker/folders.sh. */
+export interface ApprovedFolder {
+  readonly name: string;
+  readonly writable: boolean;
+  /** Not while its disk or NAS is away, or closed to the server. */
+  readonly reachable: boolean;
+}
+
+/** Something in an approved folder. `path` has slashes and none at its ends. It is empty for the approved folder itself. */
+export interface ApprovedPath {
+  readonly folder: string;
+  readonly path: string;
+}
+
+export interface ApprovedFolderEntry {
+  readonly name: string;
+  readonly kind: DirectoryImportMediaKind | 'directory';
+  readonly size?: number;
+  /** False for the place of a disk or NAS that is away. */
+  readonly reachable?: false;
+}
+
+/**
+ * Why the server cannot write into a folder. owner: it belongs to somebody else. mount: its disk knows no owners, and an
+ * option of the mount decides. read-only: the disk, or the approval.
+ */
+export type FolderWriteProblem = 'owner' | 'mount' | 'read-only';
+
+export interface ApprovedFolderListing extends ApprovedPath {
+  /** Folders and media files only. */
+  readonly entries: readonly ApprovedFolderEntry[];
+  /** There are more than one answer has. */
+  readonly truncated: boolean;
+  readonly cannotWrite?: FolderWriteProblem;
 }
 
 /** Header that names the project of a request whose address does not. */

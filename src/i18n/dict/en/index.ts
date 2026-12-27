@@ -22,6 +22,7 @@ import review from './review';
 import script from './script';
 import settings from './settings';
 import timeline from './timeline';
+import hostedFolders from './hostedFolders';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
 import toolErrors from './toolErrors';
@@ -32,5 +33,5 @@ export const EN: Record<string, string> = Object.assign(
   {}, hostedSession, serverPrograms,
   agentRuns, audio, captions, catalog, chat, components, editor, exportPanel, fx, generate,
   handheld, library, media, messages, products, progress, review, script, settings, timeline, toolErrors, topbar, transcript,
-  hostedTransfer, serverConnection,
+  hostedFolders, hostedTransfer, serverConnection,
 );

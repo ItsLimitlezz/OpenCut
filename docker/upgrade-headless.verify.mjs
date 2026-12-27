@@ -114,6 +114,7 @@ else if (line === 'compose version') console.log('v2.24');
 else if (line === 'compose config --quiet');
 else if (line === 'compose config --images server') console.log(TAG);
 else if (line === 'compose config') console.log('name: ' + PROJECT + '\\nservices:\\n  server:\\n    container_name: other\\nnetworks:\\n  default:\\n    name: ' + PROJECT + '_default');
+else if (first === 'run') world.failMount && fail('not a shared or slave mount');
 else if (first === 'pull') {
   if (world.failBuild) fail('no such image');
   images[world.checkout.id] = world.checkout;
@@ -165,7 +166,9 @@ function serverWith(changes = {}, shared = undefined) {
   const bin = join(folder, 'bin');
   mkdirSync(join(folder, 'docker'), { recursive: true });
   mkdirSync(bin);
-  for (const name of ['upgrade-headless.sh', 'install-headless.sh', 'server-image.sh', 'may-use-docker.sh']) {
+  const home = `${folder}-home`;
+  mkdirSync(home);
+  for (const name of ['upgrade-headless.sh', 'install-headless.sh', 'server-image.sh', 'may-use-docker.sh', 'folders.sh']) {
     copyFileSync(join(import.meta.dirname, name), join(folder, 'docker', name));
   }
   writeFileSync(join(folder, 'docker-compose.headless.yml'), '');
@@ -187,6 +190,8 @@ function serverWith(changes = {}, shared = undefined) {
     ...changes,
   }));
   return {
+    folder,
+    home,
     world,
     change,
     edit: (text) => change({ library: { ...world().library, edits: [...world().library.edits, text] } }),
@@ -200,7 +205,7 @@ function serverWith(changes = {}, shared = undefined) {
     async run(...args) {
       const env = typeof args[0] === 'object' ? args.shift() : {};
       const script = spawn(join(folder, 'docker/upgrade-headless.sh'), args, {
-        cwd: root, detached: true, env: { PATH: `${bin}:${process.env.PATH}`, FAKE_DOCKER: file, ...env }, stdio: ['ignore', 'pipe', 'pipe'],
+        cwd: root, detached: true, env: { PATH: `${bin}:${process.env.PATH}`, FAKE_DOCKER: file, HOME: home, OCC_USUAL_FOLDERS: world().disks ?? 'none', ...env }, stdio: ['ignore', 'pipe', 'pipe'],
       });
       let output = '';
       for (const stream of [script.stdout, script.stderr]) stream.on('data', (text) => { output += text; });
@@ -286,9 +291,48 @@ const ON_NEW = [NEW.id, 'healthy', 2, 'first,migrated'];
   assert.equal((await host.run('--rollback', '--web', '--agent')).code, 0);
   assert.deepEqual([...outcome(host), host.world().web], [...ON_OLD, OLD.id]);
 
+  // The approved folders come along, also on the way back.
+  writeFileSync(join(host.folder, 'docker-compose.folders.yml'), '');
+  for (const args of [[], ['--rollback']]) {
+    const start = host.files().length;
+    assert.equal((await host.run('--web', '--agent', ...args)).code, 0);
+    assert(host.log().some((line) => line.includes('server backup create')));
+    assert.deepEqual([...new Set(host.files().slice(start))], [`${all} -f docker-compose.folders.yml`]);
+  }
+
   const offline = serverWith({ web: OLD.id, failPull: true });
   assert.match((await offline.run('--web')).output, /could not be downloaded[^]*stays as it was/);
   assert.deepEqual(outcome(offline), ON_OLD);
+}
+
+// The usual folders come with the first version that knows them, also if that one does not start and the previous one
+// has to run with them. A folder that Docker cannot mount stands in the way of neither.
+{
+  const disks = join(root, 'disks');
+  mkdirSync(disks);
+  const web = '-f docker-compose.headless.yml -f docker-compose.web.yml';
+  const approved = (host) => { try { return readFileSync(join(host.folder, 'docker-compose.folders.yml'), 'utf8'); } catch { return ''; } };
+  const started = (host) => readFileSync(join(host.folder, 'world.json.files'), 'utf8').split('\n')[
+    host.log().findLastIndex((line) => line.startsWith('compose up') && line.endsWith(' server'))].trim();
+
+  const host = serverWith({ web: OLD.id, disks, checkout: { ...NEW, broken: true } });
+  assert.equal((await host.run('--web')).code, 1);
+  assert.deepEqual(outcome(host), ON_OLD);
+  assert(approved(host).includes(`source: '${disks}'`) && approved(host).includes(`source: '${host.home}/CTD Projects'`));
+  assert.equal(started(host), `${web} -f docker-compose.folders.yml`, 'the previous version has them, too');
+  // What somebody takes away stays away with the next version.
+  const taken = spawnSync(join(host.folder, 'docker/folders.sh'), ['remove', disks], { env: { PATH: `${join(host.folder, 'bin')}:${process.env.PATH}`, FAKE_DOCKER: join(host.folder, 'world.json') }, encoding: 'utf8' });
+  assert.equal(taken.status, 0, taken.stderr);
+  host.change({ checkout: NEW });
+  assert.equal((await host.run('--web')).code, 0);
+  assert.deepEqual(outcome(host), ON_NEW);
+  assert(!approved(host).includes(disks) && approved(host).includes('/CTD Projects'));
+
+  const refusing = serverWith({ web: OLD.id, disks, failMount: true });
+  const { code, output } = await refusing.run('--web');
+  assert.equal(code, 0, output);
+  assert.match(output, /Docker cannot give .*disks to the server/);
+  assert.deepEqual([...outcome(refusing), approved(refusing), started(refusing)], [...ON_NEW, '', web]);
 }
 
 // The finished image from GitHub instead of a build. Its own name does not stay, or it would keep every version.

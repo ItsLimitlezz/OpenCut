@@ -131,6 +131,8 @@ for option; do
 done
 # In this order, as the installer does: the network of the second file replaces that of the first.
 files="${has_agent:+ -f docker-compose.headless.agent.yml}${has_web:+ -f docker-compose.web.yml}"
+# The approved folders of this machine: docker/folders.sh.
+[ ! -f docker-compose.folders.yml ] || files="$files -f docker-compose.folders.yml"
 options="${has_agent:+ --agent}${has_web:+ --web}"
 compose version > /dev/null
 exec 9< docker-compose.headless.yml

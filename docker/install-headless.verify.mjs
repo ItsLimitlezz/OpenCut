@@ -2,7 +2,7 @@
 // two Compose files say about the network.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
@@ -32,10 +32,15 @@ case "$1" in config) echo https://github.com/Some/App.git ;; *) echo 1234 ;; esa
 `);
 chmodSync(join(DIR, 'git'), 0o755);
 
+// In a checkout of its own, because the installer also approves folders of the machine.
+const CHECKOUT = join(DIR, 'checkout');
+mkdirSync(join(CHECKOUT, 'docker'), { recursive: true });
+for (const name of ['install-headless.sh', 'server-image.sh', 'may-use-docker.sh', 'folders.sh']) copyFileSync(join(import.meta.dirname, name), join(CHECKOUT, 'docker', name));
+
 function install(options, env = {}) {
   writeFileSync(LOG, '');
-  const { status, stdout, stderr } = spawnSync('sh', [join(ROOT, 'docker/install-headless.sh'), ...options], {
-    encoding: 'utf8', env: { PATH: `${DIR}:${process.env.PATH}`, ...env },
+  const { status, stdout, stderr } = spawnSync('sh', [join(CHECKOUT, 'docker/install-headless.sh'), ...options], {
+    encoding: 'utf8', env: { PATH: `${DIR}:${process.env.PATH}`, HOME: DIR, OCC_USUAL_FOLDERS: 'none', ...env },
   });
   return { status, stdout, stderr, calls: readFileSync(LOG, 'utf8').trim().split('\n').filter((call) => !['compose version', 'info'].includes(call)) };
 }
@@ -108,6 +113,22 @@ assert(!forgotten.calls.some((call) => call.includes(' up ')), 'nothing has chan
     assert.equal(failed.status, 1);
     assert(!failed.calls.some((call) => call.includes(' up ')), 'nothing has changed');
   }
+}
+
+// The web editor comes with the usual folders, from the first start on. Without it nobody could choose in them.
+{
+  const disks = join(DIR, 'disks');
+  mkdirSync(disks);
+  const usual = { OCC_USUAL_FOLDERS: disks, SERVICES: 'web' };
+  rmSync(join(CHECKOUT, 'docker/.folders-offered'));
+  install(['--reuse-image'], { ...usual, SERVICES: 'server' });
+  assert(!existsSync(join(CHECKOUT, 'docker-compose.folders.yml')));
+  assert.equal(up(install(['--web', '--reuse-image'], usual)), `${web} -f docker-compose.folders.yml up --no-build --pull never ${rest}`);
+  assert(readFileSync(join(CHECKOUT, 'docker-compose.folders.yml'), 'utf8').includes(`source: '${disks}'`));
+  rmSync(join(CHECKOUT, 'docker-compose.folders.yml'));
+  // Whatever goes wrong there, the server starts.
+  rmSync(join(CHECKOUT, 'docker/folders.sh'));
+  assert.equal(up(install(['--web', '--reuse-image'], usual)), `${web} up --no-build --pull never ${rest}`);
 }
 
 const unknown = install(['--agent', '--network']);

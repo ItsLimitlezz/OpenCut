@@ -2,7 +2,7 @@
 // account and the dialog show the same.
 import { useSyncExternalStore } from 'react';
 import { SERVER_UPDATE_PATH, type ServerUpdate, type ServerUpdateAction } from '../../shared/hosted-editor';
-import { hostedHeaders, OperationError } from './headlessClient';
+import { callRoute } from './headlessClient';
 import { within } from './patience';
 import { messageOf } from './retry';
 
@@ -33,17 +33,8 @@ export function useServerUpdate(): UpdateState {
   }, updateState, updateState);
 }
 
-async function request(action?: ServerUpdateAction): Promise<ServerUpdate> {
-  const response = await fetch(SERVER_UPDATE_PATH, {
-    headers: { ...hostedHeaders(), ...(action ? { 'Content-Type': 'application/json' } : {}) },
-    cache: 'no-store',
-    signal: within(ANSWER_MS),
-    ...(action ? { method: 'POST', body: JSON.stringify({ action }) } : {}),
-  }).catch((error: unknown) => { throw new OperationError('offline', String(error)); });
-  const reply = await response.json().catch(() => null) as (ServerUpdate & { code?: string; error?: string }) | null;
-  if (response.ok && reply) return reply;
-  throw new OperationError(reply?.code ?? 'offline', reply?.error ?? `The server did not answer (${response.status}).`);
-}
+const request = (action?: ServerUpdateAction) => (
+  callRoute<ServerUpdate>(SERVER_UPDATE_PATH, { signal: within(ANSWER_MS), ...(action ? { body: { action } } : {}) }));
 
 let following = false;
 const pause = () => new Promise((resolve) => { setTimeout(resolve, POLL_MS); });
