@@ -12,7 +12,7 @@ On a Linux computer, one command does steps 2 to 4 for a server in your own netw
 curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh
 ```
 
-Run it as your normal user, without `sudo`. It also makes a folder "CTD Projects" in your home folder, and lets admins of the editor use [some places of this computer](#approve-folders-of-the-server). If it asks for a password, it is the one with which you log in to this computer. If the terminal says that it does not know `curl`, run `sudo apt-get install -y curl` first, and if it does not know `sudo` either, `su - -c 'apt-get install -y curl'`. If all you see is a line that starts with `curl: (6)`, the computer has no internet.
+Run it as your normal user, without `sudo`. It also makes a folder "CTD Projects" in your home folder, and lets admins of the editor use [some places of this computer](#approve-folders-of-the-server). If it asks for a password, it is the one with which you log in to this computer. If the terminal says that it does not know `curl`, run `sudo apt-get install -y curl` first, and if it does not know `sudo` either, `su - -c 'apt-get install -y curl'`. If all you see is a line that starts with `curl:`, the computer does not reach GitHub, so check its internet connection first.
 
 It ends with a link, where you choose your password. Then go on with [step 5](#5-trust-the-server). If it stops, it says why and what to do. After that, run the same command again: it goes on where it stopped, also if you closed the window or the computer went off in the middle. If you lost the link, the same command prints a new one. You do not have to restart the computer, and when it restarts, the server and its update button start by themselves.
 
@@ -592,6 +592,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 | `unknown shorthand flag: 'f' in -f` | Docker Compose is missing. On Ubuntu: `sudo apt-get install docker-compose-v2`. On Debian 13: `sudo apt-get install docker-compose`. |
 | `permission denied while trying to connect to the docker API` | `sudo usermod -aG docker $USER`, then restart the server computer (`sudo reboot`). |
 | `mismatched image rootfs and manifest layers` | `docker pull` with the tag `cache` is not the server. Use the installer: step 4. |
+| `unable to find user node: no matching entries in passwd file` | The computer went off during the download, which left broken files. `./docker/pull-image.sh --forget "$(occ_compose config --images server)"` deletes them. Then use the installer again: step 4. |
 | The installer says `Set OCC_WEB_HOST` | Write the address into `.env`: step 3. |
 | The installer says `port is already allocated` or `address already in use` | Another program has the port: [use other ones](#change-the-address). |
 | The browser says that the connection is not private | At home and in a private network: step 5. On a public domain, see the next line. |

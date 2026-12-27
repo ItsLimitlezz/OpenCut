@@ -68,7 +68,11 @@ check_ports() {
   done
 }
 
-compose() { docker compose -f docker-compose.headless.yml -f docker-compose.web.yml "$@"; }
+compose() {
+  # The approved folders of this computer: docker/folders.sh.
+  [ ! -f docker-compose.folders.yml ] || set -- -f docker-compose.folders.yml "$@"
+  docker compose -f docker-compose.headless.yml -f docker-compose.web.yml "$@"
+}
 occ() { compose exec -T server occ "$@"; }
 
 # ── What the server needs ──
@@ -132,9 +136,10 @@ get_lists() {
   done
   [ -n "$(apt-cache show docker.io 2> /dev/null)" ] && return
   printf '%s\n' "$output" >&2
-  set -- 'The list of programs that this computer can install does not arrive, or has no Docker.' 'Check the internet connection.'
-  ! command -v add-apt-repository > /dev/null || set -- "$@" 'If that works, this line switches on the part of Ubuntu in which Docker is:' '  sudo add-apt-repository -y universe'
-  stop "$@" "$AGAIN"
+  case "$output" in *Err:*) stop 'The list of programs that this computer can install does not arrive.' 'Check the internet connection.' "$AGAIN" ;; esac
+  command -v add-apt-repository > /dev/null || by_hand
+  stop 'Docker is not in the list of programs that this computer can install. This line switches on the part of Ubuntu in which it is:' \
+    '  sudo add-apt-repository -y universe' "$AGAIN"
 }
 
 # Compose has another name in each distribution, and version 1 does not know this server.
@@ -248,6 +253,9 @@ reach_docker() {
     *)
       say 'Docker does not run yet. Starting it. sudo may ask for your password.'
       may_use_sudo
+      # If Docker was removed and installed again without a restart, its old socket no longer works, and it gave up.
+      sudo systemctl reset-failed docker.socket docker 2> /dev/null || :
+      sudo systemctl restart docker.socket 2> /dev/null || :
       sudo systemctl enable --now docker || :
       sudo docker info > /dev/null || stop 'Docker does not start, for the reason above. Restart this computer.' "$AGAIN" \
         'If it ends here once more, this shows what is wrong:' '  sudo journalctl -u docker -n 30 --no-pager'
@@ -258,7 +266,14 @@ reach_docker() {
   if ! id -nG "$user" | tr ' ' '\n' | grep -qx docker; then
     say 'Your user may not use Docker yet. sudo gives it the right to, and may ask for your password.'
     may_use_sudo
-    getent group docker > /dev/null || sudo groupadd --system docker
+    if ! getent group docker > /dev/null; then
+      sudo groupadd --system docker
+      # The Docker that the installer of Ubuntu Server offers comes without the group. It looks for it when it starts,
+      # but after a mere restart it still sees the old list of groups.
+      if sudo snap disable docker > /dev/null 2>&1; then sudo snap enable docker > /dev/null; else sudo systemctl restart docker; fi || :
+      tries=60
+      until sudo docker info > /dev/null 2>&1 || [ $((tries -= 1)) = 0 ]; do sleep 1; done
+    fi
     sudo usermod -aG docker "$user"
   fi
   # The membership counts from the next login on, but for one command "sg" has it at once.
