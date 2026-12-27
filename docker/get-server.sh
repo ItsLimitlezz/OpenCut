@@ -53,7 +53,7 @@ install() {
     free=$(df -Pk "$(docker info --format '{{.DockerRootDir}}')" 2> /dev/null | awk 'NR == 2 { print int($4 / 1048576) }')
     [ "${free:-$NEEDED_GB}" -ge "$NEEDED_GB" ] || stop "There are only $free GB free where Docker keeps its files. The server needs about $NEEDED_GB GB."
   fi
-  say 'Downloading and starting the server. This is about 2 GB, so it can take some minutes.'
+  say 'Downloading and starting the server. This is about 1.2 GB, so it can take some minutes.'
   ./docker/install-headless.sh --web --download \
     || stop 'The reason is above. If the image was not found, GitHub is still building this version: run this again in five minutes.'
 

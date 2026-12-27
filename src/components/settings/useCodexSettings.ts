@@ -5,10 +5,11 @@ import type {
   CodexAgentModel, CodexAgentStatus, CodexLoginMode, CodexLoginStartResponse,
 } from '../../../shared/codex-agent';
 import {
-  cancelCodexLogin, fetchCodexModels, fetchCodexStatus, logoutCodex, startCodexLogin,
+  cancelCodexLogin, fetchCodexModels, fetchCodexStatus, installCodexOnServer, logoutCodex, startCodexLogin,
 } from '../../agent/codex/client';
 import { applyCodexAgentStatus } from '../../agent/model-selection';
 import { t } from '../../i18n/locale';
+import { useServerInstall } from './useServerInstall';
 
 const LOGIN_POLL_MS = 1_500;
 
@@ -21,6 +22,7 @@ interface RemoteStatusState {
 interface RemoteStatusControl {
   readonly state: RemoteStatusState;
   readonly refresh: (silent?: boolean) => Promise<CodexAgentStatus | null>;
+  readonly install: () => Promise<void>;
 }
 
 export interface CodexSettingsController {
@@ -34,6 +36,7 @@ export interface CodexSettingsController {
   readonly modelError: string | null;
   readonly models: readonly CodexAgentModel[];
   readonly refresh: () => Promise<CodexAgentStatus | null>;
+  readonly install: () => Promise<void>;
   readonly startLogin: (mode: CodexLoginMode) => Promise<void>;
   readonly cancelLogin: () => Promise<void>;
   readonly logout: () => Promise<void>;
@@ -77,7 +80,8 @@ function useCodexStatusControl(): RemoteStatusControl {
     }
   }, [mounted]);
   useEffect(() => { void refresh(); }, [refresh]);
-  return { state, refresh };
+  const install = useServerInstall(installCodexOnServer, { state, setState, refresh, mounted });
+  return { state, refresh, install };
 }
 
 function usePendingLogin(remote: RemoteStatusControl) {
@@ -222,6 +226,7 @@ export function useCodexSettings(savedModel?: string, savedReasoningEffort?: str
     modelError: models.error,
     models: models.models,
     refresh: remote.refresh,
+    install: remote.install,
     startLogin: login.startLogin,
     cancelLogin: login.cancelLogin,
     logout: logout.logout,

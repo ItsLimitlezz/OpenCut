@@ -1,25 +1,22 @@
-import {
-  useEffect, useRef, useState, type ReactNode,
-} from 'react';
+import type { ReactNode } from 'react';
 import type {
   CodexAgentStatus, CodexLoginStartResponse,
 } from '../../../shared/codex-agent';
 import { useT } from '../../i18n/locale';
 import { tMessage } from '../../i18n/message';
-import { theme, themeAlpha } from '../../theme';
-import { Icon } from '../icons';
+import { theme } from '../../theme';
+import { ValueRow } from './ValueRow';
 import {
   safeHttpsUrl, type CodexSettingsController,
 } from './useCodexSettings';
 
-const COPY_FEEDBACK_MS = 1_600;
-
-type AccountState = 'loading' | 'missing' | 'signed-out' | 'pending' | 'signed-in' | 'api-key' | 'error';
+type AccountState = 'loading' | 'installing' | 'missing' | 'signed-out' | 'pending' | 'signed-in' | 'api-key' | 'error';
 
 function accountState(controller: CodexSettingsController): AccountState {
   const { status } = controller;
   if (controller.loading && !status) return 'loading';
   if (!status) return 'error';
+  if (status.serverInstall?.running) return 'installing';
   if (!status.installed) return 'missing';
   if (status.loginPending || controller.login) return 'pending';
   if (status.account?.type === 'apiKey') return 'api-key';
@@ -31,6 +28,7 @@ function accountState(controller: CodexSettingsController): AccountState {
 export function CodexAccountCard({ controller }: {
   controller: CodexSettingsController;
 }) {
+  const t = useT();
   const state = accountState(controller);
   return (
     <section style={card} aria-live="polite">
@@ -40,6 +38,9 @@ export function CodexAccountCard({ controller }: {
         onLoadModels={() => { void controller.discoverModels(); }} />
       {state !== 'error' && (controller.error ?? controller.status?.error) && (
         <div role="alert" style={errorText}>{tMessage(controller.error ?? controller.status?.error ?? '')}</div>
+      )}
+      {state !== 'installing' && controller.status?.serverInstall?.error && (
+        <div role="alert" style={errorText}>{t('安装失败：{message}', { message: controller.status.serverInstall.error })}</div>
       )}
       {state === 'signed-in' && controller.modelError && <div role="alert" style={errorText}>{controller.modelError}</div>}
     </section>
@@ -51,11 +52,17 @@ function StatusSummary({ state, controller }: {
 }) {
   const t = useT();
   const status = controller.status;
-  const signedInDetail = t('凭据与续期均由 Codex CLI 管理。');
+  const onServer = status?.serverInstall !== undefined;
+  const signedInDetail = onServer ? t('此服务器的所有管理员都使用这个 ChatGPT 账号。') : t('凭据与续期均由 Codex CLI 管理。');
   const copy: Record<AccountState, readonly [string, string]> = {
     loading: [t('正在检查 Codex CLI…'), t('正在读取本机 Codex 运行时状态。')],
-    missing: [t('未检测到 Codex CLI'), t('请先安装 OpenAI Codex CLI，然后刷新状态。')],
-    'signed-out': [t('尚未登录 ChatGPT'), t('通过 Codex 官方登录流程连接 ChatGPT 订阅。')],
+    installing: [t('正在服务器上安装 Codex…'), t('约需一分钟。你可以关闭此窗口，安装会继续。')],
+    missing: onServer
+      ? [t('服务器上还没有 Codex'), t('服务器会从 npm 下载 OpenAI 的官方版本，安装后约 420 MB。之后用你自己的 ChatGPT 账号登录。')]
+      : [t('未检测到 Codex CLI'), t('请先安装 OpenAI Codex CLI，然后刷新状态。')],
+    'signed-out': [t('尚未登录 ChatGPT'), onServer
+      ? t('点击“使用设备代码”，在任意设备上打开显示的网址，登录并输入代码。需要先在 ChatGPT 的安全设置中允许设备代码。')
+      : t('通过 Codex 官方登录流程连接 ChatGPT 订阅。')],
     pending: [t('等待 ChatGPT 授权'), t('请在登录页面完成授权，完成后会自动刷新。')],
     'signed-in': [t('已登录 ChatGPT'), signedInDetail],
     'api-key': [
@@ -109,23 +116,7 @@ function LoginDetails({ login }: { login: CodexLoginStartResponse | null }) {
   return (
     <div style={loginDetails}>
       <ValueRow label={t('验证地址')} value={verificationUrl} href={verificationUrl} />
-      <ValueRow label={t('设备代码')} value={login.userCode} prominent />
-    </div>
-  );
-}
-
-function ValueRow({ label, value, href, prominent = false }: {
-  label: string; value: string; href?: string; prominent?: boolean;
-}) {
-  return (
-    <div style={valueRow}>
-      <span style={valueLabel}>{label}</span>
-      {href ? (
-        <a href={href} target="_blank" rel="noreferrer" style={valueLink} title={value}>
-          <code style={valueCode}>{value}</code>
-        </a>
-      ) : <code tabIndex={0} style={{ ...valueCode, ...(prominent ? prominentCode : {}) }}>{value}</code>}
-      <CopyButton value={value} />
+      <ValueRow label={t('设备代码')} value={login.userCode} kind="code" />
     </div>
   );
 }
@@ -135,14 +126,28 @@ function ActionRow({ state, controller, onLoadModels }: {
 }) {
   const t = useT();
   const busy = controller.loginBusy || controller.logoutBusy || controller.loading || controller.modelBusy;
+  const { status } = controller;
+  const onServer = status?.serverInstall !== undefined;
+  const installButton = onServer && (
+    <ActionButton primary={state === 'missing'} disabled={busy} onClick={() => { void controller.install(); }}>
+      {status.installed ? t('更新 Codex') : t('安装 Codex')}
+    </ActionButton>
+  );
+  if (state === 'installing') return null;
   if (state === 'loading' || state === 'missing' || state === 'error') {
-    return <div style={actions}><ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('刷新状态')}</ActionButton></div>;
+    return (
+      <div style={actions}>
+        {installButton}
+        <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('刷新状态')}</ActionButton>
+      </div>
+    );
   }
   if (state === 'signed-in') {
     return (
       <div style={actions}>
         <ActionButton primary disabled={busy} onClick={onLoadModels}>{controller.modelBusy ? t('读取中…') : t('读取模型')}</ActionButton>
         <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('刷新状态')}</ActionButton>
+        {installButton}
         <ActionButton danger disabled={busy} onClick={() => { void controller.logout(); }}>{controller.logoutBusy ? t('正在退出…') : t('退出登录')}</ActionButton>
       </div>
     );
@@ -151,6 +156,7 @@ function ActionRow({ state, controller, onLoadModels }: {
     return (
       <div style={actions}>
         <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('刷新状态')}</ActionButton>
+        {installButton}
         <ActionButton danger disabled={busy} onClick={() => { void controller.logout(); }}>{controller.logoutBusy ? t('正在退出…') : t('退出登录')}</ActionButton>
       </div>
     );
@@ -165,9 +171,11 @@ function ActionRow({ state, controller, onLoadModels }: {
   }
   return (
     <div style={actions}>
-      <ActionButton primary disabled={busy} onClick={() => { void controller.startLogin('chatgpt'); }}>{controller.loginBusy ? t('正在启动…') : t('浏览器登录')}</ActionButton>
-      <ActionButton disabled={busy} onClick={() => { void controller.startLogin('chatgptDeviceCode'); }}>{t('使用设备代码')}</ActionButton>
+      {/* It ends at a localhost address of the computer that Codex runs on. */}
+      {!onServer && <ActionButton primary disabled={busy} onClick={() => { void controller.startLogin('chatgpt'); }}>{controller.loginBusy ? t('正在启动…') : t('浏览器登录')}</ActionButton>}
+      <ActionButton primary={onServer} disabled={busy} onClick={() => { void controller.startLogin('chatgptDeviceCode'); }}>{onServer && controller.loginBusy ? t('正在启动…') : t('使用设备代码')}</ActionButton>
       <ActionButton disabled={busy} onClick={() => { void controller.refresh(); }}>{controller.loading ? t('刷新中…') : t('刷新状态')}</ActionButton>
+      {installButton}
     </div>
   );
 }
@@ -181,31 +189,6 @@ function ActionButton({ children, onClick, disabled = false, primary = false, da
     <button type="button" onClick={onClick} disabled={disabled}
       style={{ ...button, color, background, opacity: disabled ? 0.5 : 1, cursor: disabled ? 'default' : 'pointer' }}>
       {children}
-    </button>
-  );
-}
-
-function CopyButton({ value }: { value: string }) {
-  const t = useT();
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const copy = async (): Promise<void> => {
-    try {
-      if (!navigator.clipboard) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(value);
-      setState('copied');
-    } catch {
-      setState('failed');
-    }
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setState('idle'), COPY_FEEDBACK_MS);
-  };
-  const label = state === 'copied' ? t('已复制') : state === 'failed' ? t('复制失败') : t('复制');
-  return (
-    <button type="button" onClick={() => { void copy(); }} title={label} aria-label={label} style={copyButton}>
-      <Icon name={state === 'copied' ? 'check' : 'copy'} size={11} />
-      {label}
     </button>
   );
 }
@@ -228,23 +211,10 @@ const metadata: React.CSSProperties = {
 };
 const pendingNote: React.CSSProperties = { color: theme.textDim, fontSize: 10.5, lineHeight: 1.45 };
 const loginDetails: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6 };
-const valueRow: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 };
-const valueLabel: React.CSSProperties = { width: 52, flex: '0 0 52px', color: theme.textDim, fontSize: 10.5 };
-const valueLink: React.CSSProperties = { minWidth: 0, flex: 1, color: theme.accent, textDecoration: 'underline' };
-const valueCode: React.CSSProperties = {
-  display: 'block', minWidth: 0, overflow: 'hidden', color: 'inherit', fontFamily: 'Geist Mono, ui-monospace, SFMono-Regular, Menlo, monospace',
-  fontSize: 10.5, lineHeight: 1.45, textOverflow: 'ellipsis', whiteSpace: 'nowrap', userSelect: 'all',
-};
-const prominentCode: React.CSSProperties = { color: theme.textStrong, fontSize: 14, fontWeight: 700, letterSpacing: '0.08em' };
 const actions: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 };
 const button: React.CSSProperties = {
   minHeight: 28, padding: '4px 9px', border: `0.5px solid ${theme.border}`, borderRadius: 4,
   font: 'inherit', fontSize: 10.5, fontWeight: 500,
-};
-const copyButton: React.CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 4, flex: '0 0 auto', minHeight: 24,
-  padding: '2px 6px', border: `0.5px solid ${theme.border}`, borderRadius: 4,
-  background: themeAlpha.ink(0.04), color: theme.textMuted, cursor: 'pointer', fontSize: 10,
 };
 const errorText: React.CSSProperties = {
   paddingTop: 7, borderTop: `0.5px solid ${theme.border}`, color: theme.danger,

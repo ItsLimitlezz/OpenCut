@@ -4,6 +4,7 @@ import { access, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join, resolve, sep } from 'node:path';
 import { claudeCodeCommand } from './command.ts';
+import { claudeCodeFolder } from './server-install.ts';
 
 const VERSION_TIMEOUT_MS = 10_000;
 const VERSION_OUTPUT_LIMIT = 16 * 1024;
@@ -35,8 +36,7 @@ function pathCandidates(name: string): string[] {
 function configuredCandidates(): string[] {
   const configured = process.env.OPENCHATCUT_CLAUDE_CODE_PATH?.trim();
   if (!configured) {
-    // Where the server installs it: see install.ts.
-    const folder = process.env.OPENCHATCUT_CLAUDE_CODE_DIR?.trim();
+    const folder = claudeCodeFolder(); // Where the server installs it.
     return folder ? [join(folder, 'bin', 'claude')] : [];
   }
   if (isAbsolute(configured) || configured.includes(sep) || configured.includes('/')) {

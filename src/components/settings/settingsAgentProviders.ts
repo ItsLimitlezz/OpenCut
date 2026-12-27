@@ -97,7 +97,7 @@ const CLAUDE_CODE_PAGE: SettingsVendorPage = {
   title: 'Anthropic · Claude Code',
   connection: 'claude-code',
   note: '使用 Claude 订阅登录，由官方 Claude Code CLI 管理凭据、续期与退出，OpenChatCut 不会读取或显示 OAuth 凭据。'
-    + '在终端运行 claude auth login（或 claude setup-token 获取长期令牌）完成登录后，点击“重新检测”。',
+    + '在终端运行 claude auth login（或 claude setup-token 获取长期令牌）完成登录后，点击“刷新状态”。',
   fields: [
     {
       name: 'CLAUDE_CODE_MODEL', label: 'Claude Code 模型', kind: 'text',

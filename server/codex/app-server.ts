@@ -7,11 +7,16 @@ import type { CodexLoginMode } from '../../shared/codex-agent.ts';
 import { catalogSupportsToolSearch } from './tool-discovery.ts';
 import { isSupportedCodexVersion } from './installation.ts';
 import { codexCommand } from './command.ts';
+import { codexFolder } from './server-install.ts';
 
 const INITIALIZE_TIMEOUT_MS = 10_000;
 const MAX_REQUEST_TIMEOUT_MS = 60_000;
 const MAX_PROTOCOL_LINE_BYTES = 8 * 1024 * 1024;
-const CODEX_HOME = join(homedir(), '.openchatcut', 'codex');
+/** On a server it is on the volume of Codex, where `codex` in a terminal of the server finds the same sign-in. */
+const codexHome = (): string => {
+  const folder = codexFolder();
+  return folder ? join(folder, 'config') : join(homedir(), '.openchatcut', 'codex');
+};
 /** System Codex home that OpenChatCut's isolated CODEX_HOME inherits credentials from. */
 const SYSTEM_CODEX_HOME = join(homedir(), '.codex');
 export const CODEX_DISABLED_FEATURES = [
@@ -39,8 +44,10 @@ export const CODEX_DISABLED_FEATURES = [
   'unified_exec',
   'workspace_dependencies',
 ] as const;
+/** On a server also the tool that opens pictures on its disk, which are those of everybody. */
+export const disabledFeatures = (): readonly string[] => [...CODEX_DISABLED_FEATURES, ...(codexFolder() ? ['view_image'] : [])];
 const configArgs = (version: string | null): readonly string[] => [
-  ...CODEX_DISABLED_FEATURES.flatMap((feature) => ['-c', `features.${feature}=false`]),
+  ...disabledFeatures().flatMap((feature) => ['-c', `features.${feature}=false`]),
   '-c', 'features.code_mode_host=true',
   // Newer app-servers reject this removed legacy CLI key at startup.
   ...(isSupportedCodexVersion(version?.split('-')[0] ?? null, '0.179.0') ? [] : ['-c', 'tools.view_image=false']),
@@ -127,7 +134,7 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 function childEnvironment(): NodeJS.ProcessEnv {
-  const environment: NodeJS.ProcessEnv = { CODEX_HOME };
+  const environment: NodeJS.ProcessEnv = { CODEX_HOME: codexHome() };
   for (const name of CHILD_ENV_NAMES) {
     const value = process.env[name];
     if (value !== undefined) environment[name] = value;
@@ -259,7 +266,7 @@ export class CodexAppServerClient {
    * Copy-once (never overwrite a login created inside the isolated home).
    */
   private async seedCredentials(): Promise<void> {
-    const isolatedAuth = join(CODEX_HOME, 'auth.json');
+    const isolatedAuth = join(codexHome(), 'auth.json');
     const systemAuth = join(SYSTEM_CODEX_HOME, 'auth.json');
     try {
       await readFile(isolatedAuth, 'utf8');
@@ -283,7 +290,7 @@ export class CodexAppServerClient {
   }
 
   private async startProcess(): Promise<void> {
-    await mkdir(CODEX_HOME, { recursive: true, mode: 0o700 });
+    await mkdir(codexHome(), { recursive: true, mode: 0o700 });
     await this.seedCredentials();
     const runtimeCwd = await mkdtemp(join(tmpdir(), 'openchatcut-codex-runtime-'));
     const command = codexCommand(this.executablePath, [...this.argsPrefix, ...configArgs(this.version), 'app-server', '--listen', 'stdio://']);

@@ -56,9 +56,12 @@ if ! compose up "$@" --detach --wait --wait-timeout 120 server; then
 fi
 compose exec -T server occ doctor
 if [ -n "$web" ]; then
-  # Always a new container, because Docker does not notice a change of the Caddyfile. Nobody builds the image
-  # of the proxy, so a new computer has to download it, whatever the options say about the server.
-  if ! compose up --pull missing --detach --wait --wait-timeout 60 --no-deps --force-recreate web; then
+  # Docker does not notice a change of the Caddyfile, so that needs a new container. Without one the proxy goes
+  # on, and an update cuts nobody off a second time. Nobody builds the image of the proxy, so a new computer has
+  # to download it, whatever the options say about the server.
+  set -- --force-recreate
+  if compose exec -T web cat /etc/caddy/Caddyfile < /dev/null 2> /dev/null | cmp -s - docker/Caddyfile; then set --; fi
+  if ! compose up --pull missing --detach --wait --wait-timeout 60 --no-deps "$@" web; then
     compose logs --tail 20 web >&2
     exit 1
   fi
