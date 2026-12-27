@@ -85,5 +85,5 @@ export async function callRoute<Result extends object>(path: string, { body, sig
   }).catch((error: unknown) => { throw new OperationError('offline', String(error)); });
   const reply = await response.json().catch(() => null) as (Result & { code?: string; error?: string }) | null;
   if (response.ok && reply) return reply;
-  throw new OperationError(reply?.code ?? 'offline', reply?.error ?? `The server did not answer (${response.status}).`);
+  throw new OperationError(reply?.code ?? 'offline', reply?.error ?? `The server did not answer (${response.status}).`, { ...reply });
 }

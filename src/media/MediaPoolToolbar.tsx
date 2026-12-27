@@ -21,6 +21,7 @@ import type { MediaSortKey, MediaTypeFilter } from './mediaPoolFilter';
 import { mediaViewToggleLabel } from './mediaView';
 import { DirectoryImportActions } from './DirectoryImportActions';
 import { mayUseProviders, onOwnMachine } from '../hosted/availability';
+import { hostedPage } from '../hosted/hostedMode';
 import { useSessionState } from '../hosted/useHostedProjectSession';
 
 export type MediaToolbarMenu = 'sort' | 'filter' | 'actions' | null;
@@ -227,7 +228,8 @@ function ActionsMenu(props: MenuProps) {
   };
   const popover = open && <div ref={props.lifecycle.menuRef} role="dialog" aria-label={t('更多操作')} className="cc-media-popover cc-media-actions-menu cc-media-toolbar-menu-fixed" style={props.lifecycle.actionsStyle}>
     {onOwnMachine() && <button disabled={props.busy} onClick={() => runModal(props.onNetworkImport)}><Icon name="folder" size={15} />{t('NAS、SMB 与云盘')}</button>}
-    {onOwnMachine() && <button onClick={() => runModal(props.onMobileUpload)}><Icon name="qrCode" size={15} />{t('手机传素材')}</button>}
+    {hostedPage()?.user.isAdmin && <button onClick={() => runModal(props.onNetworkImport)}><Icon name="folder" size={15} />{t('服务器、NAS 与链接')}</button>}
+    <button onClick={() => runModal(props.onMobileUpload)}><Icon name="qrCode" size={15} />{t('手机传素材')}</button>
     {props.canAddSolid && <button onClick={() => run(props.onAddSolid, true)}><span className="cc-media-solid-icon">{t('色')}</span>{t('添加纯色')}</button>}
     <button onClick={() => runModal(props.onCreateFolder)}><Icon name="folderPlus" size={16} />{t('新建文件夹')}</button>
     <DirectoryImportActions

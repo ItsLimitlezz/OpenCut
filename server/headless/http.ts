@@ -3,6 +3,7 @@
 import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import appPackage from '../../package.json' with { type: 'json' };
+import { lookAtApprovedFolders } from '../approved-folders.ts';
 import { purgedProjectIds } from '../external-agent/projects.ts';
 import { isClientStreamAbort, serveDiskFile } from '../media-dir.ts';
 import { bindRequestAbort, contentDisposition } from '../plugins/export-http.ts';
@@ -205,7 +206,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
       try {
         await removeUnfinishedRecords();
         await Promise.all([
-          recoverUploads(), recoverImports(), recoverArtifacts(), recoverJobs(), recoverProposals(), releaseInterruptedEdits(), startPreviews(),
+          lookAtApprovedFolders(), recoverUploads(), recoverImports(), recoverArtifacts(), recoverJobs(), recoverProposals(), releaseInterruptedEdits(), startPreviews(),
         ]);
         startFrames();
         await tidy();

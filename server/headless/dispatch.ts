@@ -24,7 +24,7 @@ export interface Dispatcher {
 }
 
 /** True for a listed project that is not in the trash. */
-async function projectExists(projectId: string): Promise<boolean> {
+export async function projectExists(projectId: string): Promise<boolean> {
   const { value } = await getStoredEntry('projects');
   return Array.isArray(value) && value.some((project) => (
     project !== null && typeof project === 'object' && project.id === projectId && !project.deletedAt

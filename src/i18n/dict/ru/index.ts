@@ -9,6 +9,7 @@ import hostedFolders from './hostedFolders';
 import serverPrograms from './serverPrograms';
 import hostedStorage from './hostedStorage';
 import serverStart from './serverStart';
+import hostedImport from './hostedImport';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
 
@@ -20,6 +21,7 @@ export const RU: Record<string, string> = {
   ...serverStart,
   ...hostedExports,
   ...hostedCleanup,
+  ...hostedImport,
   ...hostedTransfer,
   ...serverConnection,
   '每个厂商独立保存地址、密钥与模型。保存后自动更新模型目录。': 'Адрес, ключ и модель сохраняются отдельно для каждого провайдера. Каталог обновляется после сохранения.',

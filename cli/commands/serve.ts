@@ -17,7 +17,7 @@ import { NOT_RUNNING, readiness } from '../../server/headless/service-status.ts'
 import { loopbackHost, trustedLoopback } from '../../server/project-store-http-auth.ts';
 import { runtimeProfile } from '../../server/runtime-profile.ts';
 import { seedKeystore } from '../../server/keystore.ts';
-import { authorizedRoots } from '../../server/local-path-import.ts';
+import { configuredRoots } from '../../server/local-path-import.ts';
 import { isCustomUploadDir, uploadDir, uploadReadDirs } from '../../server/media-dir.ts';
 import { setUploadsDirProvider } from '../../server/plugins/export-rendering.ts';
 import { initializeSqliteProjectStore } from '../../server/storage/sqlite-store.ts';
@@ -38,7 +38,7 @@ async function destinationOf(path: string): Promise<string> {
 /** A key for one project may import from every root, so the files of the other projects must not be in one. */
 async function refuseRootsAroundLibrary(): Promise<void> {
   const { rootDir } = runtimeProfile();
-  const named = authorizedRoots();
+  const named = configuredRoots();
   const roots = await Promise.all(named.map(destinationOf));
   const refuse = (index: number, where: string): never => {
     throw new UsageError(`The media root ${named[index]} in AGENT_IMPORT_ROOTS ${where} of all projects are kept, so every key could import them. Choose another folder.`);

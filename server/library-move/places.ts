@@ -8,7 +8,7 @@ import { readDataDirPointerRecord } from '../data-dir.ts';
 import { isPathInside } from '../directory-watch-import.ts';
 import { ApiError } from '../headless/contract.ts';
 import { getKey } from '../keystore.ts';
-import { authorizedRoots } from '../local-path-import.ts';
+import { configuredRoots } from '../local-path-import.ts';
 import { uploadDir } from '../media-dir.ts';
 import { ENTRIES } from '../storage-relocation.ts';
 import { DATA_DIR_ENV, DEFAULT_DATA_DIR_ENV, isIsolatedDevProfile, runtimeProfile } from '../runtime-profile.ts';
@@ -126,7 +126,7 @@ async function tryOut(parent: string, kind: Kind): Promise<void> {
 /** Throws if the files cannot go from one place to the other. `typeOf` is for verifies, which have no NAS. */
 export async function checkPlace(before: LibraryPlace, after: LibraryPlace, typeOf = async (path: string) => (await statfs(path)).type): Promise<void> {
   const parent = (path: string) => join(path, '..');
-  const roots = authorizedRoots();
+  const roots = configuredRoots();
   const moved = ([['projects', before.root, after.root], ['media', before.media, after.media]] as const).filter(([, from, to]) => from !== to);
   for (const [kind, , to] of moved) {
     const beside = kind === 'media' && isPathInside(after.root, to);

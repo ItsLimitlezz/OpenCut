@@ -21,6 +21,7 @@ import hostedExports from './hostedExports';
 import hostedCleanup from './hostedCleanup';
 import hostedFolders from './hostedFolders';
 import hostedStorage from './hostedStorage';
+import hostedImport from './hostedImport';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
 import topbar from './topbar';
@@ -32,4 +33,5 @@ export const KO: Record<string, string> = Object.assign(
   handheld, library, media, review, settings, timeline, topbar, transcript, hostedFolders, hostedStorage, hostedTransfer, serverConnection,
   hostedExports,
   hostedCleanup,
+  hostedImport,
 );

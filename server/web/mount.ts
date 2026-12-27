@@ -7,14 +7,14 @@ import { serverPlugins } from '../plugins/index.ts';
 
 /**
  * By name, so that a new plugin does not start here by accident. Left out are those that show folders of
- * this machine or open another address, and the project store, for which the web has its own answers.
+ * this machine that nobody approved, or open another address, and the project store, for which the web has its own answers.
  */
 export const MOUNTED: ReadonlySet<string> = new Set([
   'request-shape-gate', 'system-fonts', 'storage-lifecycle', 'llm-proxy', 'jev', 'xai-oauth', 'agent-runs',
   'skill-files', 'skill-install', 'skill-exec', 'extension-store', 'external-agent',
   'codex-agent', 'copilot-agent', 'claude-code-agent', 'settings',
   'export-stage', 'export', 'upload-post', 'export-qa', 'upload-multipart', 'upload', 'extract-audio',
-  'hf-proxy', 'asr-models', 'model-packs', 'assemblyai-upload', 'transcription', 'extract-frames',
+  'hf-proxy', 'local-media', 'asr-models', 'model-packs', 'assemblyai-upload', 'transcription', 'extract-frames',
   'scene-detection', 'object-tracking', 'auto-grade', 'media-preview', 'isolate-voice', 'normalize-media',
   'probe-media', 'image-generation', 'voice-generation', 'sound-generation', 'music-generation',
   'video-generation', 'generation-progress', 'subtitle-export', 'stock-search', 'firecrawl', 'e2b',

@@ -91,7 +91,7 @@ occ remote ops
 
 ## 4. Make a first cut
 
-Create a project and find a video on the server. The client can only see the approved media roots. In the container that is `/import`. Elsewhere it is the folders in `AGENT_IMPORT_ROOTS`, or `import` in the library's folder if that is not set. The service does not start if one of them contains the library. The example expects `source.mp4`, at least three seconds long, in the first of them.
+Create a project and find a video on the server. The client can only see the approved media roots. In the container that is `/import`. Elsewhere it is the folders in `AGENT_IMPORT_ROOTS`, or `import` in the library's folder if that is not set. The [folders approved for the web editor](WEB.md#approve-folders-of-the-server) are added to them. The service does not start if one of them contains the library. The example expects `source.mp4`, at least three seconds long, in the first of them.
 
 ```sh
 project=$(occ remote create_project --args '{"name":"Remote cut","width":1280,"height":720,"fps":24}' | jq -er .projectId)
@@ -497,7 +497,7 @@ With `--json`, errors are JSON too, one object per line on stderr, with the erro
 What a key does not protect against:
 
 - **SSH access.** Anyone who can open a shell on the server as the service's account, or use Docker there, has the whole library without a key. A key limits what goes through the API and nothing else. For anyone else, use a [separate account](#an-account-for-the-api-only).
-- **Files in the media roots.** `import` shows everything in the approved roots, also with a key for one project. Keep other files out of them.
+- **Files in the media roots.** `import` shows everything in the approved roots and in the folders approved for the web editor, also with a key for one project. Keep other files out of them.
 - **Bad edits.** `edit` can empty a timeline, and enough edits push out the automatic versions. A revision is a short checksum: it catches every normal change, but a client with `edit` could build a cut on purpose that has the same revision as an older one. Use `propose` for anyone you want to check, and `save_version` before large changes.
 - **Load.** `upload` and `export` can fill the disk and keep the processor busy. `edit` can keep it busy for hours, with `start_transcription`. `read` can keep it busy too, with `render_frames`.
 - **The log.** `operate` shows ids of all projects, names of media files and the errors of every client. Give it only to whoever looks after the service.

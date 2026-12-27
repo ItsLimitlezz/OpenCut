@@ -27,6 +27,7 @@ import hostedExports from './hostedExports';
 import hostedCleanup from './hostedCleanup';
 import hostedFolders from './hostedFolders';
 import hostedStorage from './hostedStorage';
+import hostedImport from './hostedImport';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
 import toolErrors from './toolErrors';
@@ -40,4 +41,5 @@ export const EN: Record<string, string> = Object.assign(
   hostedFolders, hostedStorage, hostedTransfer, serverConnection,
   hostedExports,
   hostedCleanup,
+  hostedImport,
 );

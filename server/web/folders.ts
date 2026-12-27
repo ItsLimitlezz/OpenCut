@@ -1,11 +1,12 @@
 // The folders of the machine that its operator approved with docker/folders.sh, such as those of a NAS. The web
 // editor may look into these and into nothing else, and no answer says where on the machine they are.
 import { constants } from 'node:fs';
-import { access, lstat, mkdir, opendir, readFile, readlink, realpath, stat, statfs } from 'node:fs/promises';
+import { access, lstat, mkdir, opendir, readlink, realpath, stat } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 import { dirname, isAbsolute, join } from 'node:path';
 import type { ApprovedFolder, ApprovedFolderEntry, ApprovedFolderListing, ApprovedPath, FolderWriteProblem } from '../../shared/hosted-editor.ts';
 import { type Disks, disksBelow } from '../approved-disks.ts';
+import { type Approval, approvals, isReachable, placeOf, unreachableFolder } from '../approved-folders.ts';
 import { directoryMediaKind } from '../directory-watch-import.ts';
 import { ApiError } from '../headless/contract.ts';
 import type { WebCall } from './contract.ts';
@@ -13,56 +14,6 @@ import type { WebCall } from './contract.ts';
 /** How many names of a folder are read, and how many entries an answer has. */
 const MAX_NAMES = 20_000;
 const MAX_ENTRIES = 2000;
-/** A NAS that is switched off does not answer at all. */
-const ANSWER_MS = 4000;
-
-/** As docker/folders.sh writes it. */
-interface Approval {
-  readonly name: string;
-  /** Not from the mount: one that comes later is as writable as on the machine, also in a folder that is read-only here. */
-  readonly writable: boolean;
-  /** Which folder of a disk this is while its own disk or NAS is not mounted. Empty if it is always there. */
-  readonly unmounted: string;
-  /** Where disks belong below it, also those that were away then. Missing in what an older script wrote. */
-  readonly disks?: readonly string[];
-}
-
-const parentFolder = () => process.env.OPENCHATCUT_FOLDERS_DIR ?? '';
-const approvals = (): readonly Approval[] => (parentFolder() ? JSON.parse(process.env.OPENCHATCUT_FOLDERS || '[]') : []);
-const placeOf = ({ name }: Approval) => join(parentFolder(), name);
-
-/** Whether the folder is only the empty one on which its disk or NAS will be mounted. `mounts` is /proc/self/mountinfo. */
-export function isDiskMissing(mounts: string, place: string, unmounted: string): boolean {
-  if (!unmounted) return false;
-  const plain = (field: string) => field.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(Number.parseInt(code, 8)));
-  // The last one is on top.
-  const mount = mounts.split('\n').map((line) => line.split(' ')).findLast((fields) => fields[4] !== undefined && plain(fields[4]) === place);
-  return mount !== undefined && plain(mount[3]!) === unmounted;
-}
-
-async function look(approval: Approval): Promise<boolean> {
-  const place = placeOf(approval);
-  try {
-    if (isDiskMissing(await readFile('/proc/self/mountinfo', 'utf8').catch(() => ''), place, approval.unmounted)) return false;
-    // Unlike other questions, a NAS cannot leave this one to what the machine remembers.
-    await statfs(place);
-    await access(place, constants.R_OK | constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** One look at a time for each folder: one that never ends would otherwise take one thread of this process after the other. */
-const looks = new Map<string, Promise<boolean>>();
-async function isReachable(approval: Approval): Promise<boolean> {
-  const place = placeOf(approval);
-  const running = looks.get(place) ?? look(approval).finally(() => looks.delete(place));
-  looks.set(place, running);
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<boolean>((resolve) => { timer = setTimeout(resolve, ANSWER_MS, false); });
-  return Promise.race([running, late]).finally(() => clearTimeout(timer));
-}
 
 export async function approvedFolders(): Promise<ApprovedFolder[]> {
   return Promise.all(approvals().map(async (approval) => (
@@ -71,6 +22,12 @@ export async function approvedFolders(): Promise<ApprovedFolder[]> {
 
 const cannotOpen = (name: string) => new ApiError(
   'unavailable', `The server cannot open the folder "${name}". Its disk or NAS may be off, or not mounted, or closed to the user with the number 1000.`);
+
+/** For a path of any kind, before something waits for it: refused if it is in an approved folder that does not answer. */
+export async function requireReachable(path: string): Promise<void> {
+  const name = await unreachableFolder(path);
+  if (name !== null) throw cannotOpen(name);
+}
 
 /** An approved folder that can be opened now. */
 interface Place {

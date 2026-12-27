@@ -49,6 +49,7 @@ export function mediaPathError(error: unknown): ApiError {
   const code = (error as NodeJS.ErrnoException).code;
   if (code === undefined) throw error;
   if (code === 'PATH_OUTSIDE_IMPORT_ROOTS') return new ApiError('forbidden', OUTSIDE);
+  if (code === 'IMPORT_ROOT_UNREACHABLE') return new ApiError('unavailable', (error as Error).message);
   if (code === 'ENOTDIR') return new ApiError('invalid_request', 'This path leads to a file, not a folder.');
   return new ApiError('not_found', 'There is no file or folder at this path that the service can read.');
 }
@@ -70,7 +71,8 @@ export function importFiles(input: ImportInput): Promise<ImportResult> {
   return untilStopped((signal) => runImport(input, signal));
 }
 
-async function untilStopped<T>(start: (signal: AbortSignal) => Promise<T>): Promise<T> {
+/** Runs `start` with a signal that comes when the service stops, which waits for it. */
+export async function untilStopped<T>(start: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   const work = start(controller.signal);
   running.set(controller, work);
@@ -134,24 +136,45 @@ export interface PublishedFile {
   readonly metadata: JsonObject;
 }
 
+interface PublishRequest {
+  readonly projectId: string;
+  readonly path: string;
+  /** The only folder that the file may be in. */
+  readonly root: string;
+  /** Put the file itself into the library. Otherwise it stays where it is, and the library only refers to it. */
+  readonly store: boolean;
+  /** What is known of the content already. */
+  readonly sha256?: string;
+  /** Content that the project has. It is not published again. */
+  readonly knownHashes?: readonly string[];
+  /** Whoever asked may give up. */
+  readonly signal?: AbortSignal;
+  /** Is told why it failed, for a better answer than the error that is thrown. */
+  readonly onFailure?: (cause: unknown) => void;
+}
+
 /**
- * Store the file in `folder` in the media library, always under a new name, and leave the project alone:
- * the editor that asked for it adds it to its own copy. Until then only a record says who may read it.
+ * Put a file into the media library, always under a new name, and leave the project alone: the editor that
+ * asked for it adds it to its own copy. Until then only a record says who may read it. Null for known content.
  */
-export function publishFile(projectId: string, path: string, folder: string, sha256: string): Promise<PublishedFile> {
-  return untilStopped(async (signal) => {
+export function publishFile(request: PublishRequest): Promise<PublishedFile | null> {
+  const { projectId, path, root, store, sha256, knownHashes = [], onFailure } = request;
+  return untilStopped(async (stopping) => {
+    const signal = request.signal ? AbortSignal.any([request.signal, stopping]) : stopping;
     let files: ImportFiles = { id: randomUUID(), projectId, createdAt: Date.now(), storedNames: [] };
     let kept: string | undefined;
     try {
-      const { imported: [file], errors } = await importAgentPaths({ paths: [path], projectId, knownHashes: [] }, {
-        roots: [folder],
-        store: true,
+      const { imported: [file], errors, duplicateCount } = await importAgentPaths({ paths: [path], projectId, knownHashes }, {
+        roots: [root],
+        store,
         signal,
+        onFailure,
         onStore: async (name) => {
           files = { ...files, storedNames: [...files.storedNames, name] };
           await imports.write(files);
         },
       }).catch((error: unknown) => { throw signal.aborted ? serviceStopping() : error; });
+      if (duplicateCount) return null;
       if (!file) {
         console.error(`[headless] could not publish ${path}: ${errors[0]?.error}`);
         throw new ApiError('import_failed', errors.length ? UNREADABLE_MEDIA : UNSUPPORTED);
@@ -159,8 +182,9 @@ export function publishFile(projectId: string, path: string, folder: string, sha
       const { src, contentHash, name, ...metadata } = file;
       await recordMedia(projectId, file.storedName);
       await recordMedia(projectId, src.slice('/media/uploads/'.length));
+      signal.throwIfAborted(); // Nobody would add it to the project.
       kept = file.storedName;
-      return { src, contentHash: contentHash || sha256, name, metadata };
+      return { src, contentHash: contentHash || sha256 || '', name, metadata };
     } finally {
       // What a failed first try left goes. The record too: a restart would remove what no project uses.
       await settle(files, files.storedNames.filter((name) => name !== kept));

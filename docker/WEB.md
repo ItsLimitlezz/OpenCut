@@ -356,7 +356,26 @@ nas:/volume1/media  /mnt/nas  nfs  nofail,_netdev  0  0
 - **After you unplugged a disk and plugged it in again,** use `occ_compose restart server` if its folder does not appear by itself.
 - **Reading only** is ensured twice: by Docker, and by the server itself. If the NAS is mounted only after the server has started, Docker does not do its part until the next restart. To be sure in any case, mount the NAS with the option `ro`.
 
-`occ_compose` is defined under [Backups](#backups). The approvals are in the file `docker-compose.folders.yml`, which updates keep. The files in approved folders are not in your backups, except for what the server itself keeps there: see the next section.
+`occ_compose` is defined under [Backups](#backups). The approvals are in the file `docker-compose.folders.yml`, which updates keep. The files in approved folders are not in your backups, except for what the server itself keeps there: see [Choose where the projects are](#choose-where-the-projects-are).
+
+## Import from the server, a NAS or a link
+
+An admin can bring media into a project without sending it through the browser. In the open project, choose the three dots in *My Media*, then *Server, NAS and links*:
+
+- **Choose files** or **Import folder** opens the folders that you [approved](#approve-folders-of-the-server). A folder is imported with everything below it, and its subfolders become folders in *My Media*.
+- **Direct link** lets the server download one file. The link has to open the file itself, not a page about it, and it has to work for anybody on the internet. The server refuses addresses of your own network.
+
+The progress is shown in the editor, where you can also cancel. Keep the project open meanwhile. If you import the same folder again later, only what is new is added. The server does not watch folders by itself; only the desktop app does that.
+
+- **Files from a folder are not copied.** The project only refers to them, so a large film takes no space in the library. Do not move, rename, change or delete them, or they are missing in the project. Only of a video that browsers cannot play does the server also keep a converted copy. If the NAS is off, its media is not there until the NAS is back.
+- **Files from a link are copied** into the library, like an upload.
+- **Everybody in the project sees the media,** also people who are not admins. They do not see the folders themselves, and nothing else in them.
+- **The agent of the editor** can look for media in approved folders too, and so can [other programs](REMOTE.md) with a key that has the scope `import`. A folder that contains the library itself is not offered to anybody for importing.
+- **Backups** do not have the files of approved folders. Keep a copy of them, or add `--with-originals` to the [backup](HEADLESS.md#backup-and-restore). If they have moved, `media relink` finds them again.
+
+### From a phone
+
+*Upload from phone* in the same menu shows a code with the address of the project. Scan it with the camera of the phone, log in there and choose *Take over*, then upload photos and videos as on any other device. When it is done, take over again on the computer. Everybody who may edit the project can do this. The phone has to reach the address of the server, and has to [trust it](#5-trust-the-server) like any other device.
 
 ## Choose where the projects are
 
