@@ -2,6 +2,7 @@
 // to mono float32 samples with the bundled FFmpeg. Kept free of worker state
 // so it can be verified without a utility process.
 import { spawn } from 'node:child_process';
+import { mediaToolEnv } from '../server/media-binaries.ts';
 
 const STDERR_LIMIT = 4_000;
 const STDERR_IN_ERROR = 600;
@@ -52,6 +53,7 @@ export function extractPcm(
     const child = spawn(ffmpegPath, pcmExtractionArgs(sourcePath, sampleRate), {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
+      env: mediaToolEnv(ffmpegPath),
     });
     const chunks: Buffer[] = [];
     let totalBytes = 0;

@@ -83,6 +83,8 @@ const [skill, exportSkill] = await Promise.all([
 assert.match(skill, /automatically materialize every approved Sequence into My Media/);
 assert.match(skill, /submit_render_job` with `saveToMediaPool:true/);
 assert.match(skill, /draft Sequences only/);
-assert.match(exportSkill, /active workflow explicitly defaults to automatic materialization/);
+// The general rule of the export skill must leave room for it, or the two contradict each other.
+assert.match(exportSkill, /Use `saveToMediaPool:true` for requested copies and workflows that require automatic materialization\./);
+assert.match(exportSkill, /Use `submit_render_job` for [^\n]*media-pool copy/);
 
 console.log('livestream multi-sequence workflow checks passed');

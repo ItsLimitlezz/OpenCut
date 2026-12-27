@@ -134,6 +134,19 @@ export function ffprobeBin(options: BinaryResolutionOptions = {}): string {
 }
 
 /**
+ * The environment to start a media tool with, or undefined for the ordinary one.
+ *
+ * The builds bundled for Linux are static, and their iconv loads the converters of the host's
+ * glibc. That crashes them (SIGSEGV) on every MPEG-TS file, so on all .mts recordings of a camera:
+ * the name of the service in it is ISO 6937. With a GCONV_PATH that has no converters they leave
+ * the name as it is and read the file.
+ */
+export function mediaToolEnv(command: string, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv | undefined {
+  const bundled = [ffmpegStatic, ffprobeInstaller.path].some((path) => path && unpackedPath(path) === command);
+  return platform === 'linux' && bundled ? { ...process.env, GCONV_PATH: '/nonexistent' } : undefined;
+}
+
+/**
  * whisper.cpp CLI used by the desktop native-ASR worker (Metal/CPU). Dev and
  * packaged builds resolve from public/whisper-cli/<platform>/ (provisioned by
  * scripts/sync-whisper-cli.mjs and shipped through extraResources); an

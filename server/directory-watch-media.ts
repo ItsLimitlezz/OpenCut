@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { basename, extname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { ffprobeBin } from './media-binaries.ts';
+import { ffprobeBin, mediaToolEnv } from './media-binaries.ts';
 import { uploadDir } from './media-dir.ts';
 import { importLocalMedia, type LocalMediaImport } from './local-media-import.ts';
 import { normalizeMediaFile, type NormalizeMediaFileResult } from './media-normalization-runner.ts';
@@ -21,7 +21,7 @@ const MEDIA_FORMATS = [
 export async function assertDirectoryMediaFormat(path: string, signal?: AbortSignal): Promise<void> {
   await promisify(execFile)(
     ffprobeBin(), ['-v', 'error', '-format_whitelist', MEDIA_FORMATS, path],
-    { timeout: 30_000, windowsHide: true, signal },
+    { timeout: 30_000, windowsHide: true, signal, env: mediaToolEnv(ffprobeBin()) },
   ).catch((error: Error & { stderr?: string }) => {
     throw new Error(`not a readable media file: ${(error.stderr || error.message).replace(MEDIA_FORMATS, '…').trim()}`);
   });

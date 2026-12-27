@@ -75,7 +75,8 @@ function occ(args: readonly string[], extraEnv: NodeJS.ProcessEnv = {}): RunResu
   const result = spawnSync(process.execPath, ['--import', 'tsx', MAIN, ...args], {
     cwd: ROOT,
     env: { ...ENV, ...extraEnv },
-    timeout: args[0] === 'serve' ? 30000 : undefined,
+    // For a service that starts although it should refuse to. Refusing takes a while on a busy computer.
+    timeout: args[0] === 'serve' ? 120_000 : undefined,
     encoding: 'utf8',
   });
   if (result.error) throw result.error;

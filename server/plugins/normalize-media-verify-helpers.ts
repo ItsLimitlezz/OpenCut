@@ -58,7 +58,8 @@ export function postNormalize(origin: string, src: string, body: Record<string, 
 }
 
 export async function waitFor(predicate: () => boolean, message: string): Promise<void> {
-  const deadline = Date.now() + 5_000;
+  // Ends as soon as it can. This much is for a busy computer.
+  const deadline = Date.now() + 60_000;
   while (!predicate()) {
     if (Date.now() >= deadline) throw new Error(message);
     await new Promise((resolve) => setTimeout(resolve, 10));

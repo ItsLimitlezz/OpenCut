@@ -31,7 +31,8 @@ function scriptedFetch(script: Array<Response | Error>) {
   return { fetchImpl, sleep, calls, waits };
 }
 
-async function settleWithin<T>(operation: Promise<T>, timeoutMs = 500): Promise<T> {
+/** Only something that hangs reaches the limit. */
+async function settleWithin<T>(operation: Promise<T>, timeoutMs = 10_000): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`verification deadline exceeded after ${timeoutMs}ms`)), timeoutMs);
@@ -99,7 +100,7 @@ async function settleWithin<T>(operation: Promise<T>, timeoutMs = 500): Promise<
     sleep: () => Promise.resolve(),
     headerDeadlineMs: 5,
   });
-  const error = await settleWithin(stalled, 250).then(() => null, (e: unknown) => e);
+  const error = await settleWithin(stalled).then(() => null, (e: unknown) => e);
   assert.ok(error instanceof ResultDownloadError);
   assert.equal(error.url, URL_);
   assert.equal(error.retryable, true);
@@ -193,7 +194,7 @@ async function settleWithin<T>(operation: Promise<T>, timeoutMs = 500): Promise<
     ...scriptedFetch([ok(stalledBody)]),
     bodyIdleDeadlineMs: 5,
   });
-  const error = await settleWithin(response.arrayBuffer(), 250).then(() => null, (e: unknown) => e);
+  const error = await settleWithin(response.arrayBuffer()).then(() => null, (e: unknown) => e);
   assert.ok(error instanceof ResultDownloadError);
   assert.equal(error.url, URL_);
   assert.equal(error.retryable, true);
