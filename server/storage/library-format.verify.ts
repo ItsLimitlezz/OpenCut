@@ -92,7 +92,7 @@ assert.deepEqual({ LIBRARY_FORMAT, CURRENT_PROJECT_VERSION }, { LIBRARY_FORMAT: 
   }
   assert.equal(copies().length, 3);
   assert.match(copies()[0]!, /-format-4\./, 'the oldest copies went');
-  await assert.rejects(upgradeLibrary(db, path, [add('two')]), /newer version of OpenChatCut.*format 7.*up to 2/);
+  await assert.rejects(upgradeLibrary(db, path, [add('two')]), /newer version of CTD Edit Studio.*format 7.*up to 2/);
   assert.equal(version(db), 7);
 }
 
@@ -138,7 +138,7 @@ const path = storePath();
   assert.equal(version(db), LIBRARY_FORMAT);
   db.close();
 }
-const NEWER = /newer version of OpenChatCut has upgraded this library to format 77/;
+const NEWER = /newer version of CTD Edit Studio has upgraded this library to format 77/;
 {
   // Another version upgrades it while this one is about to write, and has checked already.
   const newer = child('newer-version', path);
