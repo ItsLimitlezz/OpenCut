@@ -161,7 +161,27 @@ If both are equal, letter by letter, choose *Trust this server*. The app remembe
 - **On a handheld or a phone** the editor has a layout for small screens, for touch or a controller. The desktop app of a handheld opens it when you [connect to the server](../HANDHELD.md#connect-to-a-server). In a browser it opens by itself on small touch screens; elsewhere add `/?ui=handheld` to the address. A controller is enough, also to log in: press A on a field, and a keyboard appears. Hold a phone sideways to edit. More in [CTD Edit Studio on a handheld](../HANDHELD.md#this-device-or-a-server).
 - **Language, colours, shortcuts and the size of the interface** are yours alone, and each browser keeps its own. The size is in the account menu at the top right. The layout for handhelds has none, because it fits itself to the screen.
 
-Drafts for JianYing and exports of single motion graphics are only in the desktop app.
+### What you can export
+
+*Export* offers the same as the desktop app. The server makes the file, your browser downloads it, and it stays under *Export History*. Editors can start exports. Viewers can download finished ones.
+
+| Output | What you get |
+| --- | --- |
+| Video, audio | One file. |
+| Motion graphics | Each one with a transparent background, as ProRes 4444 (`.mov`) or WebM. Several come as one ZIP. For a single one, right-click it on the timeline or open its menu in the media pool. |
+| Subtitles | A text file that your browser writes. |
+| Editing project | An FCPXML for Premiere Pro or DaVinci Resolve. With *Bundle motion layers* it is a ZIP that also holds them. Other media is not in it: link it again in the other program. |
+| JianYing draft | A ZIP with the draft and all media that it uses. |
+
+**A draft for JianYing or CapCut** goes on the computer where that program is installed:
+
+1. Unpack the ZIP. It holds one folder with the name of your project.
+2. Move the whole folder to where the program keeps its drafts. The export window shows the usual place. If you changed it in the settings of the program, use that one.
+3. Restart the program and open the draft.
+
+The draft names its media without fixed paths, so the folder may lie anywhere. We could check this only without the programs themselves: tell us if yours shows media as offline, and link it to the folder `assets` in the draft meanwhile. JianYing 6.0 and later encrypts its drafts and may not open this one. Use JianYing 5.9 or older, or CapCut. As in the desktop app, effects, transitions and styles of OpenChatCut are not in a draft.
+
+**Quality check:** the server looks through a finished video for black or frozen pictures, silence, a wrong size or length, and captions too close to the edge. You see the result in the export window and under *Export History*. It never holds back the file. Turn it off with the switch in the export window; your browser remembers that.
 
 ### Connect the chat to an AI
 

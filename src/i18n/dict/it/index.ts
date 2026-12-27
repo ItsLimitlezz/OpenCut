@@ -11,6 +11,7 @@ import localModels from './localModels';
 import mcpGuide from './mcpGuide';
 import media from './media';
 import settings from './settings';
+import hostedExports from './hostedExports';
 import hostedFolders from './hostedFolders';
 import hostedStorage from './hostedStorage';
 import hostedTransfer from './hostedTransfer';
@@ -21,4 +22,5 @@ import transcript from './transcript';
 export const IT: Record<string, string> = Object.assign(
   {}, hostedSession, serverPrograms, serverStart,
   captions, components, connection, handheld, localModels, media, settings, mcpGuide, topbar, transcript, hostedFolders, hostedStorage, hostedTransfer, serverConnection,
+  hostedExports,
 );

@@ -7,6 +7,8 @@ import { importMedia } from '../../media/upload';
 import { kindOf } from '../../media/mediaProbe';
 import { mediaAssetRelinkPatch } from '../../media/mediaAssetRelink';
 import type { LibraryDragPayload } from '../../library/drag';
+import { onOwnMachine } from '../../hosted/availability';
+import { startHostedGraphic } from '../../hosted/hostedExport';
 import { t as translate } from '../../i18n/locale';
 import { applyLibraryToClip as applyToClip, applyLibraryToTrack as applyToTrack } from './libraryDropActions';
 
@@ -91,6 +93,13 @@ export function useTimelineMediaActions({
   const exportMg = async (item: TimelineItem) => {
     setClipJob({ msg: t('导出 MG 动画中（ProRes 4444）…') });
     try {
+      if (!onOwnMachine()) {
+        startHostedGraphic({ itemIds: [item.id] }, item.name, t);
+        const msg = t('服务器正在渲染，完成后会自动下载。进度显示在“导出”窗口中。');
+        setClipJob({ msg });
+        window.setTimeout(() => setClipJob((current) => current?.msg === msg ? null : current), 5_000);
+        return;
+      }
       await exportClipMov(state, item);
       setClipJob(null);
     } catch (error) {

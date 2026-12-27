@@ -111,6 +111,28 @@ const transcript = (item: object) => buttons(createElement(TranscriptPanel, {
 assert.equal(transcript(clip).some((label) => label.startsWith('转写 ')), own || isAdmin);
 offers(transcript(clip), '导入 SRT', true);
 
+// Everybody who may export gets every kind of output. Only where it goes is different.
+const { ExportDialog } = await import('../export/ExportDialog');
+const { ExportTabContent } = await import('../export/ExportDialogTabs');
+const { createExportJobStore } = await import('../export/backgroundExportStore');
+const timeline = { id: 't1', name: 'Cut', order: 0, fps: 30, width: 1920, height: 1080, selectedId: null, items: [{ ...clip, id: 'g1', kind: 'motion-graphic', track: 'track_v1' }] };
+const project = { timelines: [timeline], assets: [], activeTimelineId: 't1' };
+const dialog = createElement(ExportDialog, {
+  state: timeline, project, projectId: 'p1', projectName: 'Film', exportJobs: createExportJobStore(), onClose() {},
+} as unknown as Parameters<typeof ExportDialog>[0]);
+const tabs = buttons(dialog);
+for (const label of ['成片', '音轨', '动态图层', '字幕稿', '剪辑工程', '剪映草稿']) {
+  assert(tabs.some((name) => name.startsWith(label)), `${role}: ${label} in ${tabs.join(' | ')}`);
+}
+assert(renderToStaticMarkup(dialog).includes('导出后自动质量检查'));
+const tab = (name: string) => renderToStaticMarkup(createElement(ExportTabContent, {
+  tab: name, state: timeline, project, base: 'Film', mgCount: 1, mgCodec: 'prores', includeMg: true, nleFormat: 'fcp_xml', setMgCodec() {}, setNleFormat() {}, setIncludeMg() {},
+} as unknown as Parameters<typeof ExportTabContent>[0]));
+assert(tab('xml').includes('同时打包动态图层'));
+assert.equal(tab('mg').includes('WebM (.webm)'), !own);
+assert.equal(tab('jianying').includes('目标草稿库'), own, 'a server cannot write into a folder of this computer');
+assert.equal(tab('jianying').includes('解压 ZIP'), !own);
+
 const { fieldPlaceholder, SETTINGS_CATEGORIES } = await import('../components/settings/settingsSchema');
 const categories = SETTINGS_CATEGORIES.map(({ key }) => key as string);
 for (const key of ['cloud', 'interface']) assert(categories.includes(key), key);

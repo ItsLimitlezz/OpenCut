@@ -50,7 +50,7 @@ const MEMBER_OPERATIONS: ReadonlySet<string> = new Set([
   'list_caption_presets', 'save_caption_preset', 'rename_caption_preset', 'delete_caption_preset',
   'create_upload', 'get_upload', 'list_uploads', 'complete_upload', 'import_upload', 'cancel_upload',
   'start_export', 'start_transcription', 'get_job', 'list_jobs', 'cancel_job', 'render_frames',
-  'list_artifacts', 'get_artifact', 'delete_artifact',
+  'list_artifacts', 'get_artifact', 'get_export_check', 'delete_artifact',
 ]);
 
 function headlessRoutes({ api, sessionToken }: RouteParts): readonly RoutePolicy[] {
