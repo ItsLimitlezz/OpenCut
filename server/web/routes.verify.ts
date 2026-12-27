@@ -26,7 +26,7 @@ await initializeSqliteProjectStore();
 const LEFT_OUT = [
   'cross-origin-isolation', // The gate sets these headers on every answer.
   'project-store', // The web has its own.
-  'local-media', 'export-destination', 'export-media-sources', 'mobile-upload', 'resource-preview',
+  'export-destination', 'export-media-sources', 'mobile-upload', 'resource-preview',
 ].map((name) => `openchatcut-${name}`);
 /** Of plugins that run here for another reason. */
 const CLOSED = ['/api/external-agent', '/api/external-mcp/mcp', '/upload/list'];

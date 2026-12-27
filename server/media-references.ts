@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { mkdir, readdir, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { isKnownAway, leavesApprovedFolder } from './approved-folders.ts';
 
 const REFERENCE_VERSION = 1;
 const MAX_MANIFEST_BYTES = 8 * 1024;
@@ -82,9 +83,10 @@ export async function writeMediaReference(directory: string, name: string, sourc
 
 export function resolveMediaReference(directory: string, name: string): string | null {
   const sourcePath = readMediaReference(directory, name)?.sourcePath;
-  if (!sourcePath || !existsSync(sourcePath)) return null;
+  if (!sourcePath || isKnownAway(sourcePath) || !existsSync(sourcePath)) return null;
   try {
     const canonical = realpathSync(sourcePath);
+    if (leavesApprovedFolder(sourcePath, canonical)) return null;
     return statSync(canonical).isFile() ? canonical : null;
   } catch {
     return null;

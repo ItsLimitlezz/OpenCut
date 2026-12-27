@@ -7,9 +7,10 @@ import { chmodSync, linkSync, mkdirSync, rmSync, symlinkSync, writeFileSync } fr
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { APPROVED_FOLDERS_PATH, type ApprovedFolderEntry } from '../../shared/hosted-editor.ts';
+import { isDiskMissing } from '../approved-folders.ts';
 import { createHeadlessApi } from '../headless/http.ts';
 import { initializeSqliteProjectStore } from '../storage/sqlite-store.ts';
-import { approvedFolders, isDiskMissing, resolveApproved } from './folders.ts';
+import { approvedFolders, resolveApproved } from './folders.ts';
 import { createWebServer } from './server.ts';
 import { approveForTest, FOLDERS_DIR } from './test-folders.ts';
 import { DIST, ORIGIN, sessionToken, TestAccounts, webClient } from './test-web.ts';

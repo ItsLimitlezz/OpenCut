@@ -1,7 +1,9 @@
 // What the web listener answers, and to whom. Every other path gets 403, also when the editor's own
 // server has a route there, so a new route stays closed until somebody puts it into this table.
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { APPROVED_FOLDERS_PATH, type EditorOperations, SERVER_UPDATE_PATH } from '../../shared/hosted-editor.ts';
+import {
+  APPROVED_FOLDERS_PATH, type EditorOperations, SERVER_IMPORT_PATH, SERVER_MEDIA_SCAN_PATH, SERVER_UPDATE_PATH,
+} from '../../shared/hosted-editor.ts';
 import { API_PREFIX, ApiError } from '../headless/contract.ts';
 import type { HeadlessApi } from '../headless/http.ts';
 import { isProviderSetting } from '../headless/provider-keys.ts';
@@ -9,6 +11,7 @@ import type { RoutePolicy, WebCall } from './contract.ts';
 import { handleApprovedFolders } from './folders.ts';
 import { watchAccess } from './live.ts';
 import { principalFor } from './principal.ts';
+import { handleServerImport, handleServerMediaScan } from './server-import.ts';
 import { handleServerUpdate } from './updates.ts';
 
 export interface RouteParts {
@@ -99,7 +102,7 @@ const ADMIN_ROUTES: readonly RoutePolicy[] = [
       '/generate/progress', '/generate/subtitles',
       '/api/agent-runs', '/api/codex', '/api/claude-code', '/api/copilot', '/api/xai-oauth', '/api/decision/jev',
       '/api/transcribe', '/api/assemblyai-upload', '/api/isolate-voice', '/api/upload-post',
-      '/api/stock-search', '/api/import-url', '/api/web-browser', '/api/hf-proxy',
+      '/api/stock-search', '/api/import-url', '/api/local-media', '/api/web-browser', '/api/hf-proxy',
       '/api/firecrawl/search', '/api/firecrawl/map', '/api/firecrawl/crawl', '/api/firecrawl/batch',
       '/api/skills', '/api/plugins', '/api/asr-models', '/api/model-packs',
       '/upload/presign', '/upload/hydrate', '/upload/multipart',
@@ -127,6 +130,8 @@ export function routeTable(parts: RouteParts): readonly RoutePolicy[] {
     { methods: READ, path: /^\/api\/system-fonts$/, authorize: () => [] },
     { methods: ['GET', 'POST'], path: new RegExp(`^${SERVER_UPDATE_PATH}$`), json: true, authorize: requireAdmin, handle: handleServerUpdate },
     { methods: ['GET'], path: new RegExp(`^${APPROVED_FOLDERS_PATH}$`), authorize: requireAdmin, handle: handleApprovedFolders },
+    { methods: ['POST'], path: new RegExp(`^${SERVER_MEDIA_SCAN_PATH}$`), json: true, authorize: requireAdmin, handle: handleServerMediaScan },
+    { methods: ['POST'], path: new RegExp(`^${SERVER_IMPORT_PATH}$`), json: true, authorize: requireAdmin, handle: handleServerImport },
     ...ADMIN_ROUTES,
   ];
 }

@@ -54,6 +54,16 @@ function publish(next: readonly ActiveUpload[]): void {
   listeners.forEach((listener) => listener());
 }
 
+/** Puts something that is on its way into the list that people see. `end` takes it out again. */
+export function showTransfer(name: string, cancel: () => void): { update(change: Partial<ActiveUpload>): void; end(): void } {
+  const key = crypto.randomUUID();
+  publish([...active, { key, name, ratio: 0, waiting: false, finishing: false, cancel }]);
+  return {
+    update: (change) => publish(active.map((upload) => (upload.key === key ? { ...upload, ...change } : upload))),
+    end: () => publish(active.filter((upload) => upload.key !== key)),
+  };
+}
+
 /** Held while a window sends an upload, so that no other window sends the same one. */
 const lockOf = (uploadId: string): string => `occ-upload:${uploadId}`;
 
@@ -242,20 +252,16 @@ export async function uploadHostedFile(
   const projectId = options.projectId ?? openProjectId();
   const controller = new AbortController();
   const { signal } = controller;
-  const key = crypto.randomUUID();
   let claim: Claim | undefined;
   let cancelled = false;
+  const shown = showTransfer(file.name, () => {
+    cancelled = true;
+    controller.abort(new HostedUploadError(t('上传已取消')));
+  });
   const update = (change: Partial<ActiveUpload>) => {
     if (change.ratio !== undefined) onProgress?.(change.ratio);
-    publish(active.map((upload) => (upload.key === key ? { ...upload, ...change } : upload)));
+    shown.update(change);
   };
-  publish([...active, {
-    key, name: file.name, ratio: 0, waiting: false, finishing: false,
-    cancel() {
-      cancelled = true;
-      controller.abort(new HostedUploadError(t('上传已取消')));
-    },
-  }]);
   const leave = () => {
     if (options.projectId || location.hash.includes(projectId)) return;
     controller.abort(new HostedUploadError(t('已离开项目，上传已暂停。返回项目后再次选择同一文件即可继续。')));
@@ -276,6 +282,6 @@ export async function uploadHostedFile(
   } finally {
     claim?.release();
     globalThis.removeEventListener?.('hashchange', leave);
-    publish(active.filter((upload) => upload.key !== key));
+    shown.end();
   }
 }

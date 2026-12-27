@@ -43,9 +43,8 @@ assert.doesNotMatch(
   'renderer must never start watched-file normalization outside main-owned cancellation authority',
 );
 assert.match(converter, /compatibilityNormalized !== true/, 'ordinary videos require a backend-ready descriptor');
-assert.match(panel, /phoneScope === semanticScopeId/, 'switching projects must close the receiver');
-assert.match(panel, /networkScope === semanticScopeId/, 'network imports stay scoped to their project');
-assert.match(panel, /pickFiles\(\[file\], currentFolderId\)/, 'direct downloads reuse the current folder importer');
+assert.match(panel, /source\?\.scope === semanticScopeId/, 'switching projects must close the receiver and the network import');
+assert.match(panel, /pickFiles\(files, currentFolderId, copy\)/, 'direct downloads reuse the current folder importer');
 assert.match(panel, /pickDirectory\(currentFolderId, true\)/, 'mounted folders reuse directory scan and cancellation');
 assert.ok(panel.split('\n').length <= 500, 'MediaPoolPanel must stay below the source-file line cap');
 for (const key of [

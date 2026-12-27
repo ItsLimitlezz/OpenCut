@@ -138,7 +138,7 @@ function MediaBlankMenu({ blank: context }: Pick<MediaPoolMenusProps, 'blank'>) 
     onPaste={() => { context.paste?.(context.clipboard, context.currentFolderId); close(); }}
     onSelectAll={() => { context.setSelected((selected) => toggleVisibleAssetSelection(selected, context.visibleIds)); close(); }}
     onSemanticSearch={mayUseProviders() ? () => { context.openSemanticSearch(); close(); } : undefined}
-    onMobileUpload={onOwnMachine() ? () => { context.openMobileUpload(); close(); } : undefined}
+    onMobileUpload={onOwnMachine() || mayChangeProject() ? () => { context.openMobileUpload(); close(); } : undefined}
     onUpload={mayChangeProject() ? () => { context.browseFiles(); close(); } : undefined}
     onCreateFolder={() => { context.createFolder(); close(); }}
     onViewToggle={() => { context.setView(toggleMediaView); close(); }}
