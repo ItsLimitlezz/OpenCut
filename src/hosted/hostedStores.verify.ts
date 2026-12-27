@@ -174,7 +174,7 @@ server.run = run;
 assert.equal(server.projects.size, count);
 
 // Deleting goes to the trash of the server, and its media are not this page's business.
-await assert.rejects(scanUnreferenced(), /server cleans up/);
+await assert.rejects(scanUnreferenced(), /not here/, 'only the server can say what nobody uses');
 assert.deepEqual(await purgeProjectCascade(created.id), { filesDeleted: 0 });
 assert(!server.projects.has(created.id));
 

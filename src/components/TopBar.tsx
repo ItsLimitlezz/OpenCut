@@ -100,7 +100,7 @@ export function TopBar({ projectId, projectName, canUndo, canRedo, exporting, ex
       <TopBarIconButton icon="undo" label={t('撤销')} onClick={() => invokeAction('undo', undefined, 'toolbar')} disabled={!canUndo} />
       <TopBarIconButton icon="redo" label={t('重做')} onClick={() => invokeAction('redo', undefined, 'toolbar')} disabled={!canRedo} />
       <span className="cc-spare"><TopBarIconButton icon="keyboard" label={t('编辑快捷键')} onClick={() => invokeAction('keyboard-shortcuts', undefined, 'toolbar')} /></span>
-      <TopBarIconButton icon="plug" label={hosted ? t('连接你自己的 Claude Code') : t('外部 Agent 接入 (MCP)')} onClick={() => setMcpOpen(true)} />
+      <span className="cc-spare"><TopBarIconButton icon="plug" label={hosted ? t('连接你自己的 Claude Code') : t('外部 Agent 接入 (MCP)')} onClick={() => setMcpOpen(true)} /></span>
       {hosted && <HostedSuggestions projectId={projectId} />}
       <span id="cc-agent-change-log-slot" style={{ display: 'contents' }} />
       <TopBarIconButton icon="palette" label={t('设计风格(品牌)')} onClick={() => invokeAction('open-design', undefined, 'toolbar')} />
