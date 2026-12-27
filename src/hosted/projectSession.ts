@@ -13,7 +13,7 @@ import { OperationError } from './headlessClient';
 import { Naps } from './naps';
 import { codeOf, isTemporary, LONGEST_RETRY_MS, messageOf, retryAfter } from './retry';
 import {
-  accessAfter, accessConflict, stateOf, type Conflict, type OpenedProject, type ProjectSessionOptions, type SessionFacts, type SessionState,
+  accessAfter, accessConflict, documentFrom, stateOf, type Conflict, type OpenedProject, type ProjectSessionOptions, type SessionFacts, type SessionState,
 } from './sessionState';
 import { ViewReporter } from './viewReporter';
 import { WriterSeat } from './writerSeat';
@@ -147,11 +147,7 @@ export class ProjectSession {
   }
 
   private accept({ doc, revision, name, role, writer }: OpenProjectResult): void {
-    const read = this.options.readDocument(doc);
-    if (!read) {
-      throw new OperationError('unreadable', 'This project was made by a newer version. Update the server, then open it again.');
-    }
-    this.doc = read;
+    this.doc = documentFrom(doc, this.options.readDocument);
     this.name = name;
     this.role = role;
     this.revision = revision;

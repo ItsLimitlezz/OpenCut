@@ -55,8 +55,11 @@ const internet = await startInternet((req, res) => {
   const path = req.url!;
   const isProgram = !req.headers['user-agent']?.startsWith('openchatcut');
   if (path === '/sound.wav' || path === '/silent.wav') return res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': wav.length }).end(wav);
-  // Not at once, because progress is only told four times a second, and nothing comes after this.
-  if (path === '/never.wav') return res.writeHead(200) && setTimeout(() => res.write(wav.subarray(0, 500)), 400);
+  if (path === '/never.wav') return res.writeHead(200).write(wav.subarray(0, 500));
+  if (path === '/stalls.wav') {
+    res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': 2000 }).write(wav.subarray(0, 500));
+    return setTimeout(() => res.write(wav.subarray(500, 1000)), 50);
+  }
   if (path === '/endless.wav') {
     res.writeHead(200);
     const chunk = Buffer.alloc(1024 * 1024);
@@ -116,6 +119,17 @@ assert.equal((await plain('', { url: 'http://router.internal-host/a.mp4' })).sta
 assert.equal((await plain('', { url: '' })).status, 400);
 assert.deepEqual((await plain('/inspect', { url: 'http://cdn.example/sound.wav' })).body, { ok: true, preview: { kind: 'media', filename: 'sound.wav', bytes: wav.length } });
 assert.equal(existsSync(notes), false, 'none of this needs yt-dlp');
+
+// Progress is told four times a second. What comes in between is told as well when nothing follows it.
+let told = 0;
+const stalled = new AbortController();
+const patience = setTimeout(() => stalled.abort(), 20_000);
+await assert.rejects(lines('', { url: 'http://cdn.example/stalls.wav' }, stalled.signal, (event) => {
+  if ('progress' in event) told = event.progress.bytes ?? 0;
+  if (told === 1000) stalled.abort();
+}), { name: 'AbortError' });
+clearTimeout(patience);
+assert.equal(told, 1000, 'the last bytes before the connection stalled');
 
 // ---- What a page has, and the download of it
 const { body: seen } = await plain('/inspect', { url: 'http://video.example/ok' });

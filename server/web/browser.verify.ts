@@ -109,10 +109,10 @@ await saved((doc) => clips(doc) === 1 && doc.assets.length === 1
   && doc.timelines[0]!.items.every(({ src }) => src === undefined || src.startsWith('/media/uploads/')), 'The video');
 await cut(ana, 27);
 await saved((doc) => clips(doc) === 2, 'The cut');
+// Her page tells the server where she is every few seconds, and another one asks for that only when it opens.
+await until(async () => (await call(ana, 'open_project', { projectId })).view?.frame === 27, () => 'The server does not know where Ana is.');
 
 // Another machine opens the project as she left it. It only watches until she takes over there.
-await until(async () => (await call(ana, 'open_project', { projectId })).view?.frame === 27, async () => (
-  `The server knows ${JSON.stringify((await call(ana, 'open_project', { projectId })).view)} and Ana is at ${await timecode(ana)}.`));
 const { revision } = await stored();
 const laptop = await second.newWindow();
 await logIn(laptop, 'ana');
