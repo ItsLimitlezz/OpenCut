@@ -28,10 +28,14 @@ export interface StoredUpload {
   readonly isReference: boolean;
 }
 
-/** Files made from another one share its name up to here: clip.mov, clip.normalized.mp4, clip.preview.jpg. */
-export const stemOf = (name: string): string => (
-  name.slice(0, name.length - extname(name).length).replace(/\.(?:normalized|alpha|preview)$/, '')
-);
+/**
+ * Files made from another one share its name up to here: clip.mov, clip.normalized.mp4, clip.preview.jpg. So
+ * does the proof of the rights to music: song.m4a.license.json.
+ */
+export function stemOf(name: string): string {
+  const media = name.replace(/\.license\.json$/, '');
+  return media.slice(0, media.length - extname(media).length).replace(/\.(?:normalized|alpha|preview)$/, '');
+}
 
 /** Every file that uploads can be read from. A name can stand for a file elsewhere. */
 export async function listUploads(): Promise<StoredUpload[]> {
@@ -206,6 +210,7 @@ export async function scanLibrary(usage: MediaUsage, projectId?: string): Promis
   const records = join(runtimeProfile().rootDir, 'headless');
   for (const file of await filesUnder(records, '.json', '.tmp')) {
     const [kind, owner] = relative(records, file).split(sep);
+    if (kind!.startsWith('cloud-media.json')) continue; // Lists every file that a bucket has, used or not.
     if (projectId !== undefined && owner !== projectId) continue;
     const text = await textOf(file);
     if (text !== null && (projectId !== undefined || !isOldReceipt(kind!, text))) usage.addStored(text);

@@ -2,7 +2,7 @@
 // nothing uses? It only reads, so it can run beside a service and on a copy that must not change.
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { uploadNamesIn } from '../../shared/upload-refs.ts';
 import { runProjectMigrations } from '../../src/persist/migrations/index.ts';
@@ -150,6 +150,7 @@ export async function checkLibrary(): Promise<LibraryReport | null> {
   if (existsSync(recovery)) readDatabase(recovery, problems, () => undefined);
 
   for (const file of await filesUnder(join(runtimeProfile().rootDir, 'headless'), '.json')) {
+    if (basename(file) === 'cloud-media.json') continue; // Lists every file that a bucket has, used or not.
     // A running service may have removed it meanwhile.
     const text = await readFile(file, 'utf8').catch(() => undefined);
     const value = text === undefined ? undefined : parse(text, file);

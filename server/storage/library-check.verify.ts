@@ -65,8 +65,9 @@ const artifact = await storeArtifact({ projectId, jobId: randomUUID(), revision,
 
 assert.deepEqual(await check(), { libraryFormat: 1, projects: 1, problems: [], unused: [] });
 
-// Unused files are named with their size, and are no problem.
+// Unused files are named with their size, and are no problem. The list of copies in a bucket has every file, used or not.
 upload('left.mp4');
+writeFileSync(join(runtimeProfile().rootDir, 'headless/cloud-media.json'), JSON.stringify({ bucket: 'account/bucket', files: { 'left.mp4': '5-1' } }));
 await registerMediaReference(uploadDir(), 'left-far.mp4', original);
 assert.deepEqual(await check(), {
   libraryFormat: 1, projects: 1, problems: [], unused: [{ name: 'left-far.mp4', sizeBytes: 0 }, { name: 'left.mp4', sizeBytes: 5 }],

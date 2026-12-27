@@ -42,7 +42,7 @@ await withAtomicProjectStore((store) => {
 });
 
 // Every place where a file can be in use, one file for each.
-const used = {
+const used: Record<string, string> = {
   project: put('in project.mp4'), trash: put('in-trash.mov'), 'made of it': put('in-trash.normalized.mp4'), version: put('in-version.wav'),
   newer: put('in-newer.mp4'), damaged: put('in-damaged.mp4'), chat: put('in chat 100%.png'), proposal: put('in-proposal.mp4'),
   job: put('in-job.mp4'), import: put('in-import.mp4'), 'damaged record': put('in-damaged-record.mp4'), 'unfinished record': put('in-unfinished.mp4'),
@@ -82,6 +82,16 @@ closeSqliteProjectStore();
   runs.close();
 }
 
+// The proof of the rights to music belongs to it.
+used.music = put('music.m4a');
+used['rights to music'] = put('music.m4a.license.json');
+put('unused music.m4a');
+put('unused music.m4a.license.json');
+await setStoredEntry(`versions:${trashed}`, [{ doc: { src: src(used.music) } }]);
+// The list of copies in a bucket has every file, used or not.
+const copies = JSON.stringify({ bucket: 'account/bucket', files: { 'left.mp4': '8-1', 'left over.normalized.mp4': '24-1' } });
+for (const name of ['cloud-media.json', 'cloud-media.json.1.half-written.tmp']) writeFileSync(join(runtimeProfile().rootDir, 'headless', name), copies);
+
 put('left.mp4');
 put('left over.normalized.mp4');
 put('received-long-ago.mp4');
@@ -91,11 +101,13 @@ const young = [put('new.mov'), put('new.normalized.mp4')];
 utimesSync(join(uploadDir(), 'new.mov'), now / 1000, now / 1000 - 3600);
 put('.unfinished.mp4.part');
 
-const free = ['left over.normalized.mp4', 'left.mp4', 'received-long-ago.mp4', 'unused link.mp4'];
+const free = [
+  'left over.normalized.mp4', 'left.mp4', 'received-long-ago.mp4', 'unused link.mp4', 'unused music.m4a', 'unused music.m4a.license.json',
+];
 assert.deepEqual(await offered(), free);
 const files = await unusedMedia();
-assert.deepEqual(files.map(({ bytes }) => bytes), [24, 8, 21, 0]);
-assert.deepEqual(files.map(({ isReference }) => isReference), [undefined, undefined, undefined, true]);
+assert.deepEqual(files.map(({ bytes }) => bytes), [24, 8, 21, 0, 16, 29]);
+assert.deepEqual(files.map(({ isReference }) => isReference), [undefined, undefined, undefined, true, undefined, undefined]);
 
 // Only what was asked for goes, and only what still nothing uses. No name leads out of the folder.
 await setStoredEntry(`project:${id}`, { ...doc, assets: [{ src: src(used.project) }, { src: src(used['for the link']) }, { src: src('left.mp4') }] });
@@ -121,6 +133,7 @@ assert(existsSync(outside));
 mock.timers.setTime(now + 2 * DAY);
 assert.deepEqual(await offered(), [
   used.project, used['for the link'], 'left.mp4', ...young, used.deleted, used['origin of a reference'], used.received,
+  'unused music.m4a', 'unused music.m4a.license.json',
 ].sort((left, right) => left.localeCompare(right)));
 for (const name of [used.trash, used.version, used.newer, used.damaged, used.chat, used.code]) assert(has(name), name);
 
