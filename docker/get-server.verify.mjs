@@ -60,15 +60,17 @@ program('df', 'printf "head\\n/dev/sda1 1 1 %s 1%% /\\n" "$((${FREE_GB-50} * 104
 program('loginctl', 'case "$*" in *enable-linger*) [ -z "${NO_POLKIT-}" ] ;; *) echo no ;; esac');
 program('sudo', `[ -z "\${NO_SUDO-}" ] || exit 1
 case "$*" in
-  *' update '*) [ "\$(grep -c 'apt-get update' '${LOG}')" -gt "\${LOCKED-0}" ] || { echo 'E: Could not get lock /var/lib/apt/lists/lock'; exit 100; } ;;
+  *' update '*) [ "\$(grep -c 'apt-get update' '${LOG}')" -gt "\${LOCKED-0}" ] || { echo 'E: Could not get lock /var/lib/apt/lists/lock'; exit 100; }
+    [ -z "\${NO_LISTS-}" ] || echo 'Err:5 http://archive.ubuntu.com/ubuntu resolute Release' ;;
   *' install '*) [ -z "\${BROKEN-}" ] || ${HAS('configured')} || exit 100; touch '${ROOT}/compose' ;;
   *'dpkg --configure -a') touch '${ROOT}/configured' ;;
   *'enable --now docker') [ -n "\${NEVER_STARTS-}" ] || touch '${ROOT}/started' ;;
   'docker info') BY_SUDO=yes docker info ;;
 esac`);
 program('dpkg', 'case "$2" in docker-ce) [ -n "${FROM_DOCKER-}" ] ;; esac');
-program('getent', '');
+program('getent', '[ -z "${NO_GROUP-}" ]');
 program('sync', '');
+program('add-apt-repository', '');
 program('apt-get', '');
 program('apt-cache', `for name; do :; done
 case " \${PACKAGES-docker.io=29 docker-compose-v2=2.40.3 docker-cli=} " in *" $name="*) echo "Version: $(printf '%s\\n' \${PACKAGES-docker-compose-v2=2.40.3} | sed -n "s/^$name=//p")" ;; esac`);
@@ -86,7 +88,7 @@ function run({ linux = 'ubuntu', without = [], ...env } = {}, home = join(ROOT, 
   if (without.length) {
     // Of this computer only what the script needs, because it may have what the pretended one lacks.
     bin = join(ROOT, `bin-${count}`);
-    const tools = ['sh', 'sed', 'grep', 'head', 'tail', 'tr', 'cut', 'awk', 'mv', 'rm', 'rmdir', 'mkdir', 'cat', 'cp', 'chmod', 'touch', 'curl', ...['git', 'docker', 'id', 'uname', 'ip', 'ss', 'df', 'loginctl', 'sudo', 'dpkg', 'getent', 'sync', 'apt-get', 'apt-cache', 'sg']];
+    const tools = ['sh', 'sed', 'grep', 'head', 'tail', 'tr', 'cut', 'awk', 'mv', 'rm', 'rmdir', 'mkdir', 'cat', 'cp', 'chmod', 'touch', 'curl', ...['git', 'docker', 'id', 'uname', 'ip', 'ss', 'df', 'loginctl', 'sudo', 'dpkg', 'getent', 'sync', 'apt-get', 'apt-cache', 'add-apt-repository', 'sg']];
     const lines = tools.filter((name) => !without.includes(name)).map((name) => `ln -s "$([ -x '${BIN}/${name}' ] && echo '${BIN}/${name}' || command -v ${name})" '${bin}/${name}'`);
     mkdirSync(bin);
     spawnSync('sh', ['-c', lines.join('\n')]);
@@ -145,6 +147,8 @@ assert.match(works(run({}, first.home)).stdout, /at 192\.168\.1\.77, but its num
 const newInGroup = works(run({ MAY_USE_DOCKER: '' }));
 assert.match(newInGroup.calls, /sudo usermod -aG docker Ana Ü\.\nsg docker/);
 assert.equal(newInGroup.calls.match(/clone/g).length, 1);
+assert.doesNotMatch(newInGroup.calls, /restart/);
+assert.match(works(run({ MAY_USE_DOCKER: '', NO_GROUP: 'yes' })).calls, /groupadd --system docker\nsudo snap restart docker\n[\s\S]*sudo usermod/);
 assert.doesNotMatch(works(run({ MAY_USE_DOCKER: '', GROUPS_NOW: 'docker' })).calls, /usermod/);
 refuses({ MAY_USE_DOCKER: '', GROUPS_NOW: 'docker', without: ['sg'] }, /Restart this computer/);
 assert.match(works(run({ STOPPED: 'yes' })).calls, /sudo systemctl enable --now docker\n/);
@@ -160,7 +164,9 @@ installs({ BROKEN: 'yes' }, 'git curl docker.io docker-compose-v2 docker-cli');
 const busy = works(run({ NO_COMPOSE: 'yes', LOCKED: '3', OCC_RETRY_SECONDS: '0' }));
 assert.equal(busy.calls.match(/sudo .*apt-get update/g).length, 4);
 assert.equal(busy.stdout.match(/updates itself/g).length, 1);
-refuses({ NO_COMPOSE: 'yes', PACKAGES: '' }, /Check the internet connection/);
+refuses({ NO_COMPOSE: 'yes', PACKAGES: '', NO_LISTS: 'yes' }, /Check the internet connection/);
+refuses({ NO_COMPOSE: 'yes', PACKAGES: '' }, /\n {2}sudo add-apt-repository -y universe\n/);
+refuses({ NO_COMPOSE: 'yes', PACKAGES: '', linux: 'debian', without: ['add-apt-repository'] }, /get\.docker\.com/);
 refuses({ NO_COMPOSE: 'yes', linux: 'debian', PACKAGES: 'docker.io=26 docker-compose=1.29.2-3' }, /\n {2}curl -fsSL https:\/\/get\.docker\.com \| sudo sh\n/);
 for (const [linux, line] of Object.entries({
   fedora: /get\.docker\.com \| sudo sh\n {2}sudo systemctl enable --now docker\n/, rocky: /docker-compose-plugin\n {2}sudo systemctl/, arch: /pacman/, suse: /zypper/, other: /docs\.docker\.com/,

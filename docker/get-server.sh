@@ -131,9 +131,10 @@ get_lists() {
   done
   [ -n "$(apt-cache show docker.io 2> /dev/null)" ] && return
   printf '%s\n' "$output" >&2
-  set -- 'The list of programs that this computer can install does not arrive, or has no Docker.' 'Check the internet connection.'
-  ! command -v add-apt-repository > /dev/null || set -- "$@" 'If that works, this line switches on the part of Ubuntu in which Docker is:' '  sudo add-apt-repository -y universe'
-  stop "$@" "$AGAIN"
+  case "$output" in *Err:*) stop 'The list of programs that this computer can install does not arrive.' 'Check the internet connection.' "$AGAIN" ;; esac
+  command -v add-apt-repository > /dev/null || by_hand
+  stop 'Docker is not in the list of programs that this computer can install. This line switches on the part of Ubuntu in which it is:' \
+    '  sudo add-apt-repository -y universe' "$AGAIN"
 }
 
 # Compose has another name in each distribution, and version 1 does not know this server.
@@ -257,7 +258,13 @@ reach_docker() {
   if ! id -nG "$user" | tr ' ' '\n' | grep -qx docker; then
     say 'Your user may not use Docker yet. sudo gives it the right to, and may ask for your password.'
     may_use_sudo
-    getent group docker > /dev/null || sudo groupadd --system docker
+    if ! getent group docker > /dev/null; then
+      sudo groupadd --system docker
+      # The Docker that the installer of Ubuntu Server offers comes without the group, and looks for it when it starts.
+      sudo snap restart docker > /dev/null 2>&1 || sudo systemctl restart docker || :
+      tries=60
+      until sudo docker info > /dev/null 2>&1 || [ $((tries -= 1)) = 0 ]; do sleep 1; done
+    fi
     sudo usermod -aG docker "$user"
   fi
   # The membership counts from the next login on, but for one command "sg" has it at once.
