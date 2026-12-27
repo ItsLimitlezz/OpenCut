@@ -12,7 +12,7 @@ const gib = (bytes: number | null): string => (bytes === null ? 'unknown' : `${(
 function describe({ ok, version, uptimeSeconds, checks, freeDiskBytes, jobs, waiting, modelProviders, limits }: ServiceStatus): string {
   const minutes = Math.floor(uptimeSeconds / 60);
   return [
-    `OpenChatCut ${version}, up ${Math.floor(minutes / 60)}h ${minutes % 60}m: ${ok ? 'ready' : 'not ready'}`,
+    `CTD Edit Studio ${version}, up ${Math.floor(minutes / 60)}h ${minutes % 60}m: ${ok ? 'ready' : 'not ready'}`,
     ...checks.map((check) => (check.ok ? `ok    ${check.name}` : `fail  ${check.name} — ${check.hint}`)),
     `free  library ${gib(freeDiskBytes.library)}, media ${gib(freeDiskBytes.media)}, temporary files ${gib(freeDiskBytes.temporary)}`,
     `jobs  ${jobs.running} running, ${jobs.queued} queued, at most ${limits.unfinishedJobs}`,

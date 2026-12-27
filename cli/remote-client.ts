@@ -188,7 +188,7 @@ export function createRemoteClient(target: RemoteTarget): RemoteClient {
 
   function notThisApi(status?: number, check?: string): CliError {
     const redirect = status !== undefined && status >= 300 && status < 400;
-    const answered = `sent an answer that is not from the OpenChatCut API (${status === undefined ? 'not HTTP' : `HTTP ${status}`})`;
+    const answered = `sent an answer that is not from the API of CTD Edit Studio (${status === undefined ? 'not HTTP' : `HTTP ${status}`})`;
     return noAnswer(
       'invalid_response',
       `${target.origin} ${redirect ? 'redirects to another address' : answered}. Check the service URL and that this service has the remote API.`,

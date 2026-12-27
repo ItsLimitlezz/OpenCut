@@ -1,8 +1,13 @@
-import { memo, type ComponentProps } from 'react';
+import { memo, useState, type ComponentProps } from 'react';
 import { Icon } from '../../components/icons';
+import { mayImportLinks } from '../../hosted/availability';
 import { useSessionState } from '../../hosted/useHostedProjectSession';
 import { useT } from '../../i18n/locale';
+import { tMessage } from '../../i18n/message';
 import { LibraryPanel } from '../../library/LibraryPanel';
+import { NetworkImportDialog } from '../../media/NetworkImportDialog';
+import { showAppToast } from '../../ui/appToast';
+import { FocusLayer } from '../FocusLayer';
 import { LIBRARY_TABS, type Sheets } from '../useSheets';
 import { SheetFrame } from './SheetFrame';
 import { isLibrarySheet } from './sheets';
@@ -26,6 +31,7 @@ export function LibrarySheet({ panel, sheets, onBrowseFiles }: LibrarySheetProps
   const t = useT();
   const { sheet, libraryTab } = sheets;
   const { canEdit } = useSessionState();
+  const [linking, setLinking] = useState(false);
   const inLibrary = LIBRARY_TABS.some((tab) => tab === libraryTab);
   const actions = inLibrary ? (
     <div className="hh-segments">
@@ -34,14 +40,30 @@ export function LibrarySheet({ panel, sheets, onBrowseFiles }: LibrarySheetProps
       ))}
     </div>
   ) : libraryTab === '我的素材' && canEdit && (
-    <button type="button" className="hh-button hh-primary" onClick={onBrowseFiles ?? uploadFiles}>
-      <Icon name={onBrowseFiles ? 'folder' : 'upload'} size={18} />{t(onBrowseFiles ? '浏览文件' : '上传素材')}
-    </button>
+    <>
+      <button type="button" className="hh-button hh-primary" onClick={onBrowseFiles ?? uploadFiles}>
+        <Icon name={onBrowseFiles ? 'folder' : 'upload'} size={18} />{t(onBrowseFiles ? '浏览文件' : '上传素材')}
+      </button>
+      {mayImportLinks() && (
+        <button type="button" className="hh-button" aria-label={t('从链接导入')} onClick={() => setLinking(true)}>
+          <Icon name="download" size={18} />{t('链接')}
+        </button>
+      )}
+    </>
   );
   return (
-    <SheetFrame id={inLibrary ? 'library' : sheet ?? 'media'} title={t(inLibrary ? '资源库' : TITLES[libraryTab]!)}
-      open={isLibrarySheet(sheet)} actions={actions} onClose={sheets.close}>
-      <Library {...panel} mainTab={libraryTab} onMainTabChange={sheets.setLibraryTab} onBrowseFiles={onBrowseFiles} />
-    </SheetFrame>
+    <>
+      <SheetFrame id={inLibrary ? 'library' : sheet ?? 'media'} title={t(inLibrary ? '资源库' : TITLES[libraryTab]!)}
+        open={isLibrarySheet(sheet)} actions={actions} onClose={sheets.close}>
+        <Library {...panel} mainTab={libraryTab} onMainTabChange={sheets.setLibraryTab} onBrowseFiles={onBrowseFiles} />
+      </SheetFrame>
+      {linking && (
+        <FocusLayer className="hh-dialogs">
+          <NetworkImportDialog close={() => setLinking(false)} importRecord={panel.onImportMobileMedia}
+            receive={(file) => void panel.onImportMedia(file).catch((error: unknown) => (
+              showAppToast(error instanceof Error ? tMessage(error.message) : String(error), { error: true })))} />
+        </FocusLayer>
+      )}
+    </>
   );
 }

@@ -22,7 +22,10 @@ async function removeLinks(paths: readonly string[]): Promise<void> {
   await Promise.all(paths.map((path) => rm(path, { recursive: true, force: true })));
 }
 
-/** Expose external folders to the isolated Remotion bundle without copying media bytes. */
+/**
+ * Expose external folders to the isolated Remotion bundle without copying media bytes.
+ * Not only the file: the server of the renderer answers 404 for a link to a file.
+ */
 export async function materializeExportReferences(
   references: readonly ExportMediaReference[],
   uploadDirectory: string,

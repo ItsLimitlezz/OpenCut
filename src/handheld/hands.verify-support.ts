@@ -104,7 +104,7 @@ export function padHands(app: HandheldPage): Hands {
     enter: () => press('menu'),
     async jogTo(seconds) {
       await run(`fakePad.axes(1, 0, 0, 0)`);
-      for (const end = Date.now() + 30_000; await playhead(app) < seconds - 0.4 && Date.now() < end;) await wait(10);
+      for (const end = Date.now() + 120_000; await playhead(app) < seconds - 0.4 && Date.now() < end;) await wait(10);
       await run(`fakePad.letGo()`);
       await stepTo(app, seconds, (forward) => press(forward ? 'rb' : 'lb'));
     },

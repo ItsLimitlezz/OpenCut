@@ -191,6 +191,7 @@ function AssetMenuActions(props: AssetMenuPortalProps & { asset: MediaAsset }) {
       {props.onViewTranscript && <button type="button" onClick={props.onViewTranscript}>{t('查看文字稿')}</button>}
       <button type="button" onClick={props.onFavorite}>{asset.favorite ? t('取消收藏') : t('收藏')}</button>
       <button type="button" onClick={props.onRename}>{t('重命名')}</button>
+      {/^https?:\/\//i.test(asset.sourcePage ?? '') && <button type="button" onClick={() => { window.open(asset.sourcePage, '_blank', 'noopener,noreferrer'); props.onClose(); }}>{t('打开来源页面')}</button>}
       {props.canRelink && asset.kind !== 'motion-graphic' && <button type="button" onClick={props.onRelink}>{t('重新链接文件')}</button>}
       {props.canRemove && <button type="button" className="danger" onClick={props.onRemove}>{props.confirmDelete ? t('确认删除') : t('删除')}</button>}
       <label className="cc-asset-menu-move">

@@ -25,6 +25,7 @@ import { inflateSync } from 'node:zlib';
 import * as esbuild from 'esbuild';
 import { bundle } from '@remotion/bundler';
 import { openBrowser, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
+import { DEFAULT_RENDER_TIMEOUT_MS } from './render-timeout.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ENTRY = path.join(REPO_ROOT, 'remotion', 'mg-3d-render.verify.entry.tsx');
@@ -216,7 +217,7 @@ try {
       browserExecutable,
       chromiumOptions,
       ...(inputProps ? { inputProps } : {}),
-      timeoutInMilliseconds: 120000,
+      timeoutInMilliseconds: DEFAULT_RENDER_TIMEOUT_MS,
     });
     return { buffer, image: decodePng(buffer) };
   };
@@ -324,7 +325,7 @@ try {
       assert.equal(state.canvases, 1, 'Player preview should mount exactly one WebGL canvas');
       break;
     }
-    if (Date.now() - previewStart > 60000) throw new Error('timed out waiting for the Player preview');
+    if (Date.now() - previewStart > DEFAULT_RENDER_TIMEOUT_MS) throw new Error('timed out waiting for the Player preview');
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   await new Promise((resolve) => setTimeout(resolve, 250));
@@ -358,7 +359,7 @@ try {
     puppeteerInstance: browser,
     browserExecutable,
     chromiumOptions,
-    timeoutInMilliseconds: 120000,
+    timeoutInMilliseconds: DEFAULT_RENDER_TIMEOUT_MS,
     logLevel: 'error',
   });
   const video = await readFile(videoOutput);

@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+// Every wait ends as soon as it can. This much is for a computer with a lot of other work.
+const PATIENCE_MS = 180_000;
 const root = mkdtempSync(join(tmpdir(), 'occ-update-'));
 const running = new Set();
 process.on('exit', () => {
@@ -48,6 +50,7 @@ writeFileSync(env.GIT_CONFIG_GLOBAL, '');
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 let count = 0;
+let asked = 0;
 function machine() {
   const host = join(root, String(count += 1));
   const [origin, work, checkout, bin] = ['origin.git', 'work', 'checkout', 'bin'].map((name) => join(host, name));
@@ -82,6 +85,8 @@ function machine() {
   git(checkout, 'config', 'remote.origin.url', 'https://github.com/Some/App.git');
   git(checkout, 'config', `url.${origin}.insteadOf`, 'https://github.com/Some/App.git');
   const folder = join(host, 'container/occ-update');
+  const owner = join(folder, 'owner');
+  let helper = null;
   const read = (path) => {
     try {
       return readFileSync(path, 'utf8');
@@ -97,25 +102,43 @@ function machine() {
     }
     return values;
   };
+  const until = async (what, condition) => {
+    for (const end = Date.now() + PATIENCE_MS; Date.now() < end && (helper?.exitCode ?? null) === null; await sleep(50)) {
+      if (condition(state())) return state();
+    }
+    assert.fail(`${what}: ${JSON.stringify(state())}\n${read(join(host, 'docker.log'))}`);
+  };
   return {
-    host, checkout, origin, first, commit, publish, state,
+    host, checkout, origin, first, commit, publish, state, until,
     head: () => git(checkout, 'rev-parse', 'HEAD'),
     upgrades: () => read(join(host, 'upgrades')).trim().split('\n').filter(Boolean),
-    ask: (word) => writeFileSync(join(folder, 'request'), word),
+    owner: () => read(owner),
+    calls: () => read(join(host, 'docker.log')).length,
+    /** Presses the button. The answer waits until the helper has done what it does about it. */
+    ask(word) {
+      // The second name of the file tells when the helper took the first one away. After that and its work
+      // it waits for the next word, and signs for that.
+      const copy = join(host, `asked-${asked += 1}`);
+      writeFileSync(copy, word);
+      linkSync(copy, join(folder, 'request'));
+      return () => until(`is done with "${word}"`, () => {
+        const { nlink, ctimeNs } = statSync(copy, { bigint: true });
+        const signed = statSync(owner, { bigint: true, throwIfNoEntry: false })?.mtimeNs ?? 0n;
+        return nlink === 1n && signed > ctimeNs;
+      });
+    },
     start(...options) {
-      const helper = spawn(join(checkout, 'docker/update-helper.sh'), ['run', ...options], {
+      helper = spawn(join(checkout, 'docker/update-helper.sh'), ['run', ...options], {
         env: { ...env, HOST: host, PATH: `${bin}:${process.env.PATH}`, OCC_UPDATE_BUILDING_SECONDS: '2' }, detached: true, stdio: 'ignore',
       });
-      running.add(helper);
+      const mine = helper;
+      running.add(mine);
       return async () => {
-        running.delete(helper);
-        process.kill(-helper.pid, 'SIGKILL');
-        await once(helper, 'exit');
+        running.delete(mine);
+        helper = null;
+        process.kill(-mine.pid, 'SIGKILL');
+        await once(mine, 'exit');
       };
-    },
-    async until(what, condition) {
-      for (const end = Date.now() + 40_000; Date.now() < end; await sleep(50)) if (condition(state())) return state();
-      assert.fail(`${what}: ${JSON.stringify(state())}\n${read(join(host, 'docker.log'))}`);
     },
   };
 }
@@ -133,8 +156,7 @@ const cases = {
     const second = server.commit('second', { isPublished: false });
     server.ask('check');
     await server.until('is being built', ({ building }) => building?.[0] === second);
-    server.ask('update');
-    await sleep(3000);
+    await server.ask('update')();
     assert.deepEqual([server.head(), server.upgrades()], [server.first, []]);
     server.publish(second);
     const offered = await server.until('is offered', ({ latest }) => latest);
@@ -142,8 +164,7 @@ const cases = {
     assert.deepEqual([offered.count, offered.title], [['1'], ['second']]);
 
     // A word that it does not know installs nothing.
-    server.ask('update; touch /tmp/no');
-    await sleep(3000);
+    await server.ask('update; touch /tmp/no')();
     assert.deepEqual(server.upgrades(), []);
     writeFileSync(join(server.checkout, 'docker-compose.folders.yml'), '');
     server.ask('update');
@@ -193,8 +214,8 @@ const cases = {
     const stop = server.start();
     await server.until('is offered', ({ latest }) => latest);
     server.ask('update');
-    // Once it has read that it shall pause, or the second one would pause instead.
-    for (let left = 200; existsSync(join(server.host, 'pause')) && left; left -= 1) await sleep(50);
+    // It removes this file once it waits, a moment after it has written down that it runs.
+    for (let left = 400; existsSync(join(server.host, 'pause')) && left; left -= 1) await sleep(50);
     await stop();
     mkdirSync(join(server.host, 'container'), { recursive: true });
     const stopAgain = server.start();
@@ -214,8 +235,7 @@ const cases = {
     assert.deepEqual([server.head(), server.upgrades()], [server.first, []]);
     git(server.checkout, 'commit', '--quiet', '-am', 'mine');
     const mine = server.head();
-    server.ask('update');
-    await sleep(3000);
+    await server.ask('update')();
     await server.until('still refuses', (state) => isIdle(state) && state.error?.[0] === 'own-changes');
     assert.deepEqual([server.head(), server.upgrades()], [mine, []]);
     await stop();
@@ -239,15 +259,17 @@ const cases = {
     git(server.checkout, 'checkout', '--quiet', 'main');
 
     // A new container has an empty folder.
+    const calls = server.calls();
     rmSync(join(server.host, 'container'), { recursive: true });
-    await sleep(2500);
+    await server.until('notices', () => server.calls() > calls);
     mkdirSync(join(server.host, 'container'));
     await server.until('is told again', isIdle);
     await stop();
 
     // What the first one left running in the container takes nothing away from the second.
+    const owner = server.owner();
     const stopSecond = server.start();
-    await sleep(3000);
+    await server.until('the second one listens', () => server.owner() && server.owner() !== owner);
     const second = server.commit('second');
     server.ask('update');
     await server.until('installed', (state) => isIdle(state) && state.installed[0].startsWith(second));

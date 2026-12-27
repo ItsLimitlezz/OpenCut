@@ -280,17 +280,6 @@ export function cancelUpload(projectId: string, uploadId: string): Promise<void>
   return withUpload(projectId, uploadId, removeUpload);
 }
 
-/** Runs `work` with a folder beside the uploads, for a file that comes another way. A service that is killed removes it at its next start. */
-export async function withDownloadFolder<T>(projectId: string, work: (folder: string) => Promise<T>): Promise<T> {
-  const folder = join(uploads.directory(projectId), randomUUID());
-  await mkdir(folder, { recursive: true, mode: 0o700 });
-  try {
-    return await work(folder);
-  } finally {
-    await removeLeftover(folder);
-  }
-}
-
 /** Remove the folders that nothing needs any more: without a record, or with a file that the library has. */
 export async function recoverUploads(): Promise<void> {
   await removeUnrecordedFiles(uploads);

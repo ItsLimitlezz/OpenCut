@@ -183,18 +183,19 @@ export interface ServerMediaScan {
  */
 export const SERVER_IMPORT_PATH = '/api/server-import';
 
-export type ServerImportRequest = { readonly projectId: string; readonly knownHashes: readonly string[] } & (
-  ApprovedPath | { readonly url: string });
+export interface ServerImportRequest extends ApprovedPath {
+  readonly projectId: string;
+  readonly knownHashes: readonly string[];
+}
 
 /**
  * away: the disk or NAS does not answer. library: the server keeps its own media there. unreadable: the server may not read the file. unsupported: a type that it
- * does not know. broken: it cannot decode it. link: the address is not allowed, or nothing usable is there.
+ * does not know. broken: it cannot decode it.
  */
-export type ServerImportReason = 'away' | 'library' | 'unreadable' | 'unsupported' | 'broken' | 'link';
+export type ServerImportReason = 'away' | 'library' | 'unreadable' | 'unsupported' | 'broken';
 
 export type ServerImportLine =
-  /** From 0 to 1, or null while nobody can tell. */
-  | { readonly progress: number | null }
+  | { readonly isWorking: true }
   | { readonly published: EditorOperations['publish_upload'][1] }
   | { readonly duplicate: true }
   | { readonly code: string; readonly error: string; readonly reason?: ServerImportReason };

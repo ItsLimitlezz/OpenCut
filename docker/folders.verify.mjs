@@ -11,7 +11,7 @@ const root = realpathSync(mkdtempSync(join(tmpdir(), 'occ-folders-')));
 process.on('exit', () => rmSync(root, { recursive: true, force: true }));
 const [bin, checkout, media] = ['bin', 'work/checkout', 'media'].map((name) => join(root, name));
 for (const folder of [bin, join(checkout, 'docker'), media]) mkdirSync(folder, { recursive: true });
-for (const name of ['folders.sh', 'install-headless.sh', 'pull-image.sh', 'may-use-docker.sh']) copyFileSync(join(import.meta.dirname, name), join(checkout, 'docker', name));
+for (const name of ['folders.sh', 'install-headless.sh', 'may-use-docker.sh', 'pull-image.sh']) copyFileSync(join(import.meta.dirname, name), join(checkout, 'docker', name));
 for (const name of ['docker-compose.headless.yml', 'docker-compose.web.yml']) copyFileSync(join(import.meta.dirname, '..', name), join(checkout, name));
 
 const FILE = join(checkout, 'docker-compose.folders.yml');

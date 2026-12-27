@@ -21,8 +21,8 @@ case " $* " in
   " image inspect "*) [ -z "\${NEW-}" ] ;;
   *" config "*) [ -z "\${BROKEN-}" ] || { echo 'OCC_PROVIDER_KEYS_FILE is missing' >&2; exit 1; } ;;
   *"{{.Service}}"*) echo "\${SERVICES-server}" ;;
-  *" occ doctor "*) echo "\${DOCTOR-}"; exit "\${ILL-0}" ;;
   *" exec -T web cat "*) [ -z "\${CADDYFILE-}" ] || cat "\$CADDYFILE" ;;
+  *" occ doctor "*) echo "\${DOCTOR-}"; exit "\${ILL-0}" ;;
   *" user list "*) echo "\${PEOPLE-Nobody yet.}" ;;
   *" ps "*) echo "\${HEALTH-healthy}" ;;
 esac
@@ -34,11 +34,11 @@ case "$1" in config) echo https://github.com/Some/App.git ;; *) echo 1234 ;; esa
 `);
 chmodSync(join(DIR, 'git'), 0o755);
 
-writeFileSync(join(DIR, 'sync'), '#!/bin/sh\n', { mode: 0o755 });
 // In a checkout of its own, because the installer also approves folders of the machine.
 const CHECKOUT = join(DIR, 'checkout');
 mkdirSync(join(CHECKOUT, 'docker'), { recursive: true });
 for (const name of ['install-headless.sh', 'server-image.sh', 'pull-image.sh', 'may-use-docker.sh', 'folders.sh', 'Caddyfile', 'WEB.md']) copyFileSync(join(import.meta.dirname, name), join(CHECKOUT, 'docker', name));
+writeFileSync(join(DIR, 'sync'), '#!/bin/sh\n', { mode: 0o755 });
 
 function install(options, env = {}) {
   writeFileSync(LOG, '');
@@ -85,9 +85,6 @@ for (const [options, prefix, image] of [
   ]);
   assert(calls.every((call) => call.startsWith(prefix)));
 }
-// The image of the proxy only comes if it is missing.
-assert.equal(install(['--web']).calls.filter((call) => call.startsWith('pull ')).length, 0);
-assert.equal(install(['--web'], { NEW: 'yes' }).calls.filter((call) => call.startsWith('pull ')).length, 1);
 // A proxy that has the current Caddyfile goes on, because everybody would lose the connection once more.
 for (const [CADDYFILE, isNew] of [['docker/Caddyfile', false], ['docker/WEB.md', true]]) {
   const { status, stderr, calls } = install(['--web', '--reuse-image'], { SERVICES: 'web', CADDYFILE });
@@ -96,6 +93,9 @@ for (const [CADDYFILE, isNew] of [['docker/Caddyfile', false], ['docker/WEB.md',
     `${web} up --pull missing --detach --wait --wait-timeout 60 --no-deps ${isNew ? '--force-recreate ' : ''}web`
   ));
 }
+// The image of the proxy only comes if it is missing.
+assert.equal(install(['--web']).calls.filter((call) => call.startsWith('pull ')).length, 0);
+assert.equal(install(['--web'], { NEW: 'yes' }).calls.filter((call) => call.startsWith('pull ')).length, 1);
 assert.match(install(['--web']).stdout, /user add anna --admin/);
 assert.doesNotMatch(install(['--web'], { PEOPLE: 'LOGIN  NAME' }).stdout, /user add/);
 // For the installer for people: nothing that they have no use for, unless something is wrong.

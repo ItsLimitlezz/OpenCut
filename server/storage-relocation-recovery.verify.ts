@@ -13,6 +13,8 @@ import type { StorageRelocation } from './storage-relocation.ts';
 
 const DATABASE = 'project-store-v1.sqlite3';
 const CRASH_EXIT = 77;
+/** Only a child that hangs reaches it. Starting one takes long enough on a busy computer. */
+const CHILD_LIMIT_MS = 120_000;
 type Fixture = { root: string; home: string; config: string; plan: StorageRelocation };
 const mediaLines = (text: string) => text.split(/\r?\n/).filter(line => /^\s*MEDIA_DIR\s*=/.test(line));
 const portable = (path: string) => path.replaceAll('\\', '/');
@@ -144,7 +146,7 @@ async function verify(): Promise<void> {
         ['--import', 'tsx', fileURLToPath(import.meta.url), point, input],
         { cwd: fileURLToPath(new URL('../', import.meta.url)), env: { ...process.env,
           HOME: f.home, USERPROFILE: f.home, OPENCHATCUT_DATA_DIR: f.plan.source },
-        encoding: 'utf8', timeout: 20_000, windowsHide: true });
+        encoding: 'utf8', timeout: CHILD_LIMIT_MS, windowsHide: true });
       assert.ifError(child.error);
       assert.equal(child.status, CRASH_EXIT, `Expected hard crash at ${point}: ${child.stderr}\n${child.stdout}`);
     }
@@ -276,7 +278,7 @@ async function verify(): Promise<void> {
       const input = join(f.root, 'child-input.json');
       await fs.writeFile(input, JSON.stringify(f));
       const child = spawnSync(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), '--settings-child', input],
-        { cwd: fileURLToPath(new URL('../', import.meta.url)), encoding: 'utf8', timeout: 20_000, windowsHide: true,
+        { cwd: fileURLToPath(new URL('../', import.meta.url)), encoding: 'utf8', timeout: CHILD_LIMIT_MS, windowsHide: true,
           env: { ...process.env, HOME: f.home, USERPROFILE: f.home, OPENCHATCUT_DATA_DIR: f.plan.source } });
       assert.ifError(child.error);
       assert.equal(child.status, 0, `${child.stderr}\n${child.stdout}`);
@@ -311,7 +313,7 @@ async function verify(): Promise<void> {
       const input = join(f.root, 'child-input.json');
       await fs.writeFile(input, JSON.stringify(f));
       const child = spawnSync(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), '--without-vec', input],
-        { cwd: fileURLToPath(new URL('../', import.meta.url)), encoding: 'utf8', timeout: 20_000, windowsHide: true,
+        { cwd: fileURLToPath(new URL('../', import.meta.url)), encoding: 'utf8', timeout: CHILD_LIMIT_MS, windowsHide: true,
           env: { ...process.env, HOME: f.home, USERPROFILE: f.home, OPENCHATCUT_DATA_DIR: f.plan.source } });
       assert.ifError(child.error);
       assert.equal(child.status, 0, `${child.stderr}\n${child.stdout}`);

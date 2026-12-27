@@ -106,21 +106,11 @@ export function MediaPoolPanel({
   const [semanticOpenRequest, setSemanticOpenRequest] = useState(0);
   const [source, setSource] = useState<{ kind: MediaSource; scope: string } | null>(null);
   const { transcriptEntries, viewerAsset, openTranscriptViewer, closeTranscriptViewer, stepViewer } = useTranscriptViewer(assets);
-  const relink = useMediaPoolRelink({
-    assets,
-    offlineAssetIds,
-    fps,
-    onAssetLoadError,
-    onRelinkAsset,
-    setBusy,
-    setError,
-    t,
-  });
   const {
     missing, missingList, relinkInputRef, directoryInputRef, relinkBusy, relinkMessage,
     showRelinkAll, setShowRelinkAll, markMissing, clearMissing, startRelink,
     pickRelinkFile, relinkFromFolder,
-  } = relink;
+  } = useMediaPoolRelink({ assets, offlineAssetIds, fps, onAssetLoadError, onRelinkAsset, setBusy, setError, t });
   const onSemanticResults = useCallback((matches: SemanticMatch[] | null) => setSemanticResults(matches), []);
   const { modalFocus, poolRef, rememberMediaDialogFocus, closeAssetDelete, closeRelinkAll } = useMediaListDialogFocus(setAssetDeleteState, setShowRelinkAll);
   const { restore: restoreModalFocus } = modalFocus;

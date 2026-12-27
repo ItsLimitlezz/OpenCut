@@ -229,7 +229,7 @@ function validateUrlShape(url: URL): string {
   return hostname;
 }
 
-const defaultResolver: PublicUrlResolver = async (hostname) => {
+export const defaultResolver: PublicUrlResolver = async (hostname) => {
   const addresses = await lookup(hostname, { all: true, verbatim: true });
   return addresses.map(({ address, family }) => ({ address, family: family === 6 ? 6 : 4 }));
 };
@@ -257,7 +257,8 @@ function abortable<T>(operation: Promise<T>, signal: AbortSignal | undefined): P
   return promise;
 }
 
-async function resolvePublicTarget(
+/** The address to connect to for `url`. Rejects one that is not on the public internet. */
+export async function resolvePublicTarget(
   url: URL,
   resolver: PublicUrlResolver,
   signal: AbortSignal | undefined,

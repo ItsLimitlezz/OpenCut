@@ -30,12 +30,17 @@ import { ToolFailureTracker } from './toolFailure';
 /**
  * AI SDK tool-execution timeout. `toolMs` remains the fail-fast default for
  * every tool, while the SDK's per-tool override grants longer
- * transcription runs time for model load and multiple inference batches.
+ * transcription runs time for model load and multiple inference batches,
+ * and downloads the time that a video takes.
  */
 export const AGENT_TOOL_TIMEOUTS = {
   toolMs: 30_000,
   tools: {
     transcribe_trackMs: 60 * 60_000,
+    // The page of a video may give hundreds of megabytes; the import route ends it after half an hour.
+    download_mediaMs: 31 * 60_000,
+    push_assetMs: 31 * 60_000,
+    import_url_assetMs: 31 * 60_000,
   },
 } as const;
 

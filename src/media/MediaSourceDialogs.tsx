@@ -42,23 +42,24 @@ function useServerImport({ assets, fps, folderId, onCreateFolder, onIngestAsset,
   }, []);
   return async (source: ServerSource) => {
     setError(null);
-    const message = await importFromServer(source, {
+    const notice = await importFromServer(source, {
       folderId, fps, assets: () => pool.current, createFolder: onCreateFolder, addAsset: onIngestAsset,
-    }).catch((error: unknown) => directoryImportErrorMessage(error, t));
-    if (!message) return;
-    if (isShown.current) setError(message);
-    else showAppToast(message, { error: true });
+    }).catch((error: unknown) => ({ text: directoryImportErrorMessage(error, t), isProblem: true }));
+    if (!notice) return;
+    if (notice.isProblem && isShown.current) setError(notice.text);
+    else showAppToast(notice.text, { error: notice.isProblem });
   };
 }
 
 export function MediaSourceDialogs(props: MediaSourceDialogsProps) {
-  const { open, onClose, onImportMobile, pickFiles, pickDirectory } = props;
+  const { open, onClose, folderId, onImportMobile, pickFiles, pickDirectory } = props;
   const importSource = useServerImport(props);
   if (!open) return null;
-  if (hostedPage()) {
-    return open === 'phone' ? <PhoneLinkDialog onClose={onClose} />
-      : <ServerImportDialog onClose={onClose} onImport={(source) => void importSource(source)} />;
-  }
-  return open === 'phone' ? <MobileUploadDialog onClose={onClose} onImport={onImportMobile} />
-    : <NetworkImportDialog close={onClose} pick={(files) => pickFiles(files, true)} directory={pickDirectory} receive={(file) => pickFiles([file], false)} />;
+  if (open === 'phone') return hostedPage() ? <PhoneLinkDialog onClose={onClose} /> : <MobileUploadDialog onClose={onClose} onImport={onImportMobile} />;
+  const link = {
+    close: onClose, receive: (file: File) => pickFiles([file], false),
+    importRecord: (record: MobileUploadRecord) => onImportMobile({ ...record, folderId }),
+  };
+  return hostedPage() ? <ServerImportDialog {...link} onImport={(source) => void importSource(source)} />
+    : <NetworkImportDialog {...link} pick={(files) => pickFiles(files, true)} directory={pickDirectory} />;
 }

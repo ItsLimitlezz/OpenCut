@@ -76,6 +76,12 @@ try {
     await wait(250);
   };
 
+  /** The buttons that are announced. The bar draws them a moment after a change, later on a busy computer. */
+  const announced = async (expected: string[], what: string) => {
+    await until(`${HINTS}.join() === ${JSON.stringify(expected.join())}`, what).catch(() => undefined);
+    assert.deepEqual(await run(HINTS), expected, what);
+  };
+
   await resize(1280, 720);
 
   // ── Desktop mode is untouched ──
@@ -167,16 +173,16 @@ try {
   // ── The buttons belong to what has the focus, and the hints say so ──
   await press('b');
   await click('[aria-label="Trim clip end"]');
-  assert.deepEqual((await run<string[]>(HINTS)).slice(0, 2), ['Trim 1 frame', 'Apply']);
+  await until(`${HINTS}.slice(0, 2).join() === 'Trim 1 frame,Apply'`, 'the buttons of a trim');
   await click('[data-hh-tab="mixer"]');
-  assert.ok((await run<string[]>(HINTS)).includes('Switch panel'), 'a panel opened during a trim takes the buttons');
+  await until(`${HINTS}.includes('Switch panel')`, 'a panel opened during a trim takes the buttons');
   await press('b');
   assert.deepEqual(await run(SHEETS), [], 'so B closes it');
-  assert.equal((await run<string[]>(HINTS))[1], 'Apply', 'and the trim is still there');
+  await until(`${HINTS}[1] === 'Apply'`, 'the trim, which is still there');
   await press('b');
-  assert.equal((await run<string[]>(HINTS))[1], 'Play/pause');
+  await until(`${HINTS}[1] === 'Play/pause'`, 'the end of the trim');
   await press('view');
-  assert.deepEqual(await run(HINTS), ['Select', 'Back', 'Scroll', 'Play/pause'], 'under a menu nothing else works');
+  await announced(['Select', 'Back', 'Scroll', 'Play/pause'], 'under a menu nothing else works');
   await click('.hh-scrim');
 
   // ── The clip menu opens for the selected clip, whatever button has the focus ──
@@ -194,13 +200,13 @@ try {
   // ── The desktop's own menus are announced as well ──
   await click('[data-hh-tab="agent"]');
   await click('.hh-agent [aria-label="More tools"]');
-  assert.deepEqual(await run(HINTS), ['Select', 'Back', 'Scroll', 'Play/pause'], 'the panel buttons do nothing under a menu');
+  await announced(['Select', 'Back', 'Scroll', 'Play/pause'], 'the panel buttons do nothing under a menu');
   await press('b');
-  assert.ok((await run<string[]>(HINTS)).includes('Switch panel'), 'and are back with the panel');
+  await until(`${HINTS}.includes('Switch panel')`, 'and are back with the panel');
   await click('[data-hh-tab="transcript"]');
   await run(`document.querySelector('.hh-sheet:not([hidden]) select').focus()`);
   await press('a');
-  assert.deepEqual(await run(HINTS), ['Select', 'Back', 'Scroll', 'Play/pause'], 'the same for the list of a drop-down');
+  await announced(['Select', 'Back', 'Scroll', 'Play/pause'], 'the same for the list of a drop-down');
   await press('b');
   await press('b');
 

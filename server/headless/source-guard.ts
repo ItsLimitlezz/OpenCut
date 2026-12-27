@@ -52,7 +52,7 @@ const FIELDS = new Map<string, Place>([
   ['originalFilePath', HOST_PATH],
   ...['style', 'styleOverride'].map((key) => [key, STYLE] as const),
   ...[
-    'name', 'label', 'customLabel', 'desc', 'note', 'text', 'speaker', 'sourceFilename', 'transcribeError', 'designStyle',
+    'name', 'label', 'customLabel', 'desc', 'note', 'text', 'speaker', 'sourceFilename', 'sourcePage', 'transcribeError', 'designStyle',
     'lang', 'languageCode', 'translationLang', 'translationFingerprint', 'sourceRevision', 'transcriptSourceRevision',
     'track', 'trackOrder', 'sources', 'wordRef',
   ].map((key) => [key, TEXT] as const),

@@ -15,7 +15,7 @@ const published = (path: string): ServerImportLine => ({
   published: { src: `/media/uploads/${path.replace('/', '-')}`, name: path.split('/').pop(), contentHash: hashOf(path), metadata: { kind: 'image', size: 10, sourceModifiedAt: 5 } },
 } as unknown as ServerImportLine);
 const answer = (...lines: ServerImportLine[]) => new Response(lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
-const failure = (reason: string, code = 'invalid_input') => answer({ progress: null }, { code, error: 'no', reason } as ServerImportLine);
+const failure = (reason: string, code = 'invalid_input') => answer({ isWorking: true }, { code, error: 'no', reason } as ServerImportLine);
 
 /** What the page asked for, in order. */
 const asked: string[] = [];
@@ -28,7 +28,7 @@ function serve(files: readonly ServerMediaFile[], importFile: (what: string, sig
     assert.equal(input, SERVER_IMPORT_PATH);
     assert.equal(body.projectId, 'p1');
     known = body.knownHashes;
-    const what = body.url ?? body.path;
+    const what = body.path;
     asked.push(what);
     return importFile(what, init.signal!);
   };
@@ -52,7 +52,7 @@ const folder = { folder: 'NAS', paths: ['trip'] };
 {
   let losses = 0;
   serve([file('trip/a.png', ['trip']), file('trip/day 1/b.png', ['trip', 'day 1'])], (path) => (
-    path.endsWith('b.png') && losses++ === 0 ? lost() : answer({ progress: null }, published(path))));
+    path.endsWith('b.png') && losses++ === 0 ? lost() : answer({ isWorking: true }, published(path))));
   const { added, folders, target } = pool();
   assert.equal(await importFromServer(folder, target), null);
   assert.deepEqual(added.map(({ name, folderId }) => [name, folderId]), [['a.png', 'open/trip'], ['b.png', 'open/trip/day 1']]);
@@ -68,7 +68,7 @@ const folder = { folder: 'NAS', paths: ['trip'] };
   const { added, folders, target } = pool([
     { sourceFilename: 'huge.mov', sourceSize: 9e9, sourceModifiedAt: 5 } as MediaAsset, { sourceContentHash: hashOf('a.png') } as MediaAsset,
   ]);
-  assert.match((await importFromServer(folder, target))!, /2/);
+  assert.match((await importFromServer(folder, target))!.text, /2/);
   assert.deepEqual([asked, known, added.length, folders.size], [['trip/a.png'], [hashOf('a.png')], 0, 0]);
 }
 
@@ -76,7 +76,8 @@ const folder = { folder: 'NAS', paths: ['trip'] };
 {
   serve([file('bad.png'), file('good.png')], (path) => (path === 'bad.png' ? failure('unreadable', 'forbidden') : answer(published(path))), { unsupported: 3 });
   const { added, target } = pool();
-  const message = (await importFromServer(folder, target))!;
+  const { text: message, isProblem } = (await importFromServer(folder, target))!;
+  assert(isProblem);
   assert.deepEqual(added.map(({ name }) => name), ['good.png']);
   assert.match(message, /bad\.png/);
   assert.match(message, /1000/);
@@ -87,7 +88,7 @@ const folder = { folder: 'NAS', paths: ['trip'] };
 for (const [reason, code] of [['away', 'unavailable'], [undefined, 'storage_full']] as const) {
   serve([file('a.png'), file('b.png'), file('c.png')], (path) => (path === 'b.png' ? failure(reason!, code) : answer(published(path))));
   const { added, target } = pool();
-  assert.match((await importFromServer(folder, target))!, /1 .*(NAS|磁盘空间)/);
+  assert.match((await importFromServer(folder, target))!.text, /1 .*(NAS|磁盘空间)/);
   assert.deepEqual([asked, added.length], [['a.png', 'b.png'], 1]);
 }
 
@@ -101,29 +102,10 @@ for (const stop of [() => activeUploads()[0]!.cancel(), () => goTo('#/')]) {
   const importing = importFromServer(folder, target);
   await until(() => asked.length === 2);
   stop();
-  assert.match((await importing)!, /1/);
+  assert.match((await importing)!.text, /1/);
   assert.deepEqual([ended, added.length, activeUploads().length], [true, 1, 0]);
   goTo('#/editor/p1');
 }
 
-// A link shows how far it is. It is not asked for twice, because it may work only once.
-{
-  const ratios = new Set<number>();
-  serve([], async () => new Response(new ReadableStream({
-    async start(controller) {
-      for (const line of [{ progress: 0.5 }, published('x.png')]) {
-        controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
-        await until(() => { activeUploads().forEach(({ ratio }) => ratios.add(ratio)); return 'published' in line || ratios.has(0.5); });
-      }
-      controller.close();
-    },
-  })));
-  const { added, target } = pool();
-  assert.equal(await importFromServer({ url: 'https://files.invalid/x.png' }, target), null);
-  assert.deepEqual([asked, added[0]!.folderId], [['https://files.invalid/x.png'], 'open']);
-  serve([], () => lost());
-  assert(await importFromServer({ url: 'https://files.invalid/x.png' }, target));
-  assert.equal(asked.length, 1);
-}
 console.log('serverImport.verify: ok');
 process.exit();

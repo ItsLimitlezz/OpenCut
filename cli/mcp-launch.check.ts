@@ -93,7 +93,7 @@ const repoPackage = JSON.stringify({
     exists: (path) => files.has(path),
     readFile: () => repoPackage,
   });
-  assert.equal(electron?.description, 'OpenChatCut development electron app');
+  assert.equal(electron?.description, 'CTD Edit Studio development electron app');
   assert.deepEqual(electron?.args, ['/repo/node_modules/electron/cli.js', '/repo/desktop-dist/main.mjs']);
   assert.equal(electron?.cwd, root);
   assert.equal(electron?.command, '/node');
@@ -107,7 +107,7 @@ const repoPackage = JSON.stringify({
     exists: (path) => files.has(path) && !path.includes('electron/cli.js'),
     readFile: () => repoPackage,
   });
-  assert.equal(vite?.description, 'OpenChatCut development server');
+  assert.equal(vite?.description, 'CTD Edit Studio development server');
   assert.deepEqual(vite?.args, [
     '/repo/node_modules/vite/bin/vite.js',
     '--config',

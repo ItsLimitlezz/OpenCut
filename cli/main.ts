@@ -1,4 +1,4 @@
-// `occ` — OpenChatCut command line. `occ remote` works with a service elsewhere and
+// `occ` — CTD Edit Studio command line. `occ remote` works with a service elsewhere and
 // must run from this file alone, so scripts/build-cli.mjs bundles main.ts with
 // nothing but Node built-ins. Every other command works on the local library and
 // comes from router.ts or library-router.ts, which become files of their own.
@@ -12,7 +12,7 @@ import { CliError, EXIT_OK, EXIT_USAGE } from './errors.ts';
 import { writeStderr, writeStdout } from './output.ts';
 import { applyGlobalOptions, profileReport } from './profile.ts';
 
-const USAGE = `occ — OpenChatCut command line
+const USAGE = `occ — CTD Edit Studio command line
 
 Usage
   occ doctor [--json]
@@ -67,7 +67,7 @@ Global flags
   --project <id|prefix|name>   project to act on (default: most recently updated);
                                without it, \`occ key create\` makes a key for all projects;
                                \`occ remote\` takes only an id and has no default
-  --data-dir <path>            use a specific OpenChatCut library instead of the active profile
+  --data-dir <path>            use a specific library instead of the active profile
   --json                       machine-readable output on stdout, errors as JSON on stderr
   --help                       this text
 
@@ -169,7 +169,7 @@ async function loadRouter(group: string): Promise<Pick<typeof import('./router.t
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ERR_MODULE_NOT_FOUND') throw error;
     throw new CliError(
-      `This command needs the full OpenChatCut installation with its dependencies. \`occ remote\` works without it.\n(${(error as Error).message})`,
+      `This command needs the full CTD Edit Studio installation with its dependencies. \`occ remote\` works without it.\n(${(error as Error).message})`,
     );
   }
 }

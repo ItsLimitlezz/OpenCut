@@ -136,15 +136,18 @@ export interface PublishedFile {
   readonly metadata: JsonObject;
 }
 
-interface PublishRequest {
+interface FileToStore {
   readonly projectId: string;
   readonly path: string;
   /** The only folder that the file may be in. */
   readonly root: string;
-  /** Put the file itself into the library. Otherwise it stays where it is, and the library only refers to it. */
-  readonly store: boolean;
   /** What is known of the content already. */
   readonly sha256?: string;
+}
+
+interface PublishRequest extends FileToStore {
+  /** Put the file itself into the library. Otherwise it stays where it is, and the library only refers to it. */
+  readonly store: boolean;
   /** Content that the project has. It is not published again. */
   readonly knownHashes?: readonly string[];
   /** Whoever asked may give up. */
@@ -153,41 +156,66 @@ interface PublishRequest {
   readonly onFailure?: (cause: unknown) => void;
 }
 
+const noFiles = (projectId: string): ImportFiles => ({ id: randomUUID(), projectId, createdAt: Date.now(), storedNames: [] });
+
+/** Null for content that the project has. `onStore` hears of everything that this puts into the library, before it is there. */
+async function storeFile(
+  { projectId, path, root, store, sha256, knownHashes = [], onFailure }: PublishRequest,
+  onStore: (storedName: string) => Promise<void>, signal: AbortSignal,
+): Promise<{ readonly storedName: string; readonly file: PublishedFile } | null> {
+  const { imported: [stored], errors, duplicateCount } = await importAgentPaths({ paths: [path], projectId, knownHashes }, {
+    roots: [root], store, signal, onFailure, onStore,
+  }).catch((error: unknown) => { throw signal.aborted ? serviceStopping() : error; });
+  if (duplicateCount) return null;
+  if (!stored) {
+    console.error(`[headless] could not publish ${path}: ${errors[0]?.error}`);
+    throw new ApiError('import_failed', errors.length ? UNREADABLE_MEDIA : UNSUPPORTED);
+  }
+  const { src, contentHash, name, ...metadata } = stored;
+  return { storedName: stored.storedName, file: { src, contentHash: contentHash || sha256 || '', name, metadata } };
+}
+
 /**
  * Put a file into the media library, always under a new name, and leave the project alone: the editor that
  * asked for it adds it to its own copy. Until then only a record says who may read it. Null for known content.
  */
 export function publishFile(request: PublishRequest): Promise<PublishedFile | null> {
-  const { projectId, path, root, store, sha256, knownHashes = [], onFailure } = request;
+  const { projectId } = request;
   return untilStopped(async (stopping) => {
     const signal = request.signal ? AbortSignal.any([request.signal, stopping]) : stopping;
-    let files: ImportFiles = { id: randomUUID(), projectId, createdAt: Date.now(), storedNames: [] };
+    let files = noFiles(projectId);
     let kept: string | undefined;
     try {
-      const { imported: [file], errors, duplicateCount } = await importAgentPaths({ paths: [path], projectId, knownHashes }, {
-        roots: [root],
-        store,
-        signal,
-        onFailure,
-        onStore: async (name) => {
-          files = { ...files, storedNames: [...files.storedNames, name] };
-          await imports.write(files);
-        },
-      }).catch((error: unknown) => { throw signal.aborted ? serviceStopping() : error; });
-      if (duplicateCount) return null;
-      if (!file) {
-        console.error(`[headless] could not publish ${path}: ${errors[0]?.error}`);
-        throw new ApiError('import_failed', errors.length ? UNREADABLE_MEDIA : UNSUPPORTED);
-      }
-      const { src, contentHash, name, ...metadata } = file;
-      await recordMedia(projectId, file.storedName);
-      await recordMedia(projectId, src.slice('/media/uploads/'.length));
+      const stored = await storeFile(request, async (name) => {
+        files = { ...files, storedNames: [...files.storedNames, name] };
+        await imports.write(files);
+      }, signal);
+      if (!stored) return null;
+      const { storedName, file } = stored;
+      await recordMedia(projectId, storedName);
+      await recordMedia(projectId, file.src.slice('/media/uploads/'.length));
       signal.throwIfAborted(); // Nobody would add it to the project.
-      kept = file.storedName;
-      return { src, contentHash: contentHash || sha256 || '', name, metadata };
+      kept = storedName;
+      return file;
     } finally {
       // What a failed first try left goes. The record too: a restart would remove what no project uses.
       await settle(files, files.storedNames.filter((name) => name !== kept));
+    }
+  });
+}
+
+/** Store the file and let `add` put it into the project. If that does not happen, the file goes again, even after a crash. */
+export function addFile<T>(input: FileToStore, signal: AbortSignal, add: (file: PublishedFile) => Promise<T>): Promise<T> {
+  return untilStopped(async (stopped) => {
+    let files = noFiles(input.projectId);
+    try {
+      const stored = await storeFile({ ...input, store: true }, async (name) => {
+        files = { ...files, storedNames: [...files.storedNames, name] };
+        await imports.write(files);
+      }, AbortSignal.any([stopped, signal]));
+      return await add(stored!.file);
+    } finally {
+      await settle(files, unusedOf(files));
     }
   });
 }
@@ -224,7 +252,7 @@ async function runImport(
     return uploadFolder ? basename(path) : join(asked, relative(canonical, path));
   };
 
-  let files: ImportFiles = { id: randomUUID(), projectId, createdAt: Date.now(), storedNames: [] };
+  let files = noFiles(projectId);
   const unsupportedFiles: string[] = [];
   const duplicateFiles: Array<{ path: string; contentHash: string }> = [];
   let imported: readonly AssetName[] = [];

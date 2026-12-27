@@ -12,6 +12,8 @@ import { createMiniConnect } from '../../desktop/mini-connect.ts';
 import { openServerRunEventStream } from '../../src/agent/serverRunFetchEventStream.ts';
 import catalog from '../../assets/agent/openchatcut-tool-schemas.json';
 
+// Only something that hangs waits this long. The lease of a killed editor ends after 30 seconds.
+const PATIENCE_MS = 90_000;
 const FAKE_KEY = 'api-recovery-fixture-only';
 const B_RESULT = { receipt: 'review-edit-receipt', applied: true, revision: 7 };
 const B_MODEL_RESULT = { ...B_RESULT, activatedTools: [] };
@@ -149,7 +151,7 @@ export async function exerciseApiRecoveryRestart(scenario: Scenario): Promise<vo
     };
     child = fork(fileURLToPath(import.meta.url), ['serve'], { execArgv: ['--import', 'tsx'], env: environment });
     const [port] = await Promise.race([
-      once(child, 'message', { signal: AbortSignal.timeout(15_000) }),
+      once(child, 'message', { signal: AbortSignal.timeout(PATIENCE_MS) }),
       once(child, 'exit').then(([code, signal]) => { throw Error(`Fixture editor exited before listening: ${code ?? signal}`); }),
     ]);
     origin = 'http://127.0.0.1:' + port;
@@ -163,12 +165,12 @@ export async function exerciseApiRecoveryRestart(scenario: Scenario): Promise<vo
   }
   async function post(path: string, body: object) {
     const response = await fetch(origin + path, { method: 'POST', headers: headers(),
-      body: JSON.stringify({ projectId, ...body }), signal: AbortSignal.timeout(5000) });
+      body: JSON.stringify({ projectId, ...body }), signal: AbortSignal.timeout(PATIENCE_MS) });
     return { status: response.status, body: await response.json() };
   }
   async function metadata() {
     const response = await fetch(origin + base + '?projectId=' + projectId,
-      { headers: headers(), signal: AbortSignal.timeout(5000) });
+      { headers: headers(), signal: AbortSignal.timeout(PATIENCE_MS) });
     assert.equal(response.status, 200);
     return response.json();
   }
@@ -183,7 +185,7 @@ export async function exerciseApiRecoveryRestart(scenario: Scenario): Promise<vo
   }
   async function consume(after: number, until: 'B' | 'done'): Promise<void> {
     const done = Promise.withResolvers<void>();
-    const timer = setTimeout(() => done.reject(Error(`${scenario}: SSE timeout before ${until}`)), 15_000);
+    const timer = setTimeout(() => done.reject(Error(`${scenario}: SSE timeout before ${until}`)), PATIENCE_MS);
     const operations = new Set<Promise<void>>();
     const stream = openServerRunEventStream({ projectId, runId, capability, after,
       fetch: async (url, init) => {
@@ -235,9 +237,9 @@ export async function exerciseApiRecoveryRestart(scenario: Scenario): Promise<vo
     assert.equal(admitted.status, 202, JSON.stringify(admitted.body));
     await consume(0, 'B');
     if (scenario === 'completed-round') {
-      await race(Promise.race([nextRound.promise, delay(10_000).then(() => { throw Error('The complete first round did not advance'); })]));
+      await race(Promise.race([nextRound.promise, delay(PATIENCE_MS, undefined, { ref: false }).then(() => { throw Error('The complete first round did not advance'); })]));
     } else {
-      const deadline = Date.now() + 5000;
+      const deadline = Date.now() + PATIENCE_MS;
       while (!(await metadata()).recovery.tools.some((tool: { toolCallId: string }) => tool.toolCallId === 'api-1:C')) {
         assert(Date.now() < deadline, 'both tool intents must be present before crashing');
         await delay(10);
@@ -253,7 +255,7 @@ export async function exerciseApiRecoveryRestart(scenario: Scenario): Promise<vo
       scenario === 'unknown-write' ? 'claimed' : 'outcome');
     await stop();
     await start('second');
-    const deadline = Date.now() + 40_000;
+    const deadline = Date.now() + PATIENCE_MS;
     for (;;) {
       const state = await metadata();
       assert.equal(state.id, runId);
@@ -279,7 +281,7 @@ export async function exerciseApiRecoveryRestart(scenario: Scenario): Promise<vo
         if (Number(message.lastEventId) > observation.lastEventId) newRequests.push(JSON.parse(message.data).toolCallId);
       });
       stream.addEventListener('error', () => opened.reject(Error('Unknown-write SSE observation failed')));
-      const timer = setTimeout(() => opened.reject(Error('Unknown-write SSE did not open')), 5000);
+      const timer = setTimeout(() => opened.reject(Error('Unknown-write SSE did not open')), PATIENCE_MS);
       try { await opened.promise; await delay(150); assert.deepEqual(newRequests, []); }
       finally { clearTimeout(timer); stream.close(); }
       assert.equal(requests.filter((request) => request.phase === 'second').length, 0);

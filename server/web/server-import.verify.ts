@@ -1,12 +1,11 @@
-// An admin takes media from an approved folder or a public address into a project, through the web listener.
+// An admin takes media from an approved folder into a project, through the web listener.
 // The file of a folder stays where it is. Only the people of the project see it, and only while it is itself.
-import { contextFor, createTestProject, fillDisk, principal, refused, TEST_ROOT } from '../headless/test-library.ts';
+import { contextFor, createTestProject, principal, refused, TEST_ROOT } from '../headless/test-library.ts';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer, type IncomingMessage } from 'node:http';
-import { type AddressInfo, connect } from 'node:net';
-import { join } from 'node:path';
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { join, relative } from 'node:path';
 import { sha256File } from '../../shared/node-content-hash.ts';
 import { SERVER_IMPORT_PATH, SERVER_MEDIA_SCAN_PATH } from '../../shared/hosted-editor.ts';
 import { approvals, isReachable } from '../approved-folders.ts';
@@ -21,33 +20,6 @@ import { mediaRoutes } from './media-routes.ts';
 import { createWebServer } from './server.ts';
 import { approveForTest } from './test-folders.ts';
 import { DIST, ORIGIN, sessionToken, TestAccounts, webClient } from './test-web.ts';
-
-// ── A site on the internet ──
-// The server reaches it through a proxy, so that its address is a public one and still nothing leaves this machine.
-const site = createServer((req, res) => {
-  const { pathname } = new URL(req.url!, 'http://site');
-  if (pathname === '/page') return void res.writeHead(200, { 'content-type': 'text/html' }).end('<html>');
-  if (pathname === '/inside') return void res.writeHead(302, { location: 'http://127.0.0.1/secret.mp4' }).end();
-  if (pathname === '/broken.mp4') return void res.writeHead(200, { 'content-type': 'video/mp4' }).end('no video');
-  if (pathname === '/slow.mp4') return void res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': '1000000' }).write('some');
-  if (pathname !== '/d') return void res.writeHead(404).end();
-  res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename*=UTF-8''r%C3%ADo.mp4` }).end(readFileSync(remote));
-}).listen(0, '127.0.0.1');
-await once(site, 'listening');
-const reached: string[] = [];
-const proxy = createServer().on('connect', (req: IncomingMessage, socket) => {
-  reached.push(req.url!);
-  const to = connect((site.address() as AddressInfo).port, '127.0.0.1', () => {
-    socket.write('HTTP/1.1 200 OK\r\n\r\n');
-    to.pipe(socket).pipe(to);
-  });
-  for (const end of [to, socket]) end.on('error', () => undefined);
-}).listen(0, '127.0.0.1');
-await once(proxy, 'listening');
-process.env.HTTP_PROXY = process.env.HTTPS_PROXY = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
-delete process.env.NO_PROXY;
-delete process.env.no_proxy;
-const SITE = 'http://93.184.215.14';
 
 // ── The server ──
 console.error = () => undefined;
@@ -96,14 +68,13 @@ const read = (src: string, token: string) => call(src, { token });
 for (const [path, body] of [
   [SERVER_MEDIA_SCAN_PATH, { folder: 'NAS', paths: [''] }],
   [SERVER_IMPORT_PATH, { projectId: mine.id, folder: 'NAS', path: 'fake.mp4', knownHashes: [] }],
-  [SERVER_IMPORT_PATH, { projectId: mine.id, url: `${SITE}/d`, knownHashes: [] }],
   ['/api/local-media/browse', {}], ['/api/local-media/import', { projectId: mine.id, paths: [film], knownHashes: [] }],
   ['/api/local-media/read-text', { path: join(NAS, 'day 1/notes.txt') }],
 ] as const) {
   assert.equal((await call(path, { token: ana, body })).status, 403, path);
   assert.equal((await call(path, { body })).status, 401, path);
 }
-assert.deepEqual([listing(), reached], [[], []]);
+assert.deepEqual(listing(), []);
 
 // A folder keeps its shape, and a file that was chosen itself has none.
 const found = await scan(['day 1', 'again.mp4']);
@@ -145,37 +116,6 @@ if (process.getuid?.() !== 0) {
 assert.equal((await importInto('00000000-0000-4000-8000-00000000dead', { folder: 'NAS', path: 'again.mp4' })).code, 'not_found');
 assert.deepEqual(listing(), left);
 
-// ── From an address ──
-const fromSite = (path: string, options = {}) => importInto(mine.id, { url: SITE + path }, options);
-const downloaded = (await fromSite('/d')).published;
-assert.deepEqual([downloaded.name, downloaded.contentHash], ['río.mp4', await sha256File(remote)]);
-const stored = join(uploadDir(), downloaded.src.slice('/media/uploads/'.length));
-assert.deepEqual(readFileSync(stored), readFileSync(remote), 'the library has the file itself');
-assert.deepEqual([(await read(downloaded.src, ana)).status, (await read(downloaded.src, bob)).status], [200, 404]);
-const after = listing();
-for (const [path, reason] of [['/page', 'link'], ['/nothing', 'link'], ['/inside', 'link'], ['/broken.mp4', 'broken']] as const) {
-  assert.equal((await fromSite(path)).reason, reason, path);
-}
-// The network of the server itself stays closed.
-const asked = reached.length;
-for (const url of ['http://127.0.0.1/x.mp4', 'http://192.168.1.1/x.mp4', 'http://[::1]/x.mp4', 'http://169.254.169.254/x.mp4', `${SITE}:8080/x.mp4`, 'file:///etc/passwd', 'http://localhost/x.mp4']) {
-  assert.equal((await importInto(mine.id, { url })).reason, 'link', url);
-}
-assert.equal(reached.length, asked);
-// Whoever hangs up cancels it.
-const temporary = join(process.env.OPENCHATCUT_DATA_DIR!, 'headless/uploads', mine.id);
-const isDownloading = () => existsSync(temporary) && readdirSync(temporary).length > 0;
-const becomes = async (condition: () => boolean, what: string) => {
-  for (let wait = 0; wait < 200 && !condition(); wait += 1) await new Promise((resolve) => { setTimeout(resolve, 25); });
-  assert(condition(), what);
-};
-await fromSite('/slow.mp4', { onAnswer: (res: IncomingMessage) => { void becomes(isDownloading, 'it began').then(() => res.destroy()); } });
-await becomes(() => !isDownloading(), 'an import that was cancelled leaves its file');
-const free = await fillDisk((file) => file.isFile() && file.size === statSync(remote).size);
-assert.equal((await fromSite('/d')).code, 'storage_full');
-free();
-assert.deepEqual(listing(), after);
-
 // ── Remote keys and the agent ──
 const listMedia = mediaOperations.find((operation) => operation.name === 'list_media')!;
 const list = (args: object) => listMedia.run(args as never, contextFor(principal(['import'], mine.id))) as Promise<{ entries: { path: string }[] }>;
@@ -189,7 +129,9 @@ assert.equal((await call('/api/local-media/read-text', { token: admin, body: { p
 process.env.OPENCHATCUT_FOLDERS_DIR = TEST_ROOT;
 process.env.OPENCHATCUT_FOLDERS = JSON.stringify([{ name: 'library', writable: false, unmounted: '' }]);
 assert(!authorizedRoots().includes(join(TEST_ROOT, 'library')));
-assert.equal((await importInto(mine.id, { folder: 'library', path: stored.slice(join(TEST_ROOT, 'library').length + 1) })).code, 'forbidden');
+const stored = join(uploadDir(), 'theirs.mp4');
+copyFileSync(secret, stored);
+assert.equal((await importInto(mine.id, { folder: 'library', path: relative(join(TEST_ROOT, 'library'), stored) })).code, 'forbidden');
 assert.equal((await call(SERVER_MEDIA_SCAN_PATH, { token: admin, body: { folder: 'library', paths: [''] } })).status, 403);
 
 // ── Later ──
@@ -220,6 +162,7 @@ assert.equal(resolveUploadFile(name), film);
 
 await stopPreviews();
 await api.close();
-for (const each of [server, site, proxy]) { each.close(); each.closeAllConnections(); }
+server.close();
+server.closeAllConnections();
 console.log('server-import.verify: ok');
 process.exit();

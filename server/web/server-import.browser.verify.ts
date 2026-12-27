@@ -52,7 +52,15 @@ async function browserOf(login: string, address: string) {
 async function click(app: HandheldPage, name: string): Promise<void> {
   const button = `[...document.querySelectorAll('button')].filter((e) => (e.getAttribute('aria-label') ?? (e.title || e.innerText)).trim() === ${JSON.stringify(name)} && e.checkVisibility()).at(-1)`;
   await app.until(`(${button}) && !(${button}).disabled`, `"${name}"`);
-  const { x, y } = await app.run<{ x: number; y: number }>(`(() => { const r = (${button}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const place = () => app.run<{ x: number; y: number }>(`(() => { const r = (${button})?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : { x: 0, y: 0 }; })()`);
+  // What is still loading can move it, such as the box above the projects that offers to connect an AI.
+  let { x, y } = await place();
+  for (let isStill = false; !isStill;) {
+    await wait(200);
+    const now = await place();
+    isStill = now.x === x && now.y === y && x > 0;
+    ({ x, y } = now);
+  }
   for (const type of ['mousePressed', 'mouseReleased']) await app.cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
 }
 const shows = (app: HandheldPage, text: string) => app.until(`document.body.innerText.includes(${JSON.stringify(text)})`, `"${text}"`, 60);
@@ -94,7 +102,7 @@ try {
   await click(desk, 'NAS');
   await click(desk, 'trip');
   await click(desk, 'Import');
-  await shows(desk, 'Skipped 2');
+  await shows(desk, 'Already in the project: 2.');
   await stored(2);
 
   // ── The phone of a member ──

@@ -10,6 +10,8 @@ import { loadProviderKeys } from '../../server/headless/provider-keys.ts';
 import { getKey, type KeyName } from '../../server/keystore.ts';
 import { uploadDir } from '../../server/media-dir.ts';
 import { runtimeProfile } from '../../server/runtime-profile.ts';
+import { currentTool, startedVersion, toolFolder } from '../../server/link-import/tool.ts';
+import { withWorkFolder } from '../../server/link-import/run.ts';
 import { installedSpeechModel } from '../../server/speech/model.ts';
 import { rejectUnknownFlags, type CommandLine } from '../args.ts';
 import { CliError, UsageError } from '../errors.ts';
@@ -26,8 +28,10 @@ const SPEECH_HINT = 'Transcription is off. Run node scripts/sync-asr-model.mjs s
 
 const AGENT_HINT = 'The built-in agent is off, because no model provider is set up. '
   + 'Let OPENCHATCUT_PROVIDER_KEYS_FILE name a file with a key such as LLM_ANTHROPIC_API_KEY=...';
+const LINK_HINT = 'There is no working yt-dlp, which imports from the pages of videos. The first such import downloads it, '
+  + 'and so does the update in the import dialog. Check the connection, or OPENCHATCUT_YTDLP_PATH if it is set.';
 /** The service runs without these. */
-const OPTIONAL = ['speech', 'agent'];
+const OPTIONAL = ['speech', 'agent', 'yt-dlp'];
 
 async function writable(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: 0o700 });
@@ -54,6 +58,8 @@ async function chromium(): Promise<void> {
 interface RuntimeCheck {
   readonly name: string;
   readonly ok: boolean;
+  /** Of a program that changes on its own. */
+  readonly version?: string;
   readonly hint?: string;
   /** Says that the service runs without it. */
   readonly optional?: boolean;
@@ -92,11 +98,16 @@ export async function checkRuntime(): Promise<RuntimeCheck[]> {
       const keys = loadProviderKeys(); // Not in the settings yet if this is "occ doctor".
       if (!configuredProviders((name) => keys[name] ?? getKey(name as KeyName)).length) throw new Error('missing key');
     }],
+    ['yt-dlp', LINK_HINT, async () => {
+      const tool = await currentTool();
+      if (!tool) throw new Error('missing program');
+      return withWorkFolder(toolFolder(), (folder) => startedVersion(tool.path, folder, AbortSignal.timeout(PROBE.timeout)));
+    }],
   ] as const;
   return Promise.all(checks.map(async ([name, hint, check]) => {
     try {
-      await check();
-      return { name, ok: true };
+      const version = await check();
+      return { name, ok: true, ...(typeof version === 'string' ? { version } : {}) };
     } catch {
       return { name, ok: false, hint, ...(OPTIONAL.includes(name) ? { optional: true } : {}) };
     }
@@ -110,7 +121,7 @@ export async function runDoctorCommand(line: CommandLine, json: boolean): Promis
   const ok = checks.every(check => check.ok || check.optional);
   if (json) printJson({ ok, checks });
   else for (const check of checks) writeStdout(
-    check.ok ? `ok    ${check.name}` : `${check.optional ? 'warn' : 'fail'}  ${check.name} — ${check.hint}`,
+    check.ok ? `ok    ${[check.name, check.version].filter(Boolean).join(' ')}` : `${check.optional ? 'warn' : 'fail'}  ${check.name} — ${check.hint}`,
   );
   if (!ok) throw new CliError('Headless runtime checks failed.');
 }

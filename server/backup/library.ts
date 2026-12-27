@@ -5,6 +5,7 @@
 // - The folders of job attempts. A job starts again from its frozen input.
 // - run-recovery-v1.sqlite3, the unfinished turns of the built-in agent, in the editor and in the service.
 //   Without it they show as interrupted; with it, they would send their paid requests again.
+// - yt-dlp in the folder "tools", which is downloaded again when it is needed.
 // - Files that were being written, and the previews of media, which are made again.
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';

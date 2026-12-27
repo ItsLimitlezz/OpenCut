@@ -2,12 +2,13 @@
 // nor a cancellation leaves anything running or lets a paid request be sent twice.
 import { createTestProject, principal, TEST_ROOT } from './test-library.ts';
 import assert from 'node:assert/strict';
-import { fork } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { ATTEMPT_ENV, killProcesses } from './job-processes.ts';
 import { inputPath, type Job, jobFolder, jobStore } from './job-record.ts';
 import type { StartMessage } from './job-runner.ts';
 import { type Script, tracesIn } from './job-test-kinds.ts';
@@ -93,6 +94,30 @@ const steps = ({ trace }: Run) => tracesIn(trace).map((line) => line.replace(/^s
   worker.send({ kind: 'scripted', inputPath: input, folder: TEST_ROOT, tempDir: TEST_ROOT } satisfies StartMessage, () => worker.disconnect());
   assert.deepEqual(await once(worker, 'exit'), [1, null]);
   assert.deepEqual(tracesIn(trace), []);
+}
+
+// A worker can be killed while it ends the others. The service then still finds the rest, also what hides
+// its environment as the children of Chromium do.
+if (process.platform === 'linux') {
+  const tempDir = join(TEST_ROOT, randomUUID());
+  const browser = spawn('sh', ['-c', 'env -i sleep 600 & echo $!; wait'], { env: { ...process.env, [ATTEMPT_ENV]: tempDir }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const [line] = await once(browser.stdout!, 'data');
+  const child = Number(String(line));
+  while (readFileSync(`/proc/${child}/comm`, 'utf8') !== 'sleep\n') await delay(20);
+  const { kill } = process;
+  let kills = 0;
+  process.kill = (pid, signal) => (signal === 'SIGKILL' && ++kills > 1) || kill.call(process, pid, signal);
+  await killProcesses(tempDir);
+  process.kill = kill;
+  assert.equal(kills, 2);
+  await killProcesses(tempDir);
+  for (const end = Date.now() + 5000; [browser.pid!, child].some(isAlive);) {
+    if (Date.now() > end) {
+      process.kill(child, 'SIGKILL');
+      assert.fail('a child of the browser stayed');
+    }
+    await delay(50);
+  }
 }
 
 // Too long without news, too much memory or too little disk space: stopped, and not tried again.

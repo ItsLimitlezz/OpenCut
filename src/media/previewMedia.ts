@@ -73,12 +73,16 @@ async function fetchProxy(src: string, force: boolean, signal: AbortSignal): Pro
     if (!response.ok) throw new Error(await responseError(response));
     return await response.json() as { proxy: PreviewProxyReadiness | { status: 'preparing' } };
   };
-  let { proxy } = await ask(force);
+  // A copy takes long enough for the connection to a server to drop in between. That is no answer about the video.
+  const stillPreparing = (error: unknown) => {
+    if (hostedPage() && error instanceof TypeError) return { proxy: { status: 'preparing' as const } };
+    throw error;
+  };
+  let { proxy } = await ask(force).catch(stillPreparing);
   // A server says so instead of keeping the request open while it makes the copy.
   while (proxy.status === 'preparing') {
     await new Promise((resolve) => { setTimeout(resolve, HOSTED_POLL_MS); });
     signal.throwIfAborted();
-    // That takes long enough for the connection to drop in between.
     ({ proxy } = await ask(false).catch(() => ({ proxy: { status: 'preparing' as const } })));
   }
   return { proxy };

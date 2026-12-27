@@ -9,6 +9,7 @@ import {
   type StdioPipe,
 } from 'node:child_process';
 import { availableParallelism, constants, setPriority } from 'node:os';
+import { mediaToolEnv } from './media-binaries.ts';
 
 const activeMediaProcesses = new Set<ChildProcess>();
 let mediaStartsPaused = false;
@@ -73,7 +74,7 @@ export function spawnMediaProcess(
   options: SpawnOptions = {},
 ): ChildProcess {
   if (mediaStartsPaused) throw new Error('存储迁移重启中，已暂停新的媒体处理。');
-  const child = spawn(command, args, withWindowsHide(options));
+  const child = spawn(command, args, withWindowsHide({ env: mediaToolEnv(command), ...options }));
   activeMediaProcesses.add(child);
   child.once('close', () => activeMediaProcesses.delete(child));
   child.once('error', () => activeMediaProcesses.delete(child));

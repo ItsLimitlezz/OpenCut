@@ -165,9 +165,7 @@ export function hostedPane(page: string): ReactNode {
 /** What differs on a server from the description in settingsSchema.ts. */
 export function hostedNote(page: string): string | undefined {
   if (onOwnMachine() || page !== 'storage/r2') return undefined;
-  return '服务器会把媒体文件夹中的内容（上传、生成和转换的媒体）在后台复制到此存储桶，本地缺少文件时自动取回。'
-    + '工程、账户、导出的成片、仍在导入文件夹中的原始文件以及大于 5 GB 的文件不会被复制，因此它不能代替备份。'
-    + '在此删除的文件会保留在存储桶中。请为此服务器使用单独的存储桶，并在 Cloudflare 控制台创建权限为 Object Read & Write 的 R2 API Token。';
+  return '服务器会把媒体文件夹中的内容（上传、生成和转换的媒体）在后台复制到此存储桶，本地缺少文件时自动取回。工程、账户、导出的成片、仍在导入文件夹中的原始文件以及大于 5 GB 的文件不会被复制，因此它不能代替备份。在此删除的文件会保留在存储桶中。请为此服务器使用单独的存储桶，并在 Cloudflare 控制台创建权限为 Object Read & Write 的 R2 API Token。';
 }
 
 const text: React.CSSProperties = { margin: 0, fontSize: 12, lineHeight: 1.5, color: theme.textDim };
