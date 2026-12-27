@@ -32,6 +32,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - 离线 MCP 编辑会话改用三方合并（`mergeProjectEdit`）并在比较中忽略 `activeTimelineId` / `selectedId` / `selectedIds` 等纯 UI 状态；无关的人工修改不再打断外部 Agent 会话，真正冲突仍需重新处理（#151）。
   Offline MCP edit sessions now three-way merge and ignore UI-only fields (`activeTimelineId`, `selectedId`, `selectedIds`); unrelated manual edits no longer stale the session while real conflicts still surface (#151).
 
+### Fixed / 修复
+
+- On Linux, camera recordings in `.mts`, `.m2ts` and `.ts` can be imported; the bundled FFmpeg crashed on them. / 在 Linux 上可以导入摄像机的 `.mts`、`.m2ts` 与 `.ts` 录像；此前内置 FFmpeg 读取这类文件会崩溃。
+
 ## [0.2.18] - 2026-12-14
 
 ### Added / 新增
