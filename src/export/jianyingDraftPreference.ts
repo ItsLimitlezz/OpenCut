@@ -21,10 +21,10 @@ export function jianyingDraftTarget(
 /** Where the Chinese JianYing (剪映专业版) app keeps drafts by default, as the
  * dialog shows it; drafts in 6.0+ are encrypted and capcut-cli cannot decrypt
  * them, hence the ≤5.9 note. */
-export function jianyingStoreHint(windows: boolean): string {
+export function jianyingStoreHint(windows: boolean, app: 'JianyingPro' | 'CapCut' = 'JianyingPro'): string {
   return windows
-    ? '%LOCALAPPDATA%\\JianyingPro\\User Data\\Projects\\com.lveditor.draft'
-    : '~/Movies/JianyingPro/User Data/Projects/com.lveditor.draft';
+    ? `%LOCALAPPDATA%\\${app}\\User Data\\Projects\\com.lveditor.draft`
+    : `~/Movies/${app}/User Data/Projects/com.lveditor.draft`;
 }
 
 export const DEFAULT_JIANYING_DRAFT_PREFERENCE: JianYingDraftPreference = {

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { toDataURL } from 'qrcode';
 import { Icon } from '../components/icons';
 import { useT } from '../i18n/locale';
 import { promptDialog } from '../handheld/dialogs/dialogs';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { MobileUploadRecord, MobileUploadSession } from './mobileUploadApi';
 import { useMobileUploadSession } from './useMobileUploadSession';
+import { useQrDataUrl } from './useQrDataUrl';
 import './mobile-upload.css';
 
 interface MobileUploadDialogProps {
@@ -13,23 +13,7 @@ interface MobileUploadDialogProps {
   onImport: (record: MobileUploadRecord) => Promise<void>;
 }
 
-const QR_SIZE_PX = 192;
 const CLOCK_INTERVAL_MS = 1000;
-
-function useQrDataUrl(url: string): { dataUrl: string; error: boolean } {
-  const [dataUrl, setDataUrl] = useState('');
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    setError(false);
-    if (!url) { setDataUrl(''); return; }
-    let active = true;
-    void toDataURL(url, { width: QR_SIZE_PX, margin: 1, errorCorrectionLevel: 'M' })
-      .then((data) => { if (active) setDataUrl(data); })
-      .catch(() => { if (active) { setDataUrl(''); setError(true); } });
-    return () => { active = false; };
-  }, [url]);
-  return { dataUrl, error };
-}
 
 function SessionBody({ session, imported }: { session: MobileUploadSession; imported: number }) {
   const t = useT();

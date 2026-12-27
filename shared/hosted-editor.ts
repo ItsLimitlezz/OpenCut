@@ -122,6 +122,83 @@ export interface ServerMoveProgress {
   readonly moving: { readonly phase: 'copying' | 'switching'; readonly doneBytes: number; readonly totalBytes: number };
 }
 
+/**
+ * For an admin: GET answers { files } with every UnusedMedia, POST with { names } deletes those of them that still
+ * nothing uses and answers a MediaCleanupResult.
+ */
+export const MEDIA_CLEANUP_PATH = '/api/media-cleanup';
+
+/** A file on the server that no project, version, job, proposal or extension uses, and that is older than a day. */
+export interface UnusedMedia {
+  readonly name: string;
+  readonly bytes: number;
+  readonly mtimeMs: number;
+  /** Only the name of a file elsewhere on the server, which stays. */
+  readonly isReference?: boolean;
+}
+
+export interface MediaCleanupResult {
+  readonly deleted: number;
+  readonly bytes: number;
+  /** In use by now. */
+  readonly kept: number;
+  readonly failed: number;
+}
+
+/** GET answers { projects } with the TrashedProject of everybody who asks. POST with { projectId } deletes one of them for good. */
+export const TRASH_PATH = '/api/trash';
+
+export interface TrashedProject {
+  readonly id: string;
+  readonly name: string;
+  readonly deletedAt: number;
+  /** An owner or an admin. */
+  readonly mayPurge: boolean;
+}
+
+/** For an admin: POST { folder, paths } finds the media files behind files and folders of an approved folder. Answers a ServerMediaScan. */
+export const SERVER_MEDIA_SCAN_PATH = '/api/server-import/scan';
+
+export interface ServerMediaFile {
+  /** In the approved folder. */
+  readonly path: string;
+  readonly name: string;
+  /** From the chosen folder, which is the first, to the one that the file is in. Empty for a file that was chosen itself. */
+  readonly folders: readonly string[];
+  readonly size: number;
+  readonly modifiedAt: number;
+}
+
+export interface ServerMediaScan {
+  readonly files: readonly ServerMediaFile[];
+  /** How many files are of another type, and how many folders the server may not open. */
+  readonly unsupported: number;
+  readonly unreadable: number;
+}
+
+/**
+ * For an admin: POST a ServerImportRequest makes one file ready for a project, without changing the project.
+ * A long video takes minutes, so the answer is a line of JSON now and then, each a ServerImportLine. The last
+ * one has the outcome. Hanging up cancels the import.
+ */
+export const SERVER_IMPORT_PATH = '/api/server-import';
+
+export type ServerImportRequest = { readonly projectId: string; readonly knownHashes: readonly string[] } & (
+  ApprovedPath | { readonly url: string });
+
+/**
+ * away: the disk or NAS does not answer. library: the server keeps its own media there. unreadable: the server may not read the file. unsupported: a type that it
+ * does not know. broken: it cannot decode it. link: the address is not allowed, or nothing usable is there.
+ */
+export type ServerImportReason = 'away' | 'library' | 'unreadable' | 'unsupported' | 'broken' | 'link';
+
+export type ServerImportLine =
+  /** From 0 to 1, or null while nobody can tell. */
+  | { readonly progress: number | null }
+  | { readonly published: EditorOperations['publish_upload'][1] }
+  | { readonly duplicate: true }
+  | { readonly code: string; readonly error: string; readonly reason?: ServerImportReason };
+
 /** Header that names the project of a request whose address does not. */
 export const PROJECT_HEADER = 'x-openchatcut-project';
 

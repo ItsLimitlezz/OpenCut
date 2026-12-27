@@ -56,7 +56,7 @@ function readTextBody(req: IncomingMessage): Promise<Buffer> {
 
 const ROOTS_NOT_CONFIGURED = 'local media access needs an explicit AGENT_IMPORT_ROOTS '
   + 'allowlist in a browser editor: set it to comma-separated absolute directories and '
-  + 'restart the server';
+  + 'restart the server. On a server for several people, its operator approves folders with docker/folders.sh instead';
 
 async function readJsonObject(req: IncomingMessage): Promise<Record<string, unknown>> {
   const raw = await readBody(req, MAX_JSON_BYTES);

@@ -256,7 +256,8 @@ how to set it up. Then [connect to it](#connect-to-a-server) in the app. Without
 - One window edits a project at a time. In a window that only watches, a note above the
   timeline offers **Take over**.
 - Exports are made on the server, also when the browser is closed. They wait under
-  **Menu → Export History**, where you download them.
+  **Menu → Export History**, where you download them. **Export** offers all that the
+  desktop app has, also single motion graphics and a draft for JianYing or CapCut as a ZIP.
 - The agent and the settings appear only for administrators. Somebody who may only view a
   project gets no editing buttons.
 - **Menu → Log out** saves first and then logs you out.

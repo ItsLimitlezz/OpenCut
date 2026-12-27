@@ -6,7 +6,8 @@ import { delimiter, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unpackedPath } from '../media-binaries';
 
-const VERSION_TIMEOUT_MS = 10_000;
+/** The bundled program unpacks itself when it starts for the first time, which takes a while on a small server. */
+const VERSION_TIMEOUT_MS = 30_000;
 const VERSION_OUTPUT_LIMIT = 16 * 1024;
 /** Floor for the SDK surface the spike relies on (defineTool handlers, assistant.usage).
  * The npm package stays pinned to 1.0.11: 1.0.24 moved the bundled runtime to

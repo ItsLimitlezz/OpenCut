@@ -1,5 +1,6 @@
 import { ProductLibrary } from '../../products/ProductLibrary';
 import { Suspense, useEffect } from 'react';
+import { ConnectAgent } from '../../hosted/ConnectAgent';
 import { HostedAccount } from '../../hosted/HostedAccount';
 import { HostedTrash } from '../../hosted/HostedTrash';
 import { mayUseProviders, onOwnMachine } from '../../hosted/availability';
@@ -66,13 +67,14 @@ function ProjectSearch({ value, onChange }: { value: string; onChange: (value: s
 export function DashboardTitlebarContent({ model }: { model: DashboardModel }) {
   const t = useT();
   const hosted = hostedPage();
+  const agents = hosted ? t('连接你自己的 Claude Code') : t('外部 Agent 接入 (MCP)');
   return (
     <>
       <AppWordmark />
       <span className="cc-spare"><span style={{ color: theme.textDim, fontSize: 13 }}>{t('· 我的工程')}</span></span>
       <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
         <DashboardHeaderLinks />
-        {!hosted && <button onClick={() => model.setDialog('mcp', true)} data-tip={t('外部 Agent 接入 (MCP)')} aria-label={t('外部 Agent 接入 (MCP)')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="plug" size={16} /></button>}
+        <button onClick={() => model.setDialog('mcp', true)} data-tip={agents} aria-label={agents} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="plug" size={16} /></button>
         <span className="cc-spare"><button onClick={() => model.setDialog('shortcuts', true)} data-tip={t('编辑快捷键')} aria-label={t('编辑快捷键')} className="cc-header-btn cc-tip cc-tip-r" style={settingsBtn}><Icon name="keyboard" size={16} /></button></span>
         <LocaleToggle />
         <SkinPicker />
@@ -93,8 +95,8 @@ function ProjectToolbar({ props: { projects, onRestore }, model }: { props: Dash
       <span style={{ marginLeft: 'auto', display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, maxWidth: '100%' }}>
         {mayUseProviders() && <ProductLibrary triggerStyle={importBtn} />}
         <ProjectSearch value={model.query} onChange={model.setQuery} />
-        {/* The media of a server also belongs to projects that this person cannot see. */}
-        {onOwnMachine() && <button onClick={() => model.setDialog('cleanup', true)} style={importBtn} title={t('清理所有工程都不引用的上传素材(测试/已删工程残留)')}><Icon name="trash" size={13} /> {t('清理素材')}</button>}
+        {/* A server decides by itself what nobody uses, but asks only its admins. */}
+        {(onOwnMachine() || hostedPage()?.user.isAdmin) && <button onClick={() => model.setDialog('cleanup', true)} style={importBtn} title={t('清理所有工程都不引用的上传素材(测试/已删工程残留)')}><Icon name="trash" size={13} /> {t('清理素材')}</button>}
         {window.openChatCutDesktop && <button onClick={() => invokeAction('connect-to-server')} style={importBtn}><Icon name="plug" size={13} /> {t('连接到服务器')}</button>}
         {hostedPage() && <HostedTrash onRestore={onRestore} style={importBtn} />}
         <button onClick={() => model.transfer.fileRef.current?.click()} disabled={model.transfer.busy} style={importBtn} title={t('导入 .ccproj 工程文件(兼容旧 .ccproj.json)')}><Icon name="upload" size={13} /> {t('导入工程')}</button>
@@ -202,7 +204,8 @@ export function DashboardContent({ props, model }: { props: DashboardProps; mode
   return (
     <main style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
       <div style={{ maxWidth: 1120, margin: '0 auto', padding: '28px 24px 80px' }}>
-        {model.modelSnapshot.loaded && model.modelSnapshot.choices.length === 0 && <ModelSetupCard onOpen={() => model.setDialog('settings', true)} />}
+        {!onOwnMachine() && <ConnectAgent />}
+        {onOwnMachine() && model.modelSnapshot.loaded && model.modelSnapshot.choices.length === 0 && <ModelSetupCard onOpen={() => model.setDialog('settings', true)} />}
         <ProjectToolbar props={props} model={model} />
         <ProjectGrid props={props} model={model} />
       </div>

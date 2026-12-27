@@ -1,0 +1,64 @@
+// Where media comes from besides the picker of the browser: another disk or an address, and a phone. On a server
+// both lead somewhere else than on the person's own computer.
+import { useEffect, useRef } from 'react';
+import type { MediaAsset } from '../editor/types';
+import { hostedPage } from '../hosted/hostedMode';
+import { PhoneLinkDialog } from '../hosted/PhoneLinkDialog';
+import { importFromServer, type ServerSource } from '../hosted/serverImport';
+import { ServerImportDialog } from '../hosted/ServerImportDialog';
+import { useT } from '../i18n/locale';
+import { showAppToast } from '../ui/appToast';
+import { MobileUploadDialog } from './MobileUploadDialog';
+import type { MobileUploadRecord } from './mobileUploadApi';
+import { NetworkImportDialog } from './NetworkImportDialog';
+import { directoryImportErrorMessage } from './useMediaPoolFileImport';
+
+export type MediaSource = 'network' | 'phone';
+
+interface MediaSourceDialogsProps {
+  readonly open: MediaSource | null;
+  readonly onClose: () => void;
+  readonly assets: readonly MediaAsset[];
+  readonly fps: number;
+  /** The folder that is open in the media pool. */
+  readonly folderId?: string;
+  readonly onCreateFolder: (name: string, parentId?: string) => string;
+  readonly onIngestAsset: (asset: MediaAsset, durationFps?: number) => void;
+  readonly onImportMobile: (record: MobileUploadRecord) => Promise<void>;
+  readonly pickFiles: (files: File[], copy: boolean) => void;
+  readonly pickDirectory?: () => void;
+  readonly setError: (error: string | null) => void;
+}
+
+/** Goes on when the media pool is closed, and then says at the edge of the page how it ended. */
+function useServerImport({ assets, fps, folderId, onCreateFolder, onIngestAsset, setError }: MediaSourceDialogsProps) {
+  const t = useT();
+  const pool = useRef(assets);
+  const isShown = useRef(false);
+  useEffect(() => { pool.current = assets; });
+  useEffect(() => {
+    isShown.current = true;
+    return () => { isShown.current = false; };
+  }, []);
+  return async (source: ServerSource) => {
+    setError(null);
+    const message = await importFromServer(source, {
+      folderId, fps, assets: () => pool.current, createFolder: onCreateFolder, addAsset: onIngestAsset,
+    }).catch((error: unknown) => directoryImportErrorMessage(error, t));
+    if (!message) return;
+    if (isShown.current) setError(message);
+    else showAppToast(message, { error: true });
+  };
+}
+
+export function MediaSourceDialogs(props: MediaSourceDialogsProps) {
+  const { open, onClose, onImportMobile, pickFiles, pickDirectory } = props;
+  const importSource = useServerImport(props);
+  if (!open) return null;
+  if (hostedPage()) {
+    return open === 'phone' ? <PhoneLinkDialog onClose={onClose} />
+      : <ServerImportDialog onClose={onClose} onImport={(source) => void importSource(source)} />;
+  }
+  return open === 'phone' ? <MobileUploadDialog onClose={onClose} onImport={onImportMobile} />
+    : <NetworkImportDialog close={onClose} pick={(files) => pickFiles(files, true)} directory={pickDirectory} receive={(file) => pickFiles([file], false)} />;
+}

@@ -110,8 +110,10 @@ const { upload: unfinished } = await ana.do('create_upload', { projectId: film, 
 const { job } = await ana.do('start_export', { projectId: film, name: 'Harbour' });
 await ana.do('cancel_job', { projectId: film, jobId: job.id });
 writeFileSync(join(TEST_ROOT, 'export.mp4'), 'a finished film');
+writeFileSync(join(TEST_ROOT, 'check.json'), JSON.stringify({ status: 'issues', attempts: 1 }));
 const artifact = await storeArtifact({
   projectId: film, jobId: job.id, revision, name: 'Harbour', sourcePath: join(TEST_ROOT, 'export.mp4'), media: { mime: 'video/mp4', ext: 'mp4' },
+  check: { status: 'issues', sourcePath: join(TEST_ROOT, 'check.json') },
 });
 for (const key of ['chat', 'review', 'thumb', 'jobs']) {
   const { status, text } = await ana.store('/entry', { method: 'PUT', body: { key: `${key}:${film}`, value: key === 'thumb' ? 'lighthouse' : [{ id: 'lighthouse' }] } });
@@ -233,6 +235,10 @@ const part = await vera.ask(src, { headers: { range: 'bytes=4-7' } });
 assert.deepEqual([part.status, part.text, part.headers['cache-control']], [206, 'ftyp', 'private, no-cache']);
 assert.equal((await vera.ask(`/api/media-poster?src=${encodeURIComponent(src)}`)).status, 200);
 assert.equal((await vera.ask(`${API_PREFIX}/artifacts/${film}/${artifact.id}`)).text, 'a finished film');
+assert.deepEqual((await vera.do('get_export_check', { projectId: film, artifactId: artifact.id })).check, { status: 'issues', attempts: 1 });
+for (const format of ['motion_graphics', 'fcpxml', 'jianying']) {
+  assert.equal((await vera.call('start_export', { projectId: film, format })).status, 403, format);
+}
 assert.equal((await vera.store(`/search?q=lighthouse&project=${film}`)).status, 200);
 assert.equal((await vera.do('read_version_document', { projectId: film, versionId: version.id })).doc.timelines.length, 1);
 for (const operation of own.filter(({ mutates, scope }) => mutates && scope !== 'read')) {

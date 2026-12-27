@@ -1,4 +1,5 @@
 import { Icon } from '../components/icons';
+import { onOwnMachine } from '../hosted/availability';
 import { useT } from '../i18n/locale';
 import { tMessage } from '../i18n/message';
 import { EXPORT_ACTION_LABELS, type ExportWorkflowModel } from './useExportDialogModel';
@@ -74,7 +75,9 @@ interface ExportFooterProps {
 export function ExportFooter({ tab, outputName, videoSummary, disabled, workflow }: ExportFooterProps) {
   const t = useT();
   const { busy, cancelExport, clock, progress, renderEngine, run } = workflow;
-  const cancellablePhase = progress?.phase === 'queued'
+  // A job of the server can stop at any moment; the desktop app must not while it replaces a file.
+  const cancellablePhase = !onOwnMachine()
+    || progress?.phase === 'queued'
     || progress?.phase === 'preparing'
     || progress?.phase === 'rendering';
   const cancellable = !!busy && cancellablePhase
@@ -90,7 +93,7 @@ export function ExportFooter({ tab, outputName, videoSummary, disabled, workflow
       {cancellable && (
         <button type="button" className="cc-export-cancel" onClick={cancelExport}>{t('取消')}</button>
       )}
-      {tab !== 'jianying' && (
+      {(tab !== 'jianying' || !onOwnMachine()) && (
         <button type="button" className="cc-export-cta" onClick={() => void run()} disabled={disabled}>
           {!busy && <Icon name={progress?.phase === 'completed' ? 'check' : 'download'} size={17} />}
           {busy ? `${progress?.percent ?? 0}%` : progress?.phase === 'completed' ? t('完成')

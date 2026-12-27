@@ -4,10 +4,12 @@ import { existsSync } from 'node:fs';
 import { stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { unreachableFolder } from '../approved-folders.ts';
 import { DerivativeQueue, derivativeQueue, type DerivativeLease } from '../derivative-queue.ts';
 import { directoryMediaKind } from '../directory-watch-import.ts';
-import { resolveOrHydrateUploadFile, resolveUploadFile, uploadDir } from '../media-dir.ts';
+import { resolveOrHydrateUploadFile, resolveUploadFile, uploadDir, uploadReadDirs } from '../media-dir.ts';
 import { readNormalizeDestinationSpace } from '../media-normalization-space.ts';
+import { recordedMediaReferenceSource } from '../media-references.ts';
 import { acquireDerivative, atomicPreviewBuild, previewCachePath, setPreviewCacheSize } from '../plugins/media-preview.ts';
 import {
   buildPreviewProxy, knownProbe, previewProxyReason, previousFailure, type PreviewHit, type PreviewSourceProbe, type ProxyEncoding,
@@ -47,6 +49,9 @@ const pathOf = ({ name, source }: PreviewHit, profile: LightProfile, kind = 'pro
   previewCachePath(name, source, `${profile}.${kind}`, extension));
 
 async function mediaFile(name: string): Promise<PreviewHit | null> {
+  // A whole project of files on a NAS that is off is asked for at once.
+  const sources = uploadReadDirs().map((directory) => recordedMediaReferenceSource(directory, name));
+  if ((await Promise.all(sources.map((source) => source && unreachableFolder(source)))).some(Boolean)) return null;
   const file = resolveUploadFile(name) ?? (await resolveOrHydrateUploadFile(name))?.file;
   const info = file && await stat(file).catch(() => null);
   return info ? { name, file, source: { size: info.size, mtimeMs: info.mtimeMs } } : null;

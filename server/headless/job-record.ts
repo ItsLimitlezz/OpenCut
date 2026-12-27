@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { atomicWriteFile } from '../plugins/project-store-durable.ts';
 import { deleteStoredEntry, getStoredEntry } from '../plugins/project-store.ts';
 import type { Actor, JsonObject } from './contract.ts';
+import type { PackageFormat } from './kinds/export-package.ts';
 import { entriesOf, recordStore, removeLeftover, type StoredRecord } from './records.ts';
 
 export const JOB_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled'] as const;
@@ -54,12 +55,12 @@ export interface Job extends StoredRecord, JobProgress {
   readonly restoredAt?: number;
   /** Of an export. */
   readonly timelineId?: string;
-  readonly format?: 'video' | 'audio';
+  readonly format?: 'video' | 'audio' | PackageFormat;
   readonly name?: string;
   readonly artifactId?: string;
   /** Of a transcription. */
   readonly assetId?: string;
-  /** What another kind of job reports when it is completed. */
+  /** What it reports when it is completed, besides the artifact of an export. */
   readonly output?: JsonObject;
   readonly error?: JobError;
   // The rest is not for clients.

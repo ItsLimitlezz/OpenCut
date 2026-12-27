@@ -4,7 +4,7 @@ import type { MediaAsset, MediaFolder } from '../editor/types';
 import type { MusicAnalysisCardState } from '../audio/intelligence/useMusicAnalysisCards';
 import { useT } from '../i18n/locale';
 import { theme } from '../theme';
-import { mayUseProviders } from '../hosted/availability';
+import { useSessionState } from '../hosted/useHostedProjectSession';
 import { AssetExportButton } from './AssetExportButton';
 import { folderPath } from './mediaPoolFormat';
 import { AssetMenuDestinations } from './AssetMenuDestinations';
@@ -183,9 +183,10 @@ export function FolderMenuPortal(props: FolderMenuPortalProps) {
 function AssetMenuActions(props: AssetMenuPortalProps & { asset: MediaAsset }) {
   const { asset } = props;
   const t = useT();
+  const { isViewer } = useSessionState();
   return (
     <>
-      {!props.missing && (asset.kind !== 'motion-graphic' || mayUseProviders()) && <AssetExportButton asset={asset} fps={props.fps} onError={props.onError} onComplete={props.onClose} />}
+      {!props.missing && (asset.kind !== 'motion-graphic' || !isViewer) && <AssetExportButton asset={asset} fps={props.fps} onError={props.onError} onComplete={props.onClose} />}
       {props.onTranscribe && <button type="button" onClick={props.onTranscribe}>{asset.transcribeStatus === 'failed' ? t('重新转写') : t('转写')}</button>}
       {props.onViewTranscript && <button type="button" onClick={props.onViewTranscript}>{t('查看文字稿')}</button>}
       <button type="button" onClick={props.onFavorite}>{asset.favorite ? t('取消收藏') : t('收藏')}</button>

@@ -7,7 +7,7 @@ import { sanitizeFileName } from './fileName';
 // /render-clip. Export downloads a ProRes 4444 alpha .mov;
 // bake = opaque h264 saved under uploads, returned as a path.
 
-function clipState(state: TimelineState, item: TimelineItem): TimelineState {
+export function clipState(state: TimelineState, item: TimelineItem): TimelineState {
   return { ...state, selectedId: null, transitions: [], markers: [], items: [{ ...item, startFrame: 0 }] };
 }
 

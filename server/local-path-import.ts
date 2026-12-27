@@ -6,7 +6,10 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { lstat, realpath, stat, readdir } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
+import { approvals, placeOf, unreachableFolder } from './approved-folders.ts';
 import { getKey } from './keystore.ts';
+import { uploadReadDirs } from './media-dir.ts';
+import { runtimeProfile } from './runtime-profile.ts';
 import type {
   AgentPathImportRequest,
   AgentPathImportError,
@@ -46,8 +49,18 @@ export function pathAllowedByRoots(roots: readonly string[], path: string): bool
   return roots.some((root) => isPathInside(root, path));
 }
 
-export function authorizedRoots(): readonly string[] {
+export function configuredRoots(): readonly string[] {
   return parseAuthorizedRoots(getKey(AGENT_IMPORT_ROOTS_KEY as never));
+}
+
+/** Whether a path is in the media library or around it. Who imports from there could get the files of every project. */
+export function touchesLibrary(path: string): boolean {
+  return [runtimeProfile().rootDir, ...uploadReadDirs()].some((folder) => isPathInside(folder, path) || isPathInside(path, folder));
+}
+
+/** AGENT_IMPORT_ROOTS, and on a server the folders that its operator approved for the web editor. */
+export function authorizedRoots(): readonly string[] {
+  return [...new Set([...configuredRoots(), ...approvals().map(placeOf).filter((place) => !touchesLibrary(place))])];
 }
 
 /** Whether the explicit allowlist is set. Browser-hosted routes demand it:
@@ -103,10 +116,14 @@ export async function resolveAgentMediaPath(path: string, roots?: readonly strin
   if (!isAbsolute(path) || path.includes('\0')) throw new Error('path must be an absolute local path');
   const approved = roots ?? authorizedRoots();
   if (!roots && !approved.length) return realpath(path);
-  const canonical = await canonicalRoots(approved);
-  const named = [...approved, ...canonical].map((root) => resolve(root));
   // The system would take the ".." of "link/../file" from where the link leads.
   const target = resolve(path);
+  const away = await unreachableFolder(target);
+  if (away !== null) throw Object.assign(new Error(`The server cannot open the folder "${away}". Its disk or NAS may be off.`), { code: 'IMPORT_ROOT_UNREACHABLE' });
+  // Only the approved folder that the path is in is known to answer.
+  const places = approvals().map(placeOf);
+  const canonical = await canonicalRoots(approved.filter((root) => !places.includes(root) || isPathInside(root, target)));
+  const named = [...approved, ...canonical].map((root) => resolve(root));
   if (pathAllowedByRoots(named, target)) {
     try {
       const canonicalPath = await realpath(target);
@@ -171,6 +188,8 @@ interface AgentPathImportOptions extends LocalMediaStorage {
   readonly signal?: AbortSignal;
   /** Receives the path of each unsupported file, and of each duplicate with its content hash. */
   readonly onSkipped?: (path: string, duplicateHash?: string) => void;
+  /** Receives what made a file fail, of which the result only has a text. */
+  readonly onFailure?: (cause: unknown) => void;
 }
 
 /** One-shot import of agent-requested paths. Imported entries return without
@@ -212,6 +231,7 @@ export async function importAgentPaths(
         imported.push(result.prepared.file);
         knownHashes.add(result.prepared.file.contentHash);
       } else if (result.status === 'retry') {
+        options.onFailure?.(lastError);
         errors.push({
           path: candidate.path,
           code: 'IMPORT_FAILED_RETRYABLE',
@@ -228,6 +248,7 @@ export async function importAgentPaths(
       }
     } catch (error) {
       signal.throwIfAborted();
+      options.onFailure?.(error);
       errors.push({ path: candidate.path, error: error instanceof Error ? error.message : String(error) });
     }
   }

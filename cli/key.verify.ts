@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { SCOPES } from '../server/headless/contract.ts';
-import { principalForToken, type MachineKey } from '../server/headless/machine-keys.ts';
+import { issueMachineKey, principalForToken, type MachineKey } from '../server/headless/machine-keys.ts';
 import { runtimeProfile } from '../server/runtime-profile.ts';
 import { parseCommandLine } from './args.ts';
 import { runKeyCommand } from './commands/key.ts';
@@ -133,6 +133,12 @@ assert.equal(limited.key.expiresAt, undefined);
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), expiresAt: Date.now() - 1 }));
 }
 
+// One that a person made in the web editor. It never works at the address for SSH.
+const { key: own, token: ownToken } = await issueMachineKey({
+  name: 'my laptop', scopes: ['read'], expiresAt: Date.now() + 60_000, account: { userId: 'id-ben', passwordSha256: 'a'.repeat(64) },
+});
+assert.equal(await principalForToken(ownToken), null);
+
 // A damaged record is reported and does not hide the other keys.
 const damagedId = randomUUID();
 writeFileSync(join(FOLDER, `${damagedId}.json`), '{');
@@ -148,7 +154,7 @@ const [list, table, again, unknown] = await Promise.all([
   occ('key', 'revoke', token, '--json'),
 ]);
 const listed = JSON.parse(list.stdout) as Listed[];
-assert.equal(listed.length, 3);
+assert.equal(listed.length, 4);
 assert(list.stderr.includes(damagedId));
 const byId = new Map(listed.map((key) => [key.id, key]));
 assert.deepEqual(
@@ -160,6 +166,8 @@ const TWELVE_HOURS = 12 * 60 * 60 * 1000;
 assert(expiresAt >= before + TWELVE_HOURS && expiresAt <= after + TWELVE_HOURS);
 const row = table.stdout.split('\n').find((text) => text.startsWith(limited.key.id));
 assert(row?.includes('reviewer') && row.includes(project.id) && row.endsWith('revoked'), table.stdout);
+assert.match(table.stdout, new RegExp(`^${own.id} +my laptop +web `, 'm'));
+assert.match(row!, / reviewer +ssh /);
 for (const { token: secret } of [limited, everything, { token }]) {
   assert(!`${table.stdout}${JSON.stringify(listed)}`.includes(secret.split('.')[2]!));
 }
@@ -173,5 +181,5 @@ assert(!unknown.stderr.includes(token));
 await refused(['revoke', cutter.id, everything.key.id], /one key at a time/);
 assert(await principalForToken(token), 'a refused revoke changes nothing');
 
-assert.equal(readdirSync(FOLDER).length, 4, 'three keys and the damaged record');
+assert.equal(readdirSync(FOLDER).length, 5, 'four keys and the damaged record');
 console.log('cli key.verify: ok');

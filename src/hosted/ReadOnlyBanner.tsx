@@ -23,6 +23,7 @@ function textOf(notice: Notice, t: Translate): string {
       ? t('登录已失效。你的改动保存在此浏览器中，重新登录后会继续保存。')
       : t('登录已失效。请重新登录后继续。');
     case 'no-access': return t('你已无法访问此工程。');
+    case 'deleted': return t('此工程已被删除。');
     case 'refused': return t('服务器未保存你的改动：{reason}', { reason: notice.message });
   }
 }
@@ -40,7 +41,7 @@ export function ReadOnlyBanner({ notice }: { notice: Notice }) {
       {notice.kind === 'logged-out' && (
         <NoteButton onClick={() => void goToLogin()}>{t('重新登录')}</NoteButton>
       )}
-      {notice.kind === 'no-access' && (
+      {(notice.kind === 'no-access' || notice.kind === 'deleted') && (
         <NoteButton onClick={() => navigateTo('#/')}>{t('返回工程列表')}</NoteButton>
       )}
     </Note>

@@ -184,7 +184,10 @@ async function requestHttp(request: ProjectStoreRequest): Promise<ProjectStoreRe
       init = postJson(init, headers, request);
       break;
   }
-  const response = await fetch(`${API_PATH}${path}`, init);
+  return answerOf(await fetch(`${API_PATH}${path}`, init)) as Promise<ProjectStoreResponse>;
+}
+
+async function answerOf(response: Response): Promise<unknown> {
   if (!response.ok) {
     let details: { error?: string; code?: string; run?: unknown } = {};
     try {
@@ -202,7 +205,13 @@ async function requestHttp(request: ProjectStoreRequest): Promise<ProjectStoreRe
       run: details.run,
     });
   }
-  return response.json() as Promise<ProjectStoreResponse>;
+  return response.json();
+}
+
+/** The keys that the person has in the library of a server, without those of projects. */
+export async function requestOwnKeys(): Promise<string[]> {
+  const { keys } = await answerOf(await fetch(`${API_PATH}/keys`, { cache: 'no-store', headers: hostedHeaders() })) as { readonly keys: string[] };
+  return keys;
 }
 
 export async function requestProjectStore(

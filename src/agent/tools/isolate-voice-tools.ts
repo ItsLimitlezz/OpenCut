@@ -2,6 +2,7 @@ export { ISOLATE_VOICE_TOOL_SCHEMAS, ISOLATE_VOICE_TOOL_NAMES } from './schemas/
 // isolate_voice — generate, attach, or clear a speech-isolation track.
 import type { AgentContext } from '../context';
 import type { MediaAsset, TimelineItem } from '../../editor/types';
+import { onOwnMachine } from '../../hosted/availability';
 import { isolateVoiceOnSrc } from '../../audio/isolateVoice';
 import { captureTimelineItemSource, validateTimelineItemSourceResult } from '../../editor/mediaSourceRevision';
 
@@ -169,7 +170,9 @@ export async function execIsolateVoiceTool(
     const msg = err instanceof Error ? err.message : 'isolate_voice 请求失败';
     return {
       error: msg,
-      hint: /503|ffmpeg|spawn/i.test(msg)
+      hint: !onOwnMachine()
+        ? 'The server does this with ffmpeg. Try again, or clean the audio in another program and import it again.'
+        : /503|ffmpeg|spawn/i.test(msg)
         ? '本机 ffmpeg 不可用；可外部降噪后重新导入，或安装 ffmpeg。'
         : '确认 dev server 已挂载 /api/isolate-voice，且源文件在 /media/uploads。',
     };

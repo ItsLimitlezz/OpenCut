@@ -4,16 +4,17 @@
 import type { ServerResponse } from 'node:http';
 import type { ProjectStoreRequest, ProjectStoreResponse } from '../../shared/project-store-transport.ts';
 import { isProjectStoreRequest, projectIdFromProjectStoreKey } from '../../shared/project-store-validation.ts';
-import { purgeRunRecoveryForProject, purgeRunRecoveryOtherGenerations } from '../agent-runs/run-recovery-runtime.ts';
+import { purgeRunRecoveryOtherGenerations } from '../agent-runs/run-recovery-runtime.ts';
 import { listExternalProjects } from '../external-agent/projects.ts';
 import { ApiError, type Scope } from '../headless/contract.ts';
 import { AgentSessionClearBlockedError } from '../plugins/project-store-agent-session.ts';
-import { getStoredEntry, withAtomicProjectStore } from '../plugins/project-store.ts';
+import { getStoredEntry, getStoredKeys, withAtomicProjectStore } from '../plugins/project-store.ts';
 import { sendProjectStoreJson } from '../project-store-http-routes.ts';
 import { executeProjectStoreRequest } from '../project-store-transport.ts';
 import { hybridSearch } from '../storage/hybrid-search.ts';
 import { searchContent } from '../storage/fulltext-search.ts';
 import { ROLE_SCOPES, type WebCall, type WebUser } from './contract.ts';
+import { purgeFor } from './trash.ts';
 
 const PREFIX = '/api/project-store';
 const NOT_FOUND = { found: false } as const;
@@ -54,11 +55,9 @@ function requireProject({ accounts, session }: WebCall, projectId: string, scope
 }
 
 /** For writes: something stored for a project that is gone would stay forever. */
-async function requireExisting(call: WebCall, projectId: string, scope: Scope): Promise<{ readonly isTrashed: boolean }> {
+async function requireExisting(call: WebCall, projectId: string, scope: Scope): Promise<void> {
   requireProject(call, projectId, scope);
-  const project = (await listExternalProjects(true)).find(({ id }) => id === projectId);
-  if (!project) throw new ApiError('not_found', `No project ${projectId}.`);
-  return { isTrashed: project.deletedAt !== undefined };
+  if (!(await listExternalProjects(true)).some(({ id }) => id === projectId)) throw new ApiError('not_found', `No project ${projectId}.`);
 }
 
 type Kind =
@@ -96,6 +95,9 @@ async function readOwn({ user, projectId, key }: { user: WebUser; projectId: str
   const generation = /^agent-session-\w+:[^:]+:(.+)$/.exec(key)?.[1];
   return { found: true, value: generation ? { ...entry.value as object, sessionGeneration: generation } : entry.value };
 }
+
+/** Of what belongs to a person and to no project, such as their product library. */
+const personPrefix = (user: WebUser) => `web-user:${user.id}:`;
 
 type Entry = Readonly<Record<string, unknown>>;
 /** One from another version may have none of these, and is then only the same as an equal one. */
@@ -137,7 +139,7 @@ async function handleEntry(
   }
   const projectId = projectIdFromProjectStoreKey(key);
   if (projectId === undefined) {
-    const own = { ...request, key: `web-user:${user.id}:${key}` };
+    const own = { ...request, key: `${personPrefix(user)}${key}` };
     if (!isProjectStoreRequest(own)) throw new ApiError('invalid_request', 'This key is too long.');
     return executeProjectStoreRequest(own);
   }
@@ -176,16 +178,6 @@ async function rotate(call: WebCall, request: Extract<ProjectStoreRequest, { ope
   return result;
 }
 
-async function purge(call: WebCall, projectId: string): Promise<unknown> {
-  const { isTrashed } = await requireExisting(call, projectId, 'review');
-  // Somebody may be working in it: from the trash it is gone for them first.
-  if (!isTrashed) throw new ApiError('conflict', 'Move the project to the trash before you delete it for good.');
-  purgeRunRecoveryForProject(projectId);
-  const result = await executeProjectStoreRequest({ operation: 'purge-project', projectId });
-  call.accounts.forgetProject(projectId);
-  return result;
-}
-
 /** The index of the text has everybody's projects, and the chats that the operator had on the machine itself. */
 function search(call: WebCall, path: string): unknown {
   const { url, body = {}, session: { user } } = call;
@@ -207,6 +199,10 @@ async function answer(call: WebCall): Promise<unknown> {
   const path = call.url.pathname.slice(PREFIX.length);
   const { method } = call.req;
   if ((method === 'GET' && path === '/search') || (method === 'POST' && path === '/hybrid-search')) return search(call, path);
+  if (method === 'GET' && path === '/keys') {
+    const prefix = personPrefix(call.session.user);
+    return { keys: (await getStoredKeys(prefix)).map((key) => key.slice(prefix.length)) };
+  }
   const request = requestOf(call, path);
   switch (request?.operation) {
     case 'entry':
@@ -216,7 +212,8 @@ async function answer(call: WebCall): Promise<unknown> {
     case 'agent-session-rotate':
       return rotate(call, request);
     case 'purge-project':
-      return purge(call, request.projectId);
+      await purgeFor(call, request.projectId);
+      return { ok: true };
     case 'agent-runtime-write':
     case 'agent-run-lease':
       requireAdmin(call);

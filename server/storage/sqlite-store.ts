@@ -216,6 +216,12 @@ export async function sqliteReadEntry(key: string): Promise<StoredEntryValue> {
   return row ? { found: true, value: decode(row.v) } : { found: false };
 }
 
+/** The keys that begin with `prefix`. */
+export async function sqliteReadKeys(prefix: string): Promise<string[]> {
+  const rows = requireDatabase().prepare('SELECT k FROM kv WHERE substr(k, 1, ?) = ? ORDER BY k').all([...prefix].length, prefix) as Array<{ k: string }>;
+  return rows.map(({ k }) => k);
+}
+
 /** Single key write (equivalent of writeStoredEntry). */
 export async function sqliteWriteEntry(key: string, value: unknown): Promise<void> {
   sqliteImmediateTransaction((store) => store.writeEntry(key, value));

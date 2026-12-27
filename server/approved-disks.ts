@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 
 /** A NAS that is switched off does not answer at all. */
 const ANSWER_MS = 4000;
+const ANSWER_COUNTS_MS = 3000;
 /** Not a disk: Docker's own, if its files are in an approved folder. They come and go with each container. */
 const NO_DISKS = new Set(['overlay', 'nsfs']);
 
@@ -66,7 +67,7 @@ function remember(paths: readonly string[]): void {
  * reads files, and four such disks all of them. Unlike other questions, a NAS cannot leave "stat -f" to what the
  * machine remembers.
  */
-const answers = (disk: string) => new Promise<boolean>((resolve) => {
+const ask = (disk: string) => new Promise<boolean>((resolve) => {
   const asking = execFile('stat', ['-f', disk], (error) => {
     clearTimeout(late);
     resolve(!error);
@@ -78,7 +79,20 @@ const answers = (disk: string) => new Promise<boolean>((resolve) => {
   }, ANSWER_MS);
 });
 
+/** One question at a time for each disk, and an answer counts for a moment: a player asks for a video piece by piece. */
+const asked = new Map<string, { readonly answer: Promise<boolean>; until: number }>();
+export function answers(disk: string): Promise<boolean> {
+  const last = asked.get(disk);
+  if (last && Date.now() < last.until) return last.answer;
+  const question = { answer: ask(disk), until: Number.POSITIVE_INFINITY };
+  asked.set(disk, question);
+  void question.answer.then((isThere) => { question.until = isThere ? Date.now() + ANSWER_COUNTS_MS : 0; });
+  return question.answer;
+}
+
 export interface Disks {
+  /** Where disks belong or are, those further out first. */
+  readonly all: readonly string[];
   /** Whether a disk belongs exactly there and is not mounted. */
   isMissing(path: string): boolean;
   /** The same, or the disk that is mounted exactly there does not answer. For before anything touches the path. */
@@ -100,6 +114,7 @@ export async function disksBelow(folder: string, expected: readonly string[] = [
   const isOnDemand = (path: string) => typeOf(dirname(path)) === 'autofs';
   const isMissing = (path: string) => belongs.has(path) && !mounted.has(path) && !isOnDemand(path);
   return {
+    all: [...new Set([...belongs, ...mounted])].filter((path) => isBelow(folder, path)).sort((a, b) => a.length - b.length),
     isMissing,
     isAway: async (path) => isMissing(path) || ((mounted.has(path) || isOnDemand(path)) && !await answers(path)),
     typeOf,

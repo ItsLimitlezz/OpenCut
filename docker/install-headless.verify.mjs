@@ -166,6 +166,9 @@ assert.match(caddyfile, /reverse_proxy server:5201\n/);
 const dockerfile = readFileSync(join(ROOT, 'Dockerfile'), 'utf8');
 const [, stage] = dockerfile.split(`FROM headless AS ${server.build.target}\n`);
 assert.match(stage.split('\nFROM ')[0], /TCP-LISTEN:5201\S* TCP:127\.0\.0\.1:5200 & exec occ /);
+// The server starts them when somebody downloads a model or a skill. Node's own image has neither.
+const installed = dockerfile.split('apt-get install -y')[1].split('&& rm')[0].split(/\s+/);
+for (const program of ['curl', 'git']) assert(installed.includes(program), program);
 
 // ── What a server downloads for an update: only layers with new content ──
 const stages = Object.fromEntries(dockerfile.replace(/\\\n/g, ' ').split(/^FROM /m).slice(1).map((text) => {

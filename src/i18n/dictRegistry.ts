@@ -7,6 +7,7 @@
 // the Chinese original, which is also the dictionary key — the same "never go
 // blank" contract locale.ts always had. main.tsx awaits the active locale's
 // dictionary before the first render, so no rendered frame sees the fallback.
+import { hostedPage } from '../hosted/hostedMode';
 import type { Locale } from './locale';
 
 export interface LocaleDicts {
@@ -26,6 +27,19 @@ const EMPTY: Record<string, string> = Object.freeze({});
 const NONE: LocaleDicts = Object.freeze({
   ui: EMPTY, uiFallback: EMPTY, data: EMPTY, dataFallback: EMPTY,
 });
+
+/**
+ * What some texts say instead on the page of a server. "This computer" is not where the server is, nobody
+ * can open a terminal there from a browser, and a text that says so sends people the wrong way.
+ */
+const ON_SERVER: Readonly<Record<Locale, () => Promise<{ readonly default: Record<string, string> }>>> = {
+  zh: () => import('./dict/zh/onServer'),
+  en: () => import('./dict/en/onServer'),
+  it: () => import('./dict/it/onServer'),
+  ru: () => import('./dict/ru/onServer'),
+  ko: () => import('./dict/ko/onServer'),
+  th: () => import('./dict/th/onServer'),
+};
 
 // Replaced, never mutated, so a lookup mid-load sees one consistent snapshot.
 let loaded: Readonly<Partial<Record<Locale, LocaleDicts>>> = {};
@@ -74,6 +88,12 @@ async function fetchDicts(locale: Locale): Promise<LocaleDicts> {
   return { ui: it.IT, uiFallback: en.EN, data: itData.default, dataFallback: enData.default };
 }
 
+async function fetchForPage(locale: Locale): Promise<LocaleDicts> {
+  if (!hostedPage()) return fetchDicts(locale);
+  const [dicts, onServer] = await Promise.all([fetchDicts(locale), ON_SERVER[locale]()]);
+  return { ...dicts, ui: { ...dicts.ui, ...onServer.default } };
+}
+
 /** The dictionaries currently in memory for `locale` (empty until loaded). */
 export function localeDicts(locale: Locale): LocaleDicts {
   return loaded[locale] ?? NONE;
@@ -88,7 +108,7 @@ export function localeDictReady(locale: Locale): boolean {
 export function ensureLocaleDict(locale: Locale): Promise<void> {
   const pending = inFlight.get(locale);
   if (pending) return pending;
-  const task = fetchDicts(locale)
+  const task = fetchForPage(locale)
     .then((dicts) => { loaded = { ...loaded, [locale]: dicts }; })
     .catch(() => {
       // A failed chunk fetch (offline, stale deploy) must not blank the UI —

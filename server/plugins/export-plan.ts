@@ -91,7 +91,7 @@ export function validateVideoParams(
 }
 
 export function exportFilename(name: string | undefined, ext: string): string {
-  const base = sanitizeFileName((name ?? 'export').replace(/\.(?:mp4|webm|mov|mp3|wav)$/i, ''), 'export');
+  const base = sanitizeFileName((name ?? 'export').replace(/\.(?:mp4|webm|mov|mp3|wav|zip)$/i, ''), 'export');
   return `${base}.${ext}`;
 }
 

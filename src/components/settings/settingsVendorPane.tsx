@@ -4,6 +4,7 @@ import { DECISIONS, decisionServices, defaultDecisionModel } from '../../../shar
 import { decisionMark } from '../../../shared/decision-catalog';
 import { useVisibleRefresh } from '../useLiveDirectories';
 import { useState } from 'react';
+import { onOwnMachine } from '../../hosted/availability';
 import { theme, themeAlpha } from '../../theme';
 import { t, useT } from '../../i18n/locale';
 import { errorText, tMessage } from '../../i18n/message';
@@ -338,7 +339,7 @@ export function FieldRow({ field, ctx }: { field: SettingsField; ctx: FieldCtx }
       <span style={fieldHead}>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
           {t(field.label)}
-          {configured && <span style={sourceTag}>{st?.source === 'env' ? '.env.local' : t('本次设置')}</span>}
+          {configured && <span style={sourceTag}>{st?.source !== 'env' ? t('本次设置') : onOwnMachine() ? '.env.local' : t('服务器配置')}</span>}
         </span>
         {clearable && (
           <button type="button" onClick={(e) => { e.preventDefault(); onToggleClear(field); }}

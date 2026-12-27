@@ -11,8 +11,7 @@ import { folderPath } from './mediaPoolFormat';
 import { MediaPoolToolbar, type MediaToolbarMenu } from './MediaPoolToolbar';
 import type { SemanticMatch } from './semantic-search/types';
 import { filterMediaAssets, type MediaSortKey, type MediaTypeFilter } from './mediaPoolFilter';
-import { NetworkImportDialog } from './NetworkImportDialog';
-import { MobileUploadDialog } from './MobileUploadDialog';
+import { MediaSourceDialogs, type MediaSource } from './MediaSourceDialogs';
 import type { MobileUploadRecord } from './mobileUploadApi';
 import { MissingMediaBanner, MusicModelsNotice, RelinkAllDialog } from './MediaPoolOverlays';
 import {
@@ -29,6 +28,7 @@ import { toggleMediaView } from './mediaView';
 import { resolveMediaPoolShortcut } from './mediaPoolShortcutScope';
 import { useMediaPoolFileImport, type ImportMedia } from './useMediaPoolFileImport';
 import type { UseDirectoryImportState } from './useDirectoryImport';
+
 interface MediaPoolPanelProps {
   semanticScopeId: string;
   assets: MediaAsset[];
@@ -41,6 +41,8 @@ interface MediaPoolPanelProps {
   /** Opens the handheld file browser where the desktop opens the system's file picker. */
   onBrowseFiles?: () => void;
   onImportMobile: (record: MobileUploadRecord) => Promise<void>;
+  /** Adds media that the server has made ready. */
+  onIngestAsset: (asset: MediaAsset, durationFps?: number) => void;
   directoryImport: UseDirectoryImportState;
   directoryImportError: string | null;
   onAddAsset: (asset: MediaAsset) => void;
@@ -68,7 +70,7 @@ interface MediaPoolPanelProps {
 
 export function MediaPoolPanel({
   semanticScopeId, assets, folders, fps, usedAssetIds, offlineAssetIds, onAssetLoadError,
-  onImport, onBrowseFiles, onImportMobile, directoryImport, directoryImportError, onAddAsset, onAddAssetsToTimeline, onAddAssetsToChat, onCreateFolder, onRenameFolder,
+  onImport, onBrowseFiles, onImportMobile, onIngestAsset, directoryImport, directoryImportError, onAddAsset, onAddAssetsToTimeline, onAddAssetsToChat, onCreateFolder, onRenameFolder,
   onDeleteFolder, onMoveAssets, onRenameAsset, onRenameAssets, onSetFavorite, onSetAssetsFavorite, onRemoveAsset, onRemoveAssets, onPasteAssets, onRelinkAsset, onAddSolid, onTranscribe,
 }: MediaPoolPanelProps) {
   const t = useT();
@@ -87,12 +89,7 @@ export function MediaPoolPanel({
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [view, setView] = usePersistedState<'grid' | 'list'>('cc.mediaView', 'grid');
   const [menu, setMenu] = useState<MediaToolbarMenu>(null);
-  const {
-    assetId: assetMenu,
-    position: assetMenuPos,
-    open: openAssetMenuAt,
-    close: closeAssetMenu,
-  } = useAssetMenu();
+  const { assetId: assetMenu, position: assetMenuPos, open: openAssetMenuAt, close: closeAssetMenu } = useAssetMenu();
   const [folderMenuId, setFolderMenuId] = useState<string | null>(null);
   const [folderMenuPos, setFolderMenuPos] = useState<AssetMenuPosition | null>(null);
   // Two-step deletion: first click asks for confirmation, reopening the menu resets it
@@ -107,8 +104,7 @@ export function MediaPoolPanel({
   const [assetDeleteState, setAssetDeleteState] = useState<MediaAssetDeleteState | null>(null);
   const [semanticResults, setSemanticResults] = useState<SemanticMatch[] | null>(null);
   const [semanticOpenRequest, setSemanticOpenRequest] = useState(0);
-  const [networkScope, setNetworkScope] = useState<string | null>(null);
-  const [phoneScope, setPhoneScope] = useState<string | null>(null);
+  const [source, setSource] = useState<{ kind: MediaSource; scope: string } | null>(null);
   const { transcriptEntries, viewerAsset, openTranscriptViewer, closeTranscriptViewer, stepViewer } = useTranscriptViewer(assets);
   const {
     missing, missingList, relinkInputRef, directoryInputRef, relinkBusy, relinkMessage,
@@ -355,8 +351,8 @@ export function MediaPoolPanel({
         onPickFolder={canPickDirectory ? () => void pickDirectory(currentFolderId) : undefined}
         onWatchFolder={canWatchDirectory ? () => void startWatch() : undefined} onStopWatch={() => void stopWatch()}
         watchingFolder={activeWatch?.directoryName ?? null} watchBusy={watchBusy}
-        onNetworkImport={(restoreFocus) => { modalFocus.remember(restoreFocus); setNetworkScope(semanticScopeId); }}
-        onMobileUpload={(restoreFocus) => { modalFocus.remember(restoreFocus); setPhoneScope(semanticScopeId); }}
+        onNetworkImport={(restoreFocus) => { modalFocus.remember(restoreFocus); setSource({ kind: 'network', scope: semanticScopeId }); }}
+        onMobileUpload={(restoreFocus) => { modalFocus.remember(restoreFocus); setSource({ kind: 'phone', scope: semanticScopeId }); }}
         onAddSolid={() => onAddSolid?.()}
         onCreateFolder={createFolder}
         onViewChange={() => setView(toggleMediaView)}
@@ -442,7 +438,7 @@ export function MediaPoolPanel({
           currentFolderId, view, sort, type, setPosition: setBlankMenuPos,
           paste: onPasteAssets, setSelected,
           openSemanticSearch: () => setSemanticOpenRequest((value) => value + 1),
-          openMobileUpload: () => setPhoneScope(semanticScopeId),
+          openMobileUpload: () => setSource({ kind: 'phone', scope: semanticScopeId }),
           browseFiles, createFolder: () => createFolder(() => undefined),
           setView, setSort, setType,
         }}
@@ -478,13 +474,12 @@ export function MediaPoolPanel({
         onPickFolder={relinkFromFolder}
         onRelink={startRelink}
       />
-      {networkScope === semanticScopeId && <NetworkImportDialog
-        close={() => { setNetworkScope(null); modalFocus.restore(); }}
-        pick={(files) => void pickFiles(files, currentFolderId, true)}
-        directory={canPickDirectory ? () => void pickDirectory(currentFolderId, true) : undefined}
-        receive={(file) => void pickFiles([file], currentFolderId)}
-      />}
-      {phoneScope === semanticScopeId && <MobileUploadDialog onClose={() => { setPhoneScope(null); modalFocus.restore(); }} onImport={onImportMobile} />}
+      <MediaSourceDialogs
+        open={source?.scope === semanticScopeId ? source.kind : null} onClose={() => { setSource(null); modalFocus.restore(); }}
+        assets={assets} fps={fps} folderId={currentFolderId} setError={setError}
+        onCreateFolder={onCreateFolder} onIngestAsset={onIngestAsset} onImportMobile={onImportMobile} pickFiles={(files, copy) => void pickFiles(files, currentFolderId, copy)}
+        pickDirectory={canPickDirectory ? () => void pickDirectory(currentFolderId, true) : undefined}
+      />
     </div>
   );
 }

@@ -3,7 +3,7 @@
 // what must not happen here: the browser may belong to several people, and hold an older library.
 import type { SharedKvBackend } from '../persist/sharedKvLocal';
 import { requestEntry, requestMutation } from '../persist/sharedKvRequests';
-import { requestProjectStore } from '../persist/projectStoreTransport';
+import { requestOwnKeys, requestProjectStore } from '../persist/projectStoreTransport';
 
 /** Lists that other windows add to as well: the server applies only what changed since this window knew them. */
 const LISTS = /^(?:jobs|review):/;
@@ -20,8 +20,8 @@ export const hostedKv: SharedKvBackend = {
     if (LISTS.test(key)) known.set(key, value);
   },
   delete: async (key) => { await requestProjectStore({ operation: 'delete', key }); },
-  // The server lists no keys. Only the clean-up of old agent results asks, and it leaves them then.
-  keys: async () => [],
+  // Of the person only, such as their products. What belongs to a project is not in the list.
+  keys: requestOwnKeys,
   writeAgentRuntime: requestMutation,
   updateAgentRunLease: requestMutation,
 };

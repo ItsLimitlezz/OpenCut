@@ -46,6 +46,64 @@ async function mirrorUpload(
   }
 }
 
+/**
+ * Delete an upload everywhere: the file or the reference in every folder, its copy in the cloud and what was made
+ * for its preview. The original of a reference stays. `isAllowed` decides in the last moment, when nothing else
+ * can write a file with this name any more; null if it says no.
+ */
+async function deleteUpload(name: string, { rollbackToken, isAllowed }: {
+  readonly rollbackToken?: string; readonly isAllowed?: () => Promise<boolean>;
+} = {}) {
+  return enqueueUploadMutation(name, async () => {
+    if (isAllowed && !await isAllowed()) return null;
+    let removed = 0;
+    let derivativesRemoved = 0;
+    let r2Removed = false;
+    const failures: unknown[] = [];
+    for (const directory of uploadReadDirs()) {
+      try {
+        if (rollbackToken) {
+          if (await deleteLocalUploadIfOwned(directory, name, rollbackToken)) removed += 1;
+        } else {
+          try {
+            await unlink(join(directory, name));
+            removed += 1;
+          } catch (error) {
+            if (fileErrorCode(error) !== 'ENOENT') throw error;
+          }
+          if (await deleteMediaReference(directory, name)) removed += 1;
+          await clearUploadOwner(directory, name);
+        }
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    try {
+      r2Removed = await deleteUploadObject(name, rollbackToken);
+    } catch (error) {
+      failures.push(error);
+    }
+    if (!rollbackToken || removed > 0 || r2Removed) {
+      try {
+        derivativesRemoved = await deleteMediaPreviewDerivatives(name);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length) {
+      const detail = failures.map((error) => error instanceof Error ? error.message : String(error)).join('; ');
+      throw new AggregateError(failures, `upload delete incomplete: ${detail}`);
+    }
+    return {
+      ok: true,
+      removed,
+      r2Removed,
+      derivativesRemoved,
+      ownershipMatched: !rollbackToken || removed > 0 || r2Removed,
+    };
+  });
+}
+
 async function handleDeleteUpload(req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -56,53 +114,7 @@ async function handleDeleteUpload(req: IncomingMessage, res: ServerResponse): Pr
       sendError(res, 400, 'invalid rollback token');
       return;
     }
-    const result = await enqueueUploadMutation(name, async () => {
-      let removed = 0;
-      let derivativesRemoved = 0;
-      let r2Removed = false;
-      const failures: unknown[] = [];
-      for (const directory of uploadReadDirs()) {
-        try {
-          if (rollbackToken) {
-            if (await deleteLocalUploadIfOwned(directory, name, rollbackToken)) removed += 1;
-          } else {
-            try {
-              await unlink(join(directory, name));
-              removed += 1;
-            } catch (error) {
-              if (fileErrorCode(error) !== 'ENOENT') throw error;
-            }
-            if (await deleteMediaReference(directory, name)) removed += 1;
-            await clearUploadOwner(directory, name);
-          }
-        } catch (error) {
-          failures.push(error);
-        }
-      }
-      try {
-        r2Removed = await deleteUploadObject(name, rollbackToken);
-      } catch (error) {
-        failures.push(error);
-      }
-      if (!rollbackToken || removed > 0 || r2Removed) {
-        try {
-          derivativesRemoved = await deleteMediaPreviewDerivatives(name);
-        } catch (error) {
-          failures.push(error);
-        }
-      }
-      if (failures.length) {
-        const detail = failures.map((error) => error instanceof Error ? error.message : String(error)).join('; ');
-        throw new AggregateError(failures, `upload delete incomplete: ${detail}`);
-      }
-      return {
-        ok: true,
-        removed,
-        r2Removed,
-        derivativesRemoved,
-        ownershipMatched: !rollbackToken || removed > 0 || r2Removed,
-      };
-    });
+    const result = await deleteUpload(name, { rollbackToken });
     sendJson(res, 200, result);
   } catch (error) {
     sendError(res, 500, error instanceof Error ? error.message : String(error));
@@ -325,6 +337,7 @@ export {
   clearUploadOwner,
   deleteLocalUploadIfIdentity,
   deleteLocalUploadIfOwned,
+  deleteUpload,
   diskUpload,
   fileErrorCode,
   handleDeleteUpload,

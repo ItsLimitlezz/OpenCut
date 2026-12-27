@@ -236,9 +236,19 @@ button, input, select { font: inherit; }
   border:0.5px solid var(--cc-border); border-radius:6px; background:var(--cc-panel-alt); color:var(--cc-text);
   box-shadow:0 8px 28px rgba(var(--cc-shadow-rgb), .35); font:12.5px/1.4 'Hanken Grotesk', system-ui, sans-serif;
 }
+.cc-hosted-connect {
+  display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:8px; padding:13px 14px;
+  border:0.5px solid var(--cc-accent); border-radius:6px; background:var(--cc-panel-alt); color:var(--cc-text);
+}
+.cc-hosted-connect > span { display:flex; flex-wrap:wrap; gap:8px; min-width:0; }
+.cc-hosted-connect > span:nth-child(2) { flex:1 1 220px; flex-direction:column; gap:3px; }
+.cc-hosted-connect strong { color:var(--cc-text-strong); font-size:13.5px; }
+.cc-hosted-connect small { color:var(--cc-text-dim); font-size:11.5px; line-height:1.5; }
+main .cc-hosted-connect { margin:0 0 20px; }
 /* Fingers need more room than a mouse. */
 @media (pointer:coarse) {
   .cc-hosted-touch button, .cc-hosted-touch a { min-width:40px !important; min-height:40px !important; justify-content:center; }
+  .cc-hosted-touch label { min-height:40px; }
   .cc-hosted-avatar { min-width:32px; min-height:32px; }
   .cc-project-actions button { min-width:36px; min-height:36px; }
 }

@@ -3,6 +3,7 @@
 import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import appPackage from '../../package.json' with { type: 'json' };
+import { lookAtApprovedFolders } from '../approved-folders.ts';
 import { purgedProjectIds } from '../external-agent/projects.ts';
 import { isClientStreamAbort, serveDiskFile } from '../media-dir.ts';
 import { bindRequestAbort, contentDisposition } from '../plugins/export-http.ts';
@@ -20,6 +21,7 @@ import { handleHeadlessMcp } from './mcp.ts';
 import { recoverImports, stopImports } from './media-import.ts';
 import { startPreviews, stopPreviews } from './previews.ts';
 import { recoverProposals } from './proposals.ts';
+import { finishPurges } from './purge.ts';
 import { removeRecordsOf, removeUnfinishedRecords } from './records.ts';
 import { OPERATIONS } from './registry.ts';
 import { PROJECT_ID_PATTERN, RECORD_ID_PATTERN } from './schema.ts';
@@ -58,6 +60,7 @@ async function tidy(): Promise<void> {
   await purgedProjectIds().then(async (purged) => {
     await tidyAgentRuns(purged).catch(failed); // First, because it finds its runs by their records.
     await removeRecordsOf(purged);
+    await finishPurges();
   }).catch(failed);
   await removeExpiredUploads().catch(failed);
   await removeStaleRenders();
@@ -70,7 +73,7 @@ async function requirePrincipal(identify: Identify, req: IncomingMessage, res: S
   const { projectId } = Object(args) as { projectId?: unknown };
   const principal = await identify(req, typeof projectId === 'string' ? projectId : undefined);
   if (principal) return principal;
-  res.setHeader('WWW-Authenticate', 'Bearer');
+  if (!res.headersSent) res.setHeader('WWW-Authenticate', 'Bearer');
   throw new ApiError('unauthenticated', 'The key is missing, wrong, expired or revoked. Create one on the server with "occ key create".');
 }
 
@@ -151,7 +154,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
 
     if (path === `${API_PREFIX}/mcp`) {
       requireMethod(req, res, 'POST');
-      return handleHeadlessMcp(req, res, () => requirePrincipal(identify, req, res), dispatcher);
+      return handleHeadlessMcp(req, res, { identify: (args) => requirePrincipal(identify, req, res, args), dispatcher, onCreated });
     }
 
     if (uploadProject && uploadId) {
@@ -203,7 +206,7 @@ export function createHeadlessApi(operations: readonly Operation[] = OPERATIONS)
       try {
         await removeUnfinishedRecords();
         await Promise.all([
-          recoverUploads(), recoverImports(), recoverArtifacts(), recoverJobs(), recoverProposals(), releaseInterruptedEdits(), startPreviews(),
+          lookAtApprovedFolders(), recoverUploads(), recoverImports(), recoverArtifacts(), recoverJobs(), recoverProposals(), releaseInterruptedEdits(), startPreviews(),
         ]);
         startFrames();
         await tidy();

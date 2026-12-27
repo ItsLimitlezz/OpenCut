@@ -107,7 +107,8 @@ await click(ana, 'Account');
 await setScale(ana, 0.8); // Now at once, without loading anything.
 await usesTimeline(0.8);
 assert(seconds(await ana.run(timecode)) > 0, 'still the same page');
-await ana.run('location.reload()');
+await ana.run('window.isOld = true, location.reload()');
+await ana.until('!window.isOld', 'the page again', 60);
 await usesTimeline(0.8);
 // It belongs to her in this browser, not to the server, and the login page is not in a frame.
 await click(ana, 'Account');

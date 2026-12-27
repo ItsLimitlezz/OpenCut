@@ -35,8 +35,16 @@ export interface Accounts {
   roleIn(user: WebUser, projectId: string): ProjectRole | null;
   /** The projects a member was given. An admin has them all, which this does not list. */
   projectsOf(user: WebUser): ReadonlySet<string>;
+  /** The ids of the people who were given this project. */
+  peopleOf(projectId: string): readonly string[];
   /** Whoever creates a project owns it. */
   grantCreated(userId: string, projectId: string): void;
+  /** A digest of the stored password if this is the right one, or null. A key of the account keeps it. */
+  checkPassword(user: WebUser, password: string): Promise<string | null>;
+  /** Whom a key acts for. Null when the account is gone or disabled, or has another password since the key was made. */
+  userOfKey(key: { readonly userId: string; readonly passwordSha256: string }): WebUser | null;
+  /** Also of a disabled account. */
+  personOf(userId: string): Pick<WebUser, 'login' | 'name'> | null;
   /** With the project, its grants go. */
   forgetProject(projectId: string): void;
   close(): void;

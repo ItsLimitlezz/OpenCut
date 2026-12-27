@@ -81,6 +81,10 @@ export interface UseExportWorkflowOptions {
   nleFormat: 'fcp_xml' | 'fcp_xml_resolve';
   includeMg: boolean;
   mgItems: TimelineItem[];
+  /** Of motion graphics that a server renders; the desktop app always makes ProRes 4444. */
+  mgCodec?: 'prores' | 'vp8';
+  /** Let the server check the finished video. The desktop app has its own switch for that. */
+  autoCheck?: boolean;
   onClose: () => void;
 }
 

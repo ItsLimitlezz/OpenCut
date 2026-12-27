@@ -1,5 +1,6 @@
 import { useT } from '../../i18n/locale';
 import { tMessage } from '../../i18n/message';
+import { onOwnMachine } from '../../hosted/availability';
 import { theme } from '../../theme';
 import type { CopilotSettingsController } from './useCopilotSettings';
 import { ValueRow } from './ValueRow';
@@ -11,7 +12,8 @@ function accountState(controller: CopilotSettingsController): AccountState {
   if (controller.loading && !status) return 'loading';
   if (!status) return 'error';
   if (!status.installed) return 'missing';
-  if (!status.supported) return 'unsupported';
+  // Without a version it did not answer in time. Nobody on a server could do anything about an old one.
+  if (!status.supported) return status.version || onOwnMachine() ? 'unsupported' : 'error';
   if (status.authenticated) return 'signed-in';
   if (controller.error) return 'error';
   return 'signed-out';

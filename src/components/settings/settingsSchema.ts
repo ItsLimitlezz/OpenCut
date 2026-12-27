@@ -491,7 +491,7 @@ export function selectOptionLabel(
 export function fieldPlaceholder(field: SettingsField, configured: boolean, stagedClear: boolean): string {
   if (isModelField(field)) {
     if (stagedClear) return t('恢复默认 · 保存后生效');
-    return field.defaultLabel ? t('默认 {name}', { name: t(field.defaultLabel) }) : t('默认');
+    return field.placeholder ? t(field.placeholder) : field.defaultLabel ? t('默认 {name}', { name: t(field.defaultLabel) }) : t('默认');
   }
   if (stagedClear) return t('将清除 · 保存后生效');
   if (configured) return field.placeholder ? t('已自定义 · 留空保持不变') : t('已配置 · 留空保持不变');

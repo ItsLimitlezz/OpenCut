@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CapabilityKey } from '../../agent/capabilities';
 import { currentCaps } from '../../agent/capabilities';
+import { ConnectAgentCard, useNeedsAgent } from '../../hosted/ConnectAgent';
 import { getLocale } from '../../i18n/locale';
 import { LOCAL_ASR_SETTINGS_ROUTE } from '../settings/settingsMediaProviders';
 import {
@@ -51,6 +52,7 @@ export function CapabilityBannerView({ t, missing, needsLocalModel, onOpenSettin
 
 export function CapabilityBanner({ controller }: { controller: ChatPanelController }) {
   const { props, t } = controller;
+  const needsAgent = useNeedsAgent();
   // Undefined until the catalog lands: do not accuse the free path before reading it.
   const [localAsr, setLocalAsr] = useState<TranscriptionAvailability | undefined>(undefined);
   useEffect(() => {
@@ -68,6 +70,7 @@ export function CapabilityBanner({ controller }: { controller: ChatPanelControll
     };
   }, []);
   if (!props.onOpenSettings) return null;
+  if (needsAgent) return <ConnectAgentCard onOpen={props.onOpenSettings} />;
   const caps = currentCaps();
   const transcription: TranscriptionAvailability = caps.transcription
     ? 'ready'

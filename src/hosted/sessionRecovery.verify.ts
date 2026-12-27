@@ -114,6 +114,24 @@ for (const hanging of ['save_project', 'claim_writer']) {
   again.session.close();
 }
 
+// A project that was deleted, for everybody: whoever has it open hears that, and loses nothing.
+for (const isEditing of [true, false]) {
+  const id = newProject();
+  const bob = await windowOf('Bob', id);
+  await server.run('Ada', 'update_project', { projectId: id, trashed: true });
+  if (isEditing) bob.edit('mine');
+  await pass(3_000);
+  const { canEdit, notice, conflict } = bob.session.getState();
+  assert.equal(canEdit, false);
+  assert.deepEqual(conflict, isEditing ? { cause: 'access', isDeleted: true } : null);
+  if (isEditing) {
+    assert.equal(stored(await bob.session.saveAsCopy('Mine')), 'mine');
+    assert.equal(bob.storage.drafts.size, 0);
+  } else assert.deepEqual(notice, { kind: 'deleted' });
+  bob.session.close();
+  await assert.rejects(windowOf('Bob', id));
+}
+
 // Access that comes back, after the trash for example: what waited here is saved, without a question.
 for (const isLate of [false, true]) {
   const id = newProject();
