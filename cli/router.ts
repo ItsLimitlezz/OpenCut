@@ -2,6 +2,7 @@
 // profile override, which is why cli/main.ts imports this module dynamically:
 // server/runtime-profile.ts freezes the active profile when it is first imported,
 // and a static import chain from main.ts would freeze it too early.
+// `backup`, `user` and `where` are in cli/library-router.ts.
 import { flagBoolean, type CommandLine } from './args.ts';
 import { loadServiceToken } from './service-token.ts';
 import { seedKeystore } from '../server/keystore.ts';
@@ -16,7 +17,6 @@ import { runProjectCommand } from './commands/project.ts';
 import { runRenderCommand } from './commands/render.ts';
 import { runTimelineCommand } from './commands/timeline.ts';
 import { runToolsCommand } from './commands/tools.ts';
-import { runWhereCommand } from './commands/where.ts';
 import { subLine } from './commands/common.ts';
 
 export async function runCommand(commandLine: CommandLine): Promise<void> {
@@ -44,14 +44,6 @@ export async function runCommand(commandLine: CommandLine): Promise<void> {
       const { runKeyCommand } = await import('./commands/key.ts');
       return runKeyCommand(subLine(commandLine, positionals), json);
     }
-    case 'user': {
-      const { runUserCommand } = await import('./commands/user.ts');
-      return runUserCommand(subLine(commandLine, positionals), json);
-    }
-    case 'backup': {
-      const { runBackupCommand } = await import('./commands/backup.ts');
-      return runBackupCommand(subLine(commandLine, positionals), json);
-    }
     case 'project':
       return runProjectCommand(positionals, commandLine, json);
     case 'timeline':
@@ -74,8 +66,6 @@ export async function runCommand(commandLine: CommandLine): Promise<void> {
       const { runVerifyCommand } = await import('./commands/verify.ts');
       return runVerifyCommand(subLine(commandLine, positionals), json);
     }
-    case 'where':
-      return runWhereCommand(commandLine, json);
     case undefined:
       throw new UsageError('missing command');
     default:

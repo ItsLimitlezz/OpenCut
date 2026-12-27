@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -76,7 +76,13 @@ function machine() {
   git(checkout, 'config', 'remote.origin.url', 'https://github.com/Some/App.git');
   git(checkout, 'config', `url.${origin}.insteadOf`, 'https://github.com/Some/App.git');
   const folder = join(host, 'container/occ-update');
-  const read = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
+  const read = (path) => {
+    try {
+      return readFileSync(path, 'utf8');
+    } catch { // Not there yet, or replaced at this moment.
+      return '';
+    }
+  };
   const state = () => {
     const values = {};
     for (const line of read(join(folder, 'state')).split('\n').filter(Boolean)) {
