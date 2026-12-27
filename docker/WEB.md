@@ -245,7 +245,7 @@ The progress is shown in the editor, where you can also cancel. Keep the project
 
 - **Files from a folder are not copied.** The project only refers to them, so a large film takes no space in the library. Do not move, rename, change or delete them, or they are missing in the project. Only of a video that browsers cannot play does the server also keep a converted copy. If the NAS is off, its media is not there until the NAS is back.
 - **Files from a link are copied** into the library, like an upload.
-- **Everybody in the project sees the media,** also people who are not admins. They do not see the folders themselves, and nothing else in them.
+- **Everybody in the project sees the media,** also people who are not admins. The editor shows them neither the folders nor anything else in them. During an export, though, a program in the project can read other files beside an imported one, and below its folder, if it knows their names. So keep media of a project in a folder of its own, and [share only with people you trust](#share-only-with-people-you-trust).
 - **The agent of the editor** can look for media in approved folders too, and so can [other programs](REMOTE.md) with a key that has the scope `import`. A folder that contains the library itself is not offered to anybody for importing.
 - **Backups** do not have the files of approved folders. Keep a copy of them, or add `--with-originals` to the [backup](HEADLESS.md#backup-and-restore). If they have moved, `media relink` finds them again.
 
