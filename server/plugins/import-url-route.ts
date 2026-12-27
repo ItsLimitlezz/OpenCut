@@ -172,14 +172,19 @@ export function createImportUrlRoute(
     res.once('close', () => gone.abort(new Error('the caller has hung up')));
     const inLines = (req.headers.accept ?? '').includes('application/x-ndjson');
     let last = { phase: '', at: 0 };
+    let later: ReturnType<typeof setTimeout> | undefined;
     const progress = (value: LinkProgress) => {
-      const at = Date.now();
-      if (!inLines || res.destroyed || (value.phase === last.phase && at - last.at < 250)) return;
-      last = { phase: value.phase, at };
+      clearTimeout(later);
+      if (!inLines || res.destroyed) return;
+      const wait = value.phase === last.phase ? last.at + 250 - Date.now() : 0;
+      // Not dropped: when the connection stalls, nothing follows, and the bar would stay at an old value.
+      if (wait > 0) return void (later = setTimeout(progress, wait, value));
+      last = { phase: value.phase, at: Date.now() };
       if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       res.write(`${JSON.stringify({ progress: value } satisfies LinkEvent)}\n`);
     };
     const answer = (status: number, body: unknown) => {
+      clearTimeout(later);
       if (res.destroyed) return;
       if (res.headersSent) res.end(`${JSON.stringify(body)}\n`);
       else sendJson(res, status, body);

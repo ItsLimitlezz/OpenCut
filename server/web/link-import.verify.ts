@@ -22,8 +22,7 @@ let held: ServerResponse | undefined;
 const internet = await startInternet((req, res) => {
   if (req.url === '/part.mp4') {
     held = res.writeHead(200, { 'content-length': 1000 });
-    // Not at once, because progress is only told four times a second, and nothing comes after this.
-    return setTimeout(() => held!.write(Buffer.alloc(500)), 400);
+    return held.write(Buffer.alloc(500));
   }
   if (req.headers['user-agent']?.startsWith('openchatcut')) return res.writeHead(200, { 'content-type': 'text/html' }).end('<html>');
   return res.end(JSON.stringify({ title: 'Film', formats: [{ url: `${site}/part.mp4`, ext: 'mp4', vcodec: 'avc1', acodec: 'mp4a', filesize: 1000 }] }));
