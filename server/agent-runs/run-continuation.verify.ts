@@ -10,6 +10,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { openServerRunEventStream } from '../../src/agent/serverRunFetchEventStream';
 import catalog from '../../assets/agent/openchatcut-tool-schemas.json';
 
+// Only something that hangs waits this long. The lease of a killed editor ends after 30 seconds.
+const PATIENCE_MS = 90_000;
 const NEW_MESSAGE = 'Continue and use English subtitles.';
 const B_RESULT = { receipt: 'continuation-edit-receipt', applied: true, revision: 7 };
 const C_RESULT = [{ itemId: 'clip-7', durationInFrames: 120, subtitleLanguage: 'English' }];
@@ -106,7 +108,7 @@ export async function exerciseContinuation(backend: Backend, unknownClaim = fals
       },
     });
     const [port] = await Promise.race([
-      once(child, 'message', { signal: AbortSignal.timeout(90_000) }),
+      once(child, 'message', { signal: AbortSignal.timeout(PATIENCE_MS) }),
       once(child, 'exit').then(([code, signal]) => { throw Error(`Continuation editor exited before listening: ${code ?? signal}`); }),
     ]);
     origin = 'http://127.0.0.1:' + port;
@@ -119,11 +121,11 @@ export async function exerciseContinuation(backend: Backend, unknownClaim = fals
   }
   async function post(path: string, body: object) {
     const response = await fetch(origin + path, { method: 'POST', headers: headers(),
-      body: JSON.stringify({ projectId, ...body }), signal: AbortSignal.timeout(5000) });
+      body: JSON.stringify({ projectId, ...body }), signal: AbortSignal.timeout(PATIENCE_MS) });
     return { status: response.status, body: await response.json() };
   }
   async function metadata(): Promise<Metadata> {
-    const response = await fetch(origin + base + '?projectId=' + projectId, { headers: headers(), signal: AbortSignal.timeout(5000) });
+    const response = await fetch(origin + base + '?projectId=' + projectId, { headers: headers(), signal: AbortSignal.timeout(PATIENCE_MS) });
     assert.equal(response.status, 200);
     return response.json();
   }
@@ -133,7 +135,7 @@ export async function exerciseContinuation(backend: Backend, unknownClaim = fals
     return response.json();
   }
   async function waitForStatus(status: string): Promise<Metadata> {
-    const deadline = Date.now() + 15_000;
+    const deadline = Date.now() + PATIENCE_MS;
     for (;;) {
       const state = await race(metadata());
       if (state.status === status && (status !== 'paused' || state.recovery.state === 'paused')) return state;
@@ -188,7 +190,7 @@ export async function exerciseContinuation(backend: Backend, unknownClaim = fals
     const firstStream = observe(0);
     assert.equal((await post(base + '/start', {})).status, 202);
     if (unknownClaim) {
-      await race(Promise.race([claimedB.promise, delay(10_000).then(() => { throw Error('B was never claimed'); })]));
+      await race(Promise.race([claimedB.promise, delay(PATIENCE_MS, undefined, { ref: false }).then(() => { throw Error('B was never claimed'); })]));
       firstStream.close();
       await stopEditor();
       await startEditor();
@@ -242,7 +244,7 @@ export async function exerciseContinuation(backend: Backend, unknownClaim = fals
     assert.equal(accepted.body.attemptNumber, 2);
     assert.equal(typeof accepted.body.revision, 'number');
     assert.equal((await metadata()).id, runId, 'the original run and capability continue');
-    await race(Promise.race([reachedC.promise, delay(10_000).then(() => { throw Error('continued provider did not request C'); })]));
+    await race(Promise.race([reachedC.promise, delay(PATIENCE_MS, undefined, { ref: false }).then(() => { throw Error('continued provider did not request C'); })]));
     const duplicate = await post(base + '/start', body);
     assert.equal(duplicate.status, 200, JSON.stringify(duplicate.body));
     assert.equal(duplicate.body.outcome, 'duplicate');

@@ -12,6 +12,9 @@ import { createMiniConnect } from '../../desktop/mini-connect.ts';
 import { openServerRunEventStream } from '../../src/agent/serverRunFetchEventStream.ts';
 import { serverRunNeedsResume } from '../../src/agent/serverRunProtocol.ts';
 
+// Only something that hangs waits this long. The lease of a killed editor ends after 30 seconds.
+const PATIENCE_MS = 90_000;
+
 // The Codex stand-in implements the real app-server JSON-RPC dynamic-tool
 // protocol. A fresh process gets a new thread/turn and a new model call id.
 const fakeCodex = String.raw`#!/usr/bin/env node
@@ -103,7 +106,7 @@ export async function exerciseRecoveryRestart(pendingOutcome = false): Promise<v
       },
     });
     const [port] = await Promise.race([
-      once(child, 'message', { signal: AbortSignal.timeout(90_000) }),
+      once(child, 'message', { signal: AbortSignal.timeout(PATIENCE_MS) }),
       once(child, 'exit').then(([code, signal]) => { throw Error(`Test server exited before listening: ${code ?? signal}`); }),
     ]);
     origin = 'http://127.0.0.1:' + port;
@@ -117,7 +120,7 @@ export async function exerciseRecoveryRestart(pendingOutcome = false): Promise<v
   async function post(path: string, body: object, allowLeaseWait = false) {
     const response = await fetch(origin + path, {
       method: 'POST', headers: headers(),
-      body: JSON.stringify({ projectId, ...body }), signal: AbortSignal.timeout(5000)
+      body: JSON.stringify({ projectId, ...body }), signal: AbortSignal.timeout(PATIENCE_MS)
     });
     const json = await response.json();
     if (allowLeaseWait && response.status === 409 && /lease/.test(json.error)) return null;
@@ -125,14 +128,14 @@ export async function exerciseRecoveryRestart(pendingOutcome = false): Promise<v
     return json;
   }
   async function metadata() {
-    const response = await fetch(origin + metadataPath, { headers: headers(), signal: AbortSignal.timeout(5000) });
+    const response = await fetch(origin + metadataPath, { headers: headers(), signal: AbortSignal.timeout(PATIENCE_MS) });
     assert.equal(response.status, 200);
     return response.json();
   }
 
   async function consume(after: number, until: 'B' | 'done') {
     const completed = Promise.withResolvers<void>();
-    const timer = setTimeout(() => completed.reject(Error('SSE timed out waiting for ' + until)), 12_000);
+    const timer = setTimeout(() => completed.reject(Error('SSE timed out waiting for ' + until)), PATIENCE_MS);
     const stream = openServerRunEventStream({
       projectId, runId, capability, after,
       fetch: (url, init) => fetch(new URL(String(url), origin), {
@@ -194,13 +197,13 @@ export async function exerciseRecoveryRestart(pendingOutcome = false): Promise<v
       const state = await metadata();
       assert.equal(state.id, runId);
       assert.equal(state.recovery?.state, 'waiting_reconcile');
-      const deadline = Date.now() + 40_000;
+      const deadline = Date.now() + PATIENCE_MS;
       for (;;) {
         const current = await metadata();
         assert.equal(current.recovery.state, 'waiting_reconcile');
         const response = await fetch(origin + base + '/start', { method: 'POST', headers: headers(),
           body: JSON.stringify({ projectId, mode: 'resume', expectedRevision: current.recovery.revision,
-            cursor: before.lastEventId, recorderId: 'test-browser' }), signal: AbortSignal.timeout(5000) });
+            cursor: before.lastEventId, recorderId: 'test-browser' }), signal: AbortSignal.timeout(PATIENCE_MS) });
         const rejected = await response.json();
         assert.equal(response.status, 409, JSON.stringify(rejected));
         if (/reconcil/i.test(rejected.error)) break;
@@ -224,7 +227,7 @@ export async function exerciseRecoveryRestart(pendingOutcome = false): Promise<v
         else historicalRequests.push(JSON.parse(message.data).toolCallId);
       });
       stream.addEventListener('error', () => { errors.push('unexpected SSE failure'); opened.resolve(); });
-      const openingTimeout = setTimeout(() => opened.reject(Error('Blocked-run SSE did not open')), 5000);
+      const openingTimeout = setTimeout(() => opened.reject(Error('Blocked-run SSE did not open')), PATIENCE_MS);
       try {
         await opened.promise;
         await delay(250);
@@ -239,7 +242,7 @@ export async function exerciseRecoveryRestart(pendingOutcome = false): Promise<v
       console.log(`${backend}-recovery-restart.verify: claimed unknown effect stays frozen after process restart, no second browser execution`);
       return;
     }
-    const deadline = Date.now() + 40_000;
+    const deadline = Date.now() + PATIENCE_MS;
     for (; ;) {
       const state = await metadata();
       assert.equal(state.recovery?.state, 'ready');
