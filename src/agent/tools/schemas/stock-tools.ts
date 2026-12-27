@@ -1,3 +1,4 @@
+import { LINK_QUALITIES } from '../../../../shared/link-import';
 import type { AgentToolSchema } from '../../tool-schema';
 
 const MEDIA_TYPE_ENUM = ['audio', 'gif', 'image', 'svg', 'video'] as const;
@@ -10,6 +11,7 @@ export const STOCK_TOOL_SCHEMAS: AgentToolSchema[] = [
     name: 'download_media',
     description: [
       'Download a media file from a public URL into the project media pool.',
+      'Also takes the page of one video (YouTube and many other sites) and downloads that video with yt-dlp: its title becomes the name and the page is kept as sourcePage. Only for videos the user owns or is allowed to use. Pages that need a login, playlists and live streams fail with the reason. When the error says that yt-dlp is too old, ask the user to update it in the import dialog.',
       'Accepts a single url or array of urls. Type inferred from extension / Content-Type; pass type to override.',
       'Local-dev: server fetches bytes into /media/uploads (S3 stand-in). Returns { failed, succeeded, results } like push_asset.',
       'Serial: URLs download one at a time and each gets its own row. An unreachable host is a failed row, never a remote fallback.',
@@ -24,7 +26,12 @@ export const STOCK_TOOL_SCHEMAS: AgentToolSchema[] = [
             { type: 'string', format: 'uri' },
             { type: 'array', items: { type: 'string', format: 'uri' } },
           ],
-          description: 'HTTP(S) URL or array of URLs.',
+          description: 'HTTP(S) URL or array of URLs, of media files or of pages with one video each.',
+        },
+        quality: {
+          type: 'string',
+          enum: [...LINK_QUALITIES],
+          description: 'For the page of a video only: best, 1080p (default; needs no conversion on most sites), 720p, or audio for only the sound.',
         },
         name: {
           type: 'string',
@@ -47,7 +54,7 @@ export const STOCK_TOOL_SCHEMAS: AgentToolSchema[] = [
     name: 'push_asset',
     description: [
       'Register a public http(s) media URL as a project asset.',
-      'filePath = public URL (string or array). Local-dev downloads into /media/uploads when possible.',
+      'filePath = public URL (string or array); the page of a video works as in download_media. Local-dev downloads into /media/uploads when possible.',
       'type may be motion-graphic (with duration / durationInFrames / properties). effect/transition types are not pool media here.',
       'Do NOT pass local filesystem paths. Returns { failed, succeeded, results: [{ assetId, name, type, success } | { error, success:false }] }.',
     ].join(' '),

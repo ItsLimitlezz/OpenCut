@@ -15,8 +15,12 @@ if (!role) {
   process.exit();
 }
 
-registerHooks({ load: (url, context, next) => (
-  url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context)) });
+/** Without a page to look at: styles, and the panels of the library, which need Vite. */
+const LEFT_OUT: Record<string, string> = { '.css': '', '/library/LibraryPanel.tsx': 'export const LibraryPanel = () => null;' };
+registerHooks({ load: (url, context, next) => {
+  const source = Object.entries(LEFT_OUT).find(([end]) => url.endsWith(end))?.[1];
+  return source === undefined ? next(url, context) : { format: 'module', source, shortCircuit: true };
+} });
 // Some stores are only made for the browser. Here everything is drawn once, so what they hold now will do.
 const react = createRequire(import.meta.url)('react') as typeof import('react');
 const { useSyncExternalStore } = react;
@@ -85,6 +89,18 @@ offers(menu, 'Agent', own || isAdmin);
 offers(menu, '设置', own || isAdmin);
 offers(menu, '生成任务', own || isAdmin);
 offers(menu, '导出历史', true);
+
+// Links are downloaded by the server, which does that for its admins only. Drives are those of this computer.
+const { LibrarySheet } = await import('../handheld/sheets/LibrarySheet');
+const mediaSheet = buttons(createElement(LibrarySheet, {
+  panel: {}, sheets: { sheet: 'media', libraryTab: '我的素材', libraryMounted: true, setLibraryTab() {}, close() {} },
+} as unknown as Parameters<typeof LibrarySheet>[0]));
+offers(mediaSheet, '从链接导入', own || isAdmin);
+const { NetworkImportDialog } = await import('../media/NetworkImportDialog');
+const dialog = (pick?: () => void) => buttons(createElement(NetworkImportDialog, { close() {}, receive() {}, importRecord: nothing, pick }));
+offers(dialog(), '继续', true);
+offers(dialog(), '选择文件', false);
+offers(dialog(() => undefined), '选择文件', true);
 
 const { TranscriptPanel } = await import('../transcript/TranscriptPanel');
 const clip = { id: 'c1', kind: 'audio', track: 'track_a1', name: 'Voice', src: '/media/uploads/a.wav', startFrame: 0, durationInFrames: 90 };

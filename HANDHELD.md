@@ -126,7 +126,8 @@ server and projects on the device stay apart.
 
 1. On the project list, choose **New Project**.
 2. Open **Media**, choose **Browse files**, open a folder and select your videos. Then
-   choose **Import and add to timeline**.
+   choose **Import and add to timeline**. For a video from a web page, press **Link** instead
+   and paste its address.
 3. Move the playhead to where you want to cut: with the left stick or, on touch, by
    dragging the timeline. **LB** and **RB**, or the frame buttons, move it by one frame.
 4. Press **Y** or tap **Split**.

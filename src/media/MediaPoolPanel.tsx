@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useMusicAnalysisCards } from '../audio/intelligence/useMusicAnalysisCards';
 import { HostedUploadStatus } from '../hosted/HostedUploadStatus';
-import { mayUseProviders } from '../hosted/availability';
+import { mayUseProviders, onOwnMachine } from '../hosted/availability';
 import { useT } from '../i18n/locale';
 import { tMessage } from '../i18n/message';
 import type { MediaAsset, MediaAssetRelinkPatch, MediaFolder } from '../editor/types';
@@ -490,9 +490,9 @@ export function MediaPoolPanel({
       />
       {networkScope === semanticScopeId && <NetworkImportDialog
         close={() => { setNetworkScope(null); modalFocus.restore(); }}
-        pick={(files) => void pickFiles(files, currentFolderId, true)}
+        pick={onOwnMachine() ? (files) => void pickFiles(files, currentFolderId, true) : undefined}
         directory={canPickDirectory ? () => void pickDirectory(currentFolderId, true) : undefined}
-        receive={(file) => void pickFiles([file], currentFolderId)}
+        receive={(file) => void pickFiles([file], currentFolderId)} importRecord={(record) => onImportMobile({ ...record, folderId: currentFolderId })}
       />}
       {phoneScope === semanticScopeId && <MobileUploadDialog onClose={() => { setPhoneScope(null); modalFocus.restore(); }} onImport={onImportMobile} />}
     </div>

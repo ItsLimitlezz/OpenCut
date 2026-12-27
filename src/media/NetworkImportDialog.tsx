@@ -1,70 +1,46 @@
-import { useEffect, useRef, useState } from 'react';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useEffect, useRef } from 'react';
+import { useDialogKeyboard } from '../hosted/dialogKeyboard';
 import { useT } from '../i18n/locale';
 import { Icon } from '../components/icons';
-import { downloadCloudMedia } from './cloudMedia';
+import { LinkImportForm } from './LinkImportForm';
+import { useLinkImport, type LinkImportTargets } from './useLinkImport';
 import './mobile-upload.css';
 import './network-import.css';
 
-interface Props {
-  close: () => void;
-  pick: (files: File[]) => void;
+interface Props extends LinkImportTargets {
+  /** Files on a mounted drive. Without it, as on the page of a server, only links are offered. */
+  pick?: (files: File[]) => void;
   directory?: () => void;
-  receive: (file: File) => void;
 }
 
-export function NetworkImportDialog({ close, pick, directory, receive }: Props) {
+export function NetworkImportDialog({ close, pick, directory, receive, importRecord }: Props) {
   const t = useT();
-  const [url, setUrl] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const link = useLinkImport({ receive, importRecord, close });
   const input = useRef<HTMLInputElement>(null);
-  const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
-  const cancel = () => { active.current?.abort(); close(); };
-  useEscapeKey(cancel);
-  const download = async () => {
-    if (active.current || !url.trim()) return;
-    const controller = new AbortController();
-    active.current = controller;
-    setBusy(true);
-    setError(false);
-    try {
-      const file = await downloadCloudMedia(url, controller.signal);
-      if (controller.signal.aborted) return;
-      receive(file);
-      close();
-    } catch {
-      if (!controller.signal.aborted) setError(true);
-    } finally {
-      active.current = null;
-      setBusy(false);
-    }
-  };
-  return <div className="cc-modal-backdrop" role="dialog" aria-modal="true" aria-label={t('NAS、SMB 与云盘')} onClick={cancel}>
-    <div className="cc-mobile-upload-dialog" onClick={(event) => event.stopPropagation()}>
-      <header><strong>{t('NAS、SMB 与云盘')}</strong>
-        <button type="button" onClick={cancel} aria-label={t('关闭')}><Icon name="x" size={18} /></button>
+  // Escape first stops what runs, so that a download is not lost together with the choices that led to it.
+  const dialog = useDialogKeyboard(() => (link.canStop ? link.stop() : close()));
+  useEffect(() => { if (!pick) dialog.current?.querySelector<HTMLInputElement>('input[type=url]')?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, when it opens
+  const title = t(pick ? '链接、NAS、SMB 与云盘' : '从链接导入');
+  return <div className="cc-modal-backdrop" onClick={() => { if (!link.isBusy) close(); }}>
+    <div ref={dialog} className="cc-mobile-upload-dialog cc-hosted-touch" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onClick={(event) => event.stopPropagation()}>
+      <header><strong>{title}</strong>
+        <button type="button" onClick={close} aria-label={t('关闭')}><Icon name="x" size={18} /></button>
       </header>
       <div className="cc-network-import">
-        <p>{t('先在系统中连接 NAS 或 SMB 共享，或将云盘文件同步到本机。然后在文件选择器中找到该位置。')}</p>
-        <div>
-          <input type="file" hidden multiple ref={input} onChange={event => {
-            const files = Array.from(event.target.files ?? []);
-            if (files.length) { pick(files); close(); }
-          }} />
-          <button type="button" autoFocus disabled={busy} onClick={() => input.current?.click()}>{t('选择文件')}</button>
-          {directory && <button type="button" disabled={busy} onClick={() => { directory(); close(); }}>{t('导入文件夹…')}</button>}
-        </div>
-        <form onSubmit={(event) => { event.preventDefault(); void download(); }}>
-          <label htmlFor="cc-cloud-url">{t('云盘媒体直链')}</label>
-          <input id="cc-cloud-url" type="url" placeholder="https://…" autoComplete="off" spellCheck={false}
-            value={url} onChange={event => setUrl(event.target.value)} disabled={busy} />
-          <p>{t('使用允许跨域读取的 HTTPS 媒体直链，单个文件最多 512 MB。')}</p>
-          {error && <p role="alert">{t('无法读取文件。请检查直链、格式和大小，或改从同步文件夹导入。')}</p>}
-          <button type="submit" disabled={busy || !url.trim()}>{busy ? t('正在下载…') : t('下载并导入')}</button>
-        </form>
+        <LinkImportForm link={link} />
+        {pick && !link.page && <section>
+          <p>{t('先在系统中连接 NAS 或 SMB 共享，或将云盘文件同步到本机。然后在文件选择器中找到该位置。')}</p>
+          <div>
+            <button type="button" disabled={link.isBusy} onClick={() => input.current?.click()}>{t('选择文件')}</button>
+            {directory && <button type="button" disabled={link.isBusy} onClick={() => { directory(); close(); }}>{t('导入文件夹…')}</button>}
+          </div>
+        </section>}
       </div>
     </div>
+    {/* Outside the dialog, whose Tab key goes to every input in it. */}
+    {pick && <input type="file" hidden multiple ref={input} onClick={(event) => event.stopPropagation()} onChange={event => {
+      const files = Array.from(event.target.files ?? []);
+      if (files.length) { pick(files); close(); }
+    }} />}
   </div>;
 }

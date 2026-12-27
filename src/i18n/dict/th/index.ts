@@ -22,6 +22,7 @@ import settings from './settings';
 import timeline from './timeline';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
+import linkImport from './linkImport';
 import topbar from './topbar';
 import transcript from './transcript';
 
@@ -29,5 +30,5 @@ export const TH: Record<string, string> = Object.assign(
   {}, hostedSession,
   agentRuns, audio, captions, chat, components, editor, exportPanel, fx, generate,
   handheld, library, media, progress, review, script, settings, timeline, topbar, transcript,
-  localModels, mcpGuide, hostedTransfer, serverConnection,
+  localModels, mcpGuide, hostedTransfer, serverConnection, linkImport,
 );

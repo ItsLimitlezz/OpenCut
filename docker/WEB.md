@@ -151,6 +151,18 @@ If both are equal, letter by letter, choose *Trust this server*. The app remembe
 
 Drafts for JianYing and exports of single motion graphics are only in the desktop app.
 
+### Import from a link
+
+An admin can import a video from its page, for example on YouTube. In the media panel choose *More actions*, then *Import from a link*, and paste the address. On a handheld, press *Link* above the media. The server looks at the page and shows the title, the length and the size. Then choose the best quality, 1080p, 720p or only the sound. The video goes into the media of the open project, with the title as its name. A link to a media file works too, and agents can do the same.
+
+**Only download what you own or are allowed to use.**
+
+- **What works without waiting:** up to 1080p most sites have a file that the editor can use as it is. Better qualities often have to be converted, which takes a while.
+- **What does not work:** pages that need a login, videos with copy protection, lists of several videos, and live streams. The server never logs in anywhere and uses no cookies. Vimeo, for one, asked for a login when this was written. Some sites also take a rented server for a robot and refuse it.
+- **Limits:** a file can be as large as an upload, and a download may take half an hour. Whoever closes the window stops it.
+- **When it stops working:** sites change often, and then the program that reads their pages, [yt-dlp](https://github.com/yt-dlp/yt-dlp), is too old. Press *Update yt-dlp* in the same window. This downloads the newest official release, compares its checksum, and tries whether it starts. If anything is wrong, the server goes on with the one that it had. The new one is kept beside the projects, so it stays after a restart, and an update of the server replaces it only by a newer one. `occ_server doctor` shows which one is in use.
+- **A program of your own:** set `OPENCHATCUT_YTDLP_PATH` in the environment of the container to its path. The button then disappears.
+
 ## Add people
 
 Everybody gets an account of their own:
@@ -294,6 +306,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 | No connection at home | Is the device in the same network, and not in one for guests? Does `hostname -I` still show the number in `.env`? |
 | The desktop app says that the certificate has expired or belongs to another address | Use the address in `.env`, and check the clock of the device. |
 | *Update server* says that I have to run something first | The helper does not run: `systemctl --user status openchatcut-update`, or [start it](#with-a-button-in-the-editor). |
+| An import from a link says that the site did not answer as expected | Press *Update yt-dlp* in the same window, and [try again](#import-from-a-link). |
 | `502` | The service is starting or has stopped. `occ_server status` says what is wrong, and `occ_compose logs --tail 50 server` shows its last messages. |
 | The link to choose a password has expired or was used | `occ_server user reset <login>` prints a new one. |
 | An empty page, or an error about SSL, at another address of the server | The editor answers only at the address in `.env`. Use that one. |
@@ -304,7 +317,7 @@ The address is then `https://192.168.1.20:8443`. If the machine has several addr
 
 Everything goes through [Caddy](https://caddyserver.com), a second container that encrypts the connection. It is the only one that others can reach, and it passes on only what is meant for the editor. The address for machine keys and for the operator stays closed, as without `--web`. Passwords are stored as scrypt hashes, and sessions and links only as checksums.
 
-With `--web` the service itself can reach the internet and your local network, because agents, generation and online media need that. Without it, [it cannot](HEADLESS.md#model-providers).
+With `--web` the service itself can reach the internet and your local network, because agents, generation and online media need that. Without it, [it cannot](HEADLESS.md#model-providers). An [import from a link](#import-from-a-link) only reaches the internet: every connection that it makes is checked, also after a redirect, and one to your own network is refused.
 
 To remove the web editor and keep the service and all projects:
 

@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added / 新增
 
 - The app is now **CTD Edit Studio** by CineTech Digital, with its own icon, colours, typeface and two themes, CTD Night and CTD Paper. Existing projects, settings, commands (`occ`) and MCP connections go on working. / 应用更名为 **CTD Edit Studio**，并采用 CineTech Digital 的图标、配色、字体和日间/夜间主题。现有工程、设置、`occ` 命令和 MCP 连接不受影响。
+- **Import from a link.** Paste the page of a video, such as one on YouTube, where you import media, choose best quality, 1080p, 720p or only the sound, and it lands in the media library with its title and its source. In the editor, on a server (admins only), on a handheld, and for agents through `download_media` and `import_assets`. [yt-dlp](https://github.com/yt-dlp/yt-dlp) does the work: it is in the server image, the desktop app downloads it on first use, and both can update it from the import dialog. Links to media files work as before.
+  **从链接导入** — 在导入素材的位置粘贴视频页面（例如 YouTube）的链接，选择最佳画质、1080p、720p 或仅声音，视频会带着标题和来源进入素材库。支持编辑器、服务器（仅管理员）、掌机布局以及 Agent 的 `download_media` 和 `import_assets`。下载由 yt-dlp 完成：服务器镜像已内置，桌面端首次使用时下载，两者都可以在导入窗口中更新。媒体文件的直链照旧。
 - **AI 审片 (Cut Review)** — 新增内置 `cut-review` 工作流：用画面抽帧、音频试听（`listen_media`）与 `verify_export` 技术 QA，按时间线锚点输出有证据的审片报告，并可把修复落成最小编辑操作。支持可配置抽帧频率/分辨率与切点检查（#317, #318, #319）。
   Built-in `cut-review` workflow: evidence-based review with configurable frame sampling, optional audio listening (`listen_media`), export QA and time-anchored findings; merges the vision/audio tooling from #317–#319.
 - **生成式局部改片** — `submit_video` 新增 `mode: "edit"`：按源素材/片段与时间范围调用 Fal 的 Kling O3 Edit 或 Wan 2.7 Edit，结果作为候选 take 入库，不覆盖原素材。来源信息保留在资产 props 中。

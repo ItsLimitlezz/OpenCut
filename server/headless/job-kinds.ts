@@ -5,6 +5,7 @@ import type { JobLimits } from './job-limits.ts';
 import type { Job, JobError, JobProgress, Outcome, PaidRequest, TaskError } from './job-record.ts';
 import { exportKind } from './kinds/export.ts';
 import { generateVideoKind } from './kinds/generate-video.ts';
+import { importLinkKind } from './kinds/import-link.ts';
 import { transcribeKind } from './kinds/transcribe.ts';
 
 export interface AcceptedJob<Input> {
@@ -63,4 +64,5 @@ export const JOB_KINDS: ReadonlyMap<string, JobKind> = new Map([
   exportKind,
   transcribeKind,
   generateVideoKind,
+  importLinkKind,
 ].map((kind) => [kind.name, kind as unknown as JobKind]));

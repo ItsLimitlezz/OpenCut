@@ -44,6 +44,7 @@ There is also a server without any screen, which you control with commands or an
 ## What it does
 
 - **Timeline.** Video and audio tracks, trim, split, ripple, snapping, keyframes, markers, versions, undo.
+- **Import from a link.** Paste the page of a video, such as one on YouTube, choose the quality, and it lands in your media. Only for videos that you own or may use.
 - **Cut by words.** It transcribes your footage. Delete a sentence, and the cut follows. Remove pauses, and search what was said.
 - **Captions.** Automatic, styled, translated, and exported as SRT.
 - **Picture.** Effects, transitions, LUTs, chroma key, zooms, motion graphics and reframing.
