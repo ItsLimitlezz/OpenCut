@@ -179,7 +179,7 @@ If both are equal, letter by letter, choose *Trust this server*. The app remembe
 2. Move the whole folder to where the program keeps its drafts. The export window shows the usual place. If you changed it in the settings of the program, use that one.
 3. Restart the program and open the draft.
 
-The draft names its media without fixed paths, so the folder may lie anywhere. We could check this only without the programs themselves: tell us if yours shows media as offline, and link it to the folder `assets` in the draft meanwhile. JianYing 6.0 and later encrypts its drafts and may not open this one. Use JianYing 5.9 or older, or CapCut. As in the desktop app, effects, transitions and styles of OpenChatCut are not in a draft.
+The draft names its media without fixed paths, so the folder may lie anywhere. We could check this only without the programs themselves: tell us if yours shows media as offline, and link it to the folder `assets` in the draft meanwhile. JianYing 6.0 and later encrypts its drafts and may not open this one. Use JianYing 5.9 or older, or CapCut. As in the desktop app, effects, transitions and styles of CTD Edit Studio are not in a draft.
 
 **Quality check:** the server looks through a finished video for black or frozen pictures, silence, a wrong size or length, and captions too close to the edge. You see the result in the export window and under *Export History*. It never holds back the file. Turn it off with the switch in the export window; your browser remembers that.
 
@@ -286,7 +286,7 @@ You use your own Claude account, on your own computer. Its use counts there and 
 2. On the same computer, open the editor in a browser. Choose *Connect your own Claude Code* above the project list. In an open project it is in the bar at the top, and on a handheld in the menu.
 3. Choose *New key*. Give it a name, such as "My laptop". Leave the rest as it is if you are not sure. Enter your password for this server, not the one for Claude.
 4. Choose the system of your computer. The page now shows one or two commands. Copy each into a terminal and press Enter. On Windows, use *PowerShell*. If there is a command for the certificate, run it first: Claude Code does not look at what you told your browser in step 5 of this guide.
-5. Close Claude Code, open a new terminal and start it again. Say: "List my OpenChatCut projects".
+5. Close Claude Code, open a new terminal and start it again. Say: "List my CTD Edit Studio projects".
 
 The commands contain the key, and the page shows it only once. It is like a password: whoever has it can work in your name. If it got lost, revoke it and make a new one.
 
