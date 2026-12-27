@@ -101,7 +101,7 @@ function SignInCommands({ command }: { command: string | undefined }) {
   );
 }
 
-function ValueRow({ label, value, prominent = false }: {
+export function ValueRow({ label, value, prominent = false }: {
   label: string; value: string; prominent?: boolean;
 }) {
   return (
@@ -168,7 +168,7 @@ function CopyButton({ value }: { value: string }) {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setState('idle'), COPY_FEEDBACK_MS);
   };
-  const label = state === 'copied' ? t('已复制') : state === 'failed' ? t('复制失败') : t('复制');
+  const label = state === 'copied' ? t('已复制') : state === 'failed' ? t('复制失败') : t('复制到剪贴板');
   return (
     <button type="button" onClick={() => { void copy(); }} title={label} aria-label={label} style={copyButton}>
       <Icon name={state === 'copied' ? 'check' : 'copy'} size={11} />

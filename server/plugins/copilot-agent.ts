@@ -19,6 +19,7 @@ import {
   MINIMUM_COPILOT_VERSION,
   type CopilotInstallation,
 } from '../copilot/installation.ts';
+import { copilotSignInCommand } from '../copilot/sign-in.ts';
 import { hasCopilotRequest, runCopilotTurn, settleToolResult } from '../copilot/turn-manager.ts';
 
 const JSON_BODY_LIMIT = 4 * 1024 * 1024;
@@ -142,6 +143,9 @@ async function copilotStatus(): Promise<CopilotAgentStatus> {
   }
   try {
     const auth = await readCopilotAuth();
+    const signInCommand = auth.authenticated || !installation.path ? undefined : copilotSignInCommand(installation.path);
+    // Somebody signs in beside this one, so the next check starts a new one that knows about it.
+    if (signInCommand) await stopCopilotClient();
     return {
       installed: true,
       version: installation.version,
@@ -151,7 +155,7 @@ async function copilotStatus(): Promise<CopilotAgentStatus> {
       account: auth.authenticated
         ? { login: auth.login, authType: auth.authType, host: auth.host }
         : null,
-      ...(auth.authenticated ? {} : { error: 'Not signed in. Run `copilot login` in a terminal.' }),
+      ...(signInCommand ? { signInCommand } : auth.authenticated ? {} : { error: 'Not signed in. Run `copilot login` in a terminal.' }),
     };
   } catch (error) {
     return {

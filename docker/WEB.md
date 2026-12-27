@@ -163,6 +163,21 @@ If both are equal, letter by letter, choose *Trust this server*. The app remembe
 
 Drafts for JianYing and exports of single motion graphics are only in the desktop app.
 
+### Connect the chat to an AI
+
+The chat cannot answer until you connect an AI. As an admin, you see a box with three buttons above your projects and in the chat. One of them is enough:
+
+- **Use a Claude subscription**: see [below](#use-your-claude-subscription-in-the-chat).
+- **Use a ChatGPT subscription**: works with Codex.
+- **Enter an API key**: of Anthropic, or of another provider in the list beside it. It works as soon as you click *Save*, without a restart.
+
+Everything else is in *Settings*. What it says there is meant for a server:
+
+- **GitHub Copilot** is already on the server. Its page shows a command. Run it once in a terminal of the server, then open the link that it prints and sign in there.
+- **Ollama and LM Studio** can run on another computer in your network. Enter the address of that computer, such as `http://192.168.1.20:11434/v1`. `localhost` would be the server itself. The program has to accept connections from the network: start Ollama with `OLLAMA_HOST=0.0.0.0`, or turn on *Serve on Local Network* in LM Studio.
+- **Local models**, for transcription, music analysis and search by what a picture shows, are free. The server downloads each of them once, when you ask for it on its page. After that they work in the browser of whoever uses them, so a fast computer in front of you helps, not a fast server.
+- **xAI** needs an API key. A SuperGrok subscription only works in the desktop app.
+
 ### Use your Claude subscription in the chat
 
 An admin can let the chat in the editor work with their own Claude account, without an API key:

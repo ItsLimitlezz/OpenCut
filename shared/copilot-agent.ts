@@ -21,6 +21,8 @@ export interface CopilotAgentStatus {
   readonly supported: boolean;
   readonly authenticated: boolean;
   readonly account: CopilotAccountSummary | null;
+  /** On a server in Docker: what somebody runs there to sign in. */
+  readonly signInCommand?: string;
   readonly error?: string;
 }
 

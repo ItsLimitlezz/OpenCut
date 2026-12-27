@@ -27,6 +27,7 @@ import {
   sqliteDeleteEntry,
   sqliteReadAll,
   sqliteReadEntry,
+  sqliteReadKeys,
   sqliteImmediateTransaction,
   sqlitePatientTransaction,
   sqliteWriteAll,
@@ -196,6 +197,10 @@ export async function getStoredEntry(key: string): Promise<StoredEntryValue> {
   return sqliteReadEntry(key);
 }
 
+export async function getStoredKeys(prefix: string): Promise<string[]> {
+  await initializeSqliteProjectStore();
+  return sqliteReadKeys(prefix);
+}
 
 /**
  * Process-local ordering for project-store operations.

@@ -7,8 +7,15 @@ import { onOwnMachine } from '../../hosted/availability';
 import type { VendorId } from './vendorIcons';
 import { secret, text, type SettingsVendorPage } from './settingsFields';
 
+/** The usual address of these programs, localhost, is the server itself there and not the person's computer. */
+const LOCAL_ON_SERVER: Partial<Record<string, string>> = {
+  ollama: '例如 http://192.168.1.20:11434/v1',
+  lmstudio: '例如 http://192.168.1.20:1234/v1',
+};
+
 const llmPage = (preset: (typeof LLM_PROVIDER_PRESETS)[number]): SettingsVendorPage => {
   const names = llmProviderConfigNames(preset.id);
+  const example = onOwnMachine() ? undefined : LOCAL_ON_SERVER[preset.id];
   return {
     key: `llm/${preset.id}`,
     vendor: preset.id as VendorId,
@@ -16,7 +23,9 @@ const llmPage = (preset: (typeof LLM_PROVIDER_PRESETS)[number]): SettingsVendorP
     note: preset.id === 'anthropic'
       ? '内置 Agent 可使用 Anthropic API Key，也可以在下方「Anthropic · Claude Code」页用 Claude 订阅登录（无需 API Key）。'
         + '独立运行的 Claude Code 会话也可以通过「外部 Agent 接入 (MCP)」驱动 OpenChatCut。'
-      : '每个厂商独立保存地址、密钥与模型。保存后自动更新模型目录。',
+      : example
+        ? '填写运行该程序的电脑的地址，不能用 localhost：那是服务器自己。该程序需要允许网络访问（Ollama：OLLAMA_HOST=0.0.0.0；LM Studio：Serve on Local Network）。'
+        : '每个厂商独立保存地址、密钥与模型。保存后自动更新模型目录。',
     ...(preset.id === 'anthropic' && onOwnMachine()
       ? { noteAction: { label: '外部 Agent 接入 (MCP)', action: 'open-mcp-guide' } }
       : {}),
@@ -26,6 +35,7 @@ const llmPage = (preset: (typeof LLM_PROVIDER_PRESETS)[number]): SettingsVendorP
         label: 'API URL',
         kind: 'text',
         defaultLabel: preset.baseUrl,
+        ...(example ? { placeholder: example } : {}),
         note: '填写完整 API 前缀；可使用官方地址、自建网关或兼容中转。',
       },
       secret(names.apiKey, isLocalLlmProvider(preset.id) ? 'API Key（可选）' : 'API Key'),
@@ -122,7 +132,8 @@ const XAI_OAUTH_PAGE: SettingsVendorPage = {
 // OpenAI · Codex, OFox), independent of its position in LLM_PROVIDER_PRESETS.
 const OFOX_PRESET = LLM_PROVIDER_PRESETS.find((preset) => preset.id === 'ofox');
 const AGENT_VENDOR_PAGES: readonly SettingsVendorPage[] = LLM_PROVIDER_PRESETS.flatMap((preset) => {
-  if (preset.id === 'xai-oauth') return [XAI_OAUTH_PAGE];
+  // Its session comes from the Grok CLI of the person's own computer. A server has none, and takes an API key.
+  if (preset.id === 'xai-oauth') return onOwnMachine() ? [XAI_OAUTH_PAGE] : [];
   if (preset.id === 'ofox') return [];
   const page = llmPage(preset);
   if (preset.id === 'anthropic') return [page, CLAUDE_CODE_PAGE];

@@ -5,6 +5,8 @@ AI features that call the cloud need API keys, configured in:
 1. **Settings panel** (in-app), or  
 2. **`.env.local`** (server-side)
 
+On a server that people open in their browser, only the first applies: an administrator enters the keys in Settings. They work at once.
+
 If a capability is off, say so and offer alternatives (upload, library, another configured vendor).
 
 ## Capability → typical keys

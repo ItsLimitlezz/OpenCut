@@ -98,7 +98,16 @@ isDown = true;
 await assert.rejects(kvSet('creative-mode:x', 'lost'), 'a write that only this browser would have is no success');
 await assert.rejects(kvGet(`creative-mode:${created.id}`));
 isDown = false;
-assert.deepEqual(await kvKeys(), []);
+assert.deepEqual(await kvKeys(), [], 'the keys of projects are not listed');
+
+// The product library: what somebody saved is there the next time, for them only, and can be changed.
+const products = await import('../products/store');
+const { draftProduct } = await import('../products/catalog');
+const salt = await products.save({ ...draftProduct(), name: 'Sea salt' });
+server.entries.set('bob product-library:v1:secret', { ...salt, id: 'secret', name: 'Not for Ada' });
+assert.deepEqual((await products.list()).map(({ name }) => name), ['Sea salt']);
+await products.save({ ...salt, name: 'Smoked salt' });
+assert.deepEqual((await products.list()).map(({ name }) => name), ['Smoked salt']);
 
 // A list that other windows add to goes with what this window knew of it, so that the server can tell what is new.
 const { respond } = server;

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { ToolSet } from '@github/copilot-sdk';
 import { parseCopilotTurnRequest } from '../plugins/copilot-agent.ts';
 import { isSupportedCopilotVersion, resolveCopilotCli, selectCopilotExecutable } from './installation.ts';
 import { copilotModelSummary } from './client.ts';
+import { COPILOT_HOME, copilotSignInCommand } from './sign-in.ts';
 import { copilotSessionConfig } from './turn-manager.ts';
 import { KEY_NAMES, seedKeystore } from '../keystore.ts';
 import {
@@ -157,5 +158,13 @@ assert.equal(isSupportedCopilotVersion('1.0.82'), true);
 assert.equal(isSupportedCopilotVersion('0.9.0'), false);
 assert.equal(isSupportedCopilotVersion(null), false,
   'an unreadable version is treated as unsupported, not assumed good');
+
+// ── how to sign in ──────────────────────────────────────────────────────────
+delete process.env.OPENCHATCUT_CLAUDE_CODE_DIR;
+assert.equal(copilotSignInCommand('/app/copilot'), undefined, 'here, the person has a terminal of their own');
+process.env.OPENCHATCUT_CLAUDE_CODE_DIR = '/data/claude-code';
+assert.equal(copilotSignInCommand('/app/copilot'),
+  `docker exec -it -e COPILOT_HOME=${COPILOT_HOME} ${hostname()} /app/copilot login`,
+  'on a server, the sign-in lands where the app starts Copilot, which is not its usual place');
 
 console.log('copilot-agent.verify: turn parsing, provider attribution, capabilities and version gate OK');

@@ -8,7 +8,7 @@ import { purgeRunRecoveryForProject, purgeRunRecoveryOtherGenerations } from '..
 import { listExternalProjects } from '../external-agent/projects.ts';
 import { ApiError, type Scope } from '../headless/contract.ts';
 import { AgentSessionClearBlockedError } from '../plugins/project-store-agent-session.ts';
-import { getStoredEntry, withAtomicProjectStore } from '../plugins/project-store.ts';
+import { getStoredEntry, getStoredKeys, withAtomicProjectStore } from '../plugins/project-store.ts';
 import { sendProjectStoreJson } from '../project-store-http-routes.ts';
 import { executeProjectStoreRequest } from '../project-store-transport.ts';
 import { hybridSearch } from '../storage/hybrid-search.ts';
@@ -97,6 +97,9 @@ async function readOwn({ user, projectId, key }: { user: WebUser; projectId: str
   return { found: true, value: generation ? { ...entry.value as object, sessionGeneration: generation } : entry.value };
 }
 
+/** Of what belongs to a person and to no project, such as their product library. */
+const personPrefix = (user: WebUser) => `web-user:${user.id}:`;
+
 type Entry = Readonly<Record<string, unknown>>;
 /** One from another version may have none of these, and is then only the same as an equal one. */
 const entryId = (entry: Entry) => String(entry.id ?? entry.operationId ?? entry.jobId ?? JSON.stringify(entry));
@@ -137,7 +140,7 @@ async function handleEntry(
   }
   const projectId = projectIdFromProjectStoreKey(key);
   if (projectId === undefined) {
-    const own = { ...request, key: `web-user:${user.id}:${key}` };
+    const own = { ...request, key: `${personPrefix(user)}${key}` };
     if (!isProjectStoreRequest(own)) throw new ApiError('invalid_request', 'This key is too long.');
     return executeProjectStoreRequest(own);
   }
@@ -207,6 +210,10 @@ async function answer(call: WebCall): Promise<unknown> {
   const path = call.url.pathname.slice(PREFIX.length);
   const { method } = call.req;
   if ((method === 'GET' && path === '/search') || (method === 'POST' && path === '/hybrid-search')) return search(call, path);
+  if (method === 'GET' && path === '/keys') {
+    const prefix = personPrefix(call.session.user);
+    return { keys: (await getStoredKeys(prefix)).map((key) => key.slice(prefix.length)) };
+  }
   const request = requestOf(call, path);
   switch (request?.operation) {
     case 'entry':

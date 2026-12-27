@@ -5,6 +5,7 @@ export { OBJECT_TRACKING_TOOL_SCHEMAS, OBJECT_TRACKING_TOOL_NAMES } from './sche
 // on the target clip (the same setReframeKeyframe path auto_reframe uses).
 import type { AgentContext } from '../context';
 import type { MediaAsset, TimelineItem, TimelineState } from '../../editor/types';
+import { onOwnMachine } from '../../hosted/availability';
 import {
   OBJECT_TRACKING_LIMITS as LIMITS,
   type ObjectTrackingBoxPrompt,
@@ -380,7 +381,9 @@ export async function execObjectTrackingTool(name: string, args: Args, ctx: Agen
       error: typeof payload.error === 'string' ? payload.error : `track_objects failed (${response.status})`,
       ...(payload.code ? { code: payload.code } : {}),
       ...(payload.code === 'FAL_KEY_MISSING'
-        ? { hint: 'Add a Fal API key in Settings → Agent models (FAL_KEY) or .env.local, then restart the app.' }
+        ? { hint: onOwnMachine()
+          ? 'Add a Fal API key in Settings → Agent models (FAL_KEY) or .env.local, then restart the app.'
+          : 'An administrator adds a Fal API key under Settings. It works at once.' }
         : {}),
     };
   }
