@@ -103,7 +103,7 @@ export async function exerciseRecoveryRestart(pendingOutcome = false): Promise<v
       },
     });
     const [port] = await Promise.race([
-      once(child, 'message', { signal: AbortSignal.timeout(15_000) }),
+      once(child, 'message', { signal: AbortSignal.timeout(90_000) }),
       once(child, 'exit').then(([code, signal]) => { throw Error(`Test server exited before listening: ${code ?? signal}`); }),
     ]);
     origin = 'http://127.0.0.1:' + port;

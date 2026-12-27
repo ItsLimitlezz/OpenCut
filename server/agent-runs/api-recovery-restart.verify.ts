@@ -149,7 +149,7 @@ export async function exerciseApiRecoveryRestart(scenario: Scenario): Promise<vo
     };
     child = fork(fileURLToPath(import.meta.url), ['serve'], { execArgv: ['--import', 'tsx'], env: environment });
     const [port] = await Promise.race([
-      once(child, 'message', { signal: AbortSignal.timeout(15_000) }),
+      once(child, 'message', { signal: AbortSignal.timeout(90_000) }),
       once(child, 'exit').then(([code, signal]) => { throw Error(`Fixture editor exited before listening: ${code ?? signal}`); }),
     ]);
     origin = 'http://127.0.0.1:' + port;

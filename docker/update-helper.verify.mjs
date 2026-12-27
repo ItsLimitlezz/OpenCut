@@ -81,7 +81,13 @@ function machine() {
   const folder = join(host, 'container/occ-update');
   const owner = join(folder, 'owner');
   let helper = null;
-  const read = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
+  const read = (path) => {
+    try {
+      return readFileSync(path, 'utf8');
+    } catch { // Not there yet, or replaced at this moment.
+      return '';
+    }
+  };
   const state = () => {
     const values = {};
     for (const line of read(join(folder, 'state')).split('\n').filter(Boolean)) {
@@ -111,7 +117,8 @@ function machine() {
       linkSync(copy, join(folder, 'request'));
       return () => until(`is done with "${word}"`, () => {
         const { nlink, ctimeNs } = statSync(copy, { bigint: true });
-        return nlink === 1n && existsSync(owner) && statSync(owner, { bigint: true }).mtimeNs > ctimeNs;
+        const signed = statSync(owner, { bigint: true, throwIfNoEntry: false })?.mtimeNs ?? 0n;
+        return nlink === 1n && signed > ctimeNs;
       });
     },
     start(...options) {

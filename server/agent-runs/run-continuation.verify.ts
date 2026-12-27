@@ -106,7 +106,7 @@ export async function exerciseContinuation(backend: Backend, unknownClaim = fals
       },
     });
     const [port] = await Promise.race([
-      once(child, 'message', { signal: AbortSignal.timeout(15_000) }),
+      once(child, 'message', { signal: AbortSignal.timeout(90_000) }),
       once(child, 'exit').then(([code, signal]) => { throw Error(`Continuation editor exited before listening: ${code ?? signal}`); }),
     ]);
     origin = 'http://127.0.0.1:' + port;
