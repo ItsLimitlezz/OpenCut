@@ -90,6 +90,17 @@ let first: PublishedFile;
   }
 }
 
+// Browsers cannot play this one. The library gets a converted copy, and keeps the original for the export.
+{
+  const source = readFileSync(putVideo('source.mp4', { options: ['-c:v', 'mpeg4'] }));
+  const before = library();
+  const { src } = await publish(await complete('old camera.mp4', source));
+  assert.match(src, /\.normalized\.mp4$/);
+  assert.ok(resolveUploadFile(nameOf({ src } as PublishedFile)), 'the converted file is there');
+  const uuid = nameOf({ src } as PublishedFile).slice(0, 36);
+  assert.deepEqual(library().filter((name) => !before.includes(name) && !name.startsWith('.')), [`${uuid}.mp4`, `${uuid}.normalized.mp4`]);
+}
+
 // A start of the service removes what an import left halfway, not what was published and is in no document yet.
 {
   const files = library();

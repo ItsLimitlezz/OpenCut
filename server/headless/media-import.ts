@@ -199,7 +199,8 @@ export function publishFile(request: PublishRequest): Promise<PublishedFile | nu
       return file;
     } finally {
       // What a failed first try left goes. The record too: a restart would remove what no project uses.
-      await settle(files, files.storedNames.filter((name) => name !== kept));
+      // A converted file has the UUID of its original and another ending, and both stay.
+      await settle(files, files.storedNames.filter((name) => !kept?.startsWith(uuidOf(name))));
     }
   });
 }

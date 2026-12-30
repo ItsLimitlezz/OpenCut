@@ -39,6 +39,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed / 修复
 
+- On a server, videos that had to be converted, like many from phones, disappeared right after they were uploaded or taken from a folder. Videos lost this way have to be added again. / 修复服务器版中需要转换的视频（例如许多手机视频）在上传或从文件夹导入后立即被删除的问题。已丢失的视频需要重新添加。
 - On Linux, camera recordings in `.mts`, `.m2ts` and `.ts` can be imported; the bundled FFmpeg crashed on them. / 在 Linux 上可以导入摄像机的 `.mts`、`.m2ts` 与 `.ts` 录像；此前内置 FFmpeg 读取这类文件会崩溃。
 
 ## [0.2.18] - 2026-12-14
