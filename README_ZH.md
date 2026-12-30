@@ -1,3 +1,6 @@
+> [!NOTE]
+> 这是 [OpenChatCut](https://github.com/0xsline/OpenChatCut) 的中文说明，CTD Edit Studio 基于该项目开发。下面的下载、社区和赞助链接都属于原项目。CTD Edit Studio 自己的说明请看[英文 README](README.md)。
+
 <p align="center">
   <img src="public/openchatcut-icon.png" width="96" alt="OpenChatCut" />
 </p>
@@ -116,6 +119,7 @@ OpenChatCut 是 **开源 ChatCut 替代方案**：把 **对话式 Agent** 和 **
 - 🤖 **Agent-native**：内置 Agent 与外部 MCP Agent 共用同一套编辑工具。
 - 🎞️ **真实时间线**：多视频轨、多音频轨、转场、特效、LUT、缩放和关键帧。
 - 📝 **文字稿驱动**：词级转写、删词剪辑、停顿处理、说话人和字幕联动。
+- 🔗 **从链接导入**：粘贴视频页面（例如 YouTube）的链接，选择画质，即可下载到素材库。请只用于你拥有或有权使用的视频。
 - ✨ **生成与素材**：图片、视频、语音、音乐、音效及在线素材检索。
 - 🧩 **MG 与 WebGL**：动态图形模板、自定义 shader、视觉特效和转场。
 - 👁️ **视觉几何**：浏览器内人像分割与人脸安全区——字幕自动避开说话人、竖屏转换跟随主体、叠加图形自动放入空区。
@@ -201,6 +205,8 @@ OpenChatCut 是 **开源 ChatCut 替代方案**：把 **对话式 Agent** 和 **
 ## 核心能力
 
 [协作剪辑、工程迁移与素材工具操作指南](STUDIO-TOOLS.md#中文操作速查)
+
+[在 ROG Ally 或 Steam Deck 上使用 OpenChatCut](HANDHELD.md#中文说明)
 
 | 领域 | 已实现能力 |
 |---|---|
