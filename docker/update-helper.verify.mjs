@@ -187,6 +187,22 @@ const cases = {
     await stop();
   },
 
+  async 'follows main on a server that was installed from the branch before it'() {
+    const server = machine();
+    git(server.origin, 'branch', 'feat/ctd-brand', 'main');
+    git(server.checkout, 'fetch', '--quiet');
+    git(server.checkout, 'checkout', '--quiet', '-b', 'feat/ctd-brand', '--track', 'origin/feat/ctd-brand');
+    const second = server.commit('only in main');
+    const stop = server.start();
+    const offered = await server.until('is offered', ({ latest }) => latest);
+    assert.equal(offered.latest[0].split(' ')[0], second);
+    // Also once nobody keeps the old branch.
+    git(server.origin, 'branch', '-D', 'feat/ctd-brand');
+    server.ask('update');
+    await server.until('installed', (state) => isIdle(state) && state.installed[0].startsWith(second) && !state.error);
+    await stop();
+  },
+
   async 'goes back when the new version does not start, and keeps what was changed by hand'() {
     const server = machine();
     writeFileSync(join(server.checkout, 'settings.yml'), 'mine\n');

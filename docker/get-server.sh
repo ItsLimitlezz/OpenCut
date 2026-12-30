@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs the web editor on this Linux computer, in one go:
-#   curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/main/docker/get-server.sh | sh
 # It does steps 2 to 4 of docker/WEB.md for a server at home, and turns on the update button. It can be run
 # again after an error or an interruption: it goes on where it stopped, and keeps the settings and everything
 # in the library. If it stops, it says what to do next, to somebody who has never used a terminal.
@@ -10,7 +10,7 @@
 set -eu
 
 REPOSITORY=https://github.com/ItsLimitlezz/ctd-edit-studio.git
-BRANCH=${OCC_BRANCH:-feat/ctd-brand}
+BRANCH=${OCC_BRANCH:-main}
 NEEDED_GB=12
 AGAIN='Then run the same command again. It goes on where it stopped.'
 
@@ -214,6 +214,9 @@ get_program() {
     cd "$dir"
     say "Going on in $dir"
     git fetch --quiet || no_github
+    # As docker/update-helper.sh does.
+    [ "$(git config --get "branch.$(git symbolic-ref --quiet --short HEAD).merge")" != refs/heads/feat/ctd-brand ] \
+      || git branch --quiet --set-upstream-to=origin/main 2> /dev/null || :
     # Not one that GitHub is still building.
     for commit in $(git rev-list --first-parent --max-count=10 'HEAD..@{upstream}'); do
       has_image "$commit" || continue
@@ -368,7 +371,7 @@ install() {
   ./docker/update-helper.sh install || say 'The server works, but its update button does not yet. See "Update" in docker/WEB.md.'
   show_account
   show_address
-  printf '%s\n' 'How to stop the warning, invite others and make backups: https://github.com/ItsLimitlezz/ctd-edit-studio/blob/feat/ctd-brand/docker/WEB.md#5-trust-the-server'
+  printf '%s\n' 'How to stop the warning, invite others and make backups: https://github.com/ItsLimitlezz/ctd-edit-studio/blob/main/docker/WEB.md#5-trust-the-server'
 }
 
 main() {

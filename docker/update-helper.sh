@@ -83,6 +83,9 @@ look() {
   error=
   branch=$(git symbolic-ref --quiet --short HEAD) || { error=no-branch; return; }
   git fetch --quiet --prune origin 2> /dev/null || { error=offline; return; }
+  # The first servers were installed from the branch on which this was made. All of it is in main now, and so is what comes.
+  [ "$(git config --get "branch.$branch.merge")" != refs/heads/feat/ctd-brand ] \
+    || git branch --quiet --set-upstream-to=origin/main 2> /dev/null || :
   newest=$(git rev-parse --verify --quiet "$branch@{upstream}") || { error=no-branch; return; }
   if git merge-base --is-ancestor "$newest" HEAD; then return; fi
   git merge-base --is-ancestor HEAD "$newest" || { error=own-changes; return; }

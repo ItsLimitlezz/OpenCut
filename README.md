@@ -73,7 +73,7 @@ Then open `http://localhost:5199`. For the desktop window, run `npm run desktop:
 You need a Linux computer with a processor from Intel or AMD. On Ubuntu and Debian this also installs Docker; elsewhere it says how you do that. It installs the server in your own network and gives you a link to your first login:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/main/docker/get-server.sh | sh
 ```
 
 [The guide](docker/WEB.md) explains every step, and also how to do it over Tailscale or on your own domain. After that you update it with a button in the editor.

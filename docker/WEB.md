@@ -9,7 +9,7 @@ This guide starts with nothing and ends with a login. You type commands into a t
 On a Linux computer, one command does steps 2 to 4 for a server in your own network. The computer needs a processor from Intel or AMD, about 12 GB of free space, and the internet. On Ubuntu and on Debian 13 or newer the command also installs Docker. On another Linux it prints the lines with which you install Docker yourself.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/feat/ctd-brand/docker/get-server.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ItsLimitlezz/ctd-edit-studio/main/docker/get-server.sh | sh
 ```
 
 Run it as your normal user, without `sudo`. It also makes a folder "CTD Projects" in your home folder, and lets admins of the editor use [some places of this computer](#approve-folders-of-the-server). If it asks for a password, it is the one with which you log in to this computer. If the terminal says that it does not know `curl`, run `sudo apt-get install -y curl` first, and if it does not know `sudo` either, `su - -c 'apt-get install -y curl'`. If all you see is a line that starts with `curl:`, the computer does not reach GitHub, so check its internet connection first.
@@ -43,13 +43,6 @@ You need a Linux computer with a processor from Intel or AMD that stays switched
 
    ```sh
    git clone https://github.com/ItsLimitlezz/ctd-edit-studio.git
-   cd ctd-edit-studio
-   ```
-
-   Until this version is in `main`, get its branch instead:
-
-   ```sh
-   git clone -b feat/ctd-brand https://github.com/ItsLimitlezz/ctd-edit-studio.git
    cd ctd-edit-studio
    ```
 

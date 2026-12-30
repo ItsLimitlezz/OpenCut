@@ -18,7 +18,7 @@ HOME_OF=/home/$PERSON
 SERVER=$HOME_OF/ctd-edit-studio
 ORIGIN=/srv/ctd-edit-studio.git
 WORK=/srv/new-computer
-BRANCH=feat/ctd-brand
+BRANCH=main
 SOURCE=https://github.com/ItsLimitlezz/ctd-edit-studio.git
 
 fail() { echo "FAILED: $*" >&2; exit 1; }
