@@ -190,10 +190,12 @@ export function usePlayheadPaint({ playerRef, projectId, timelineId, fps, total,
       paintPlayheadRef.current(frame, true);
       return true;
     }
+    // Somebody who clicked in the timeline before the Player was attached meant that place.
+    const chosen = restoredForRef.current === null ? playheadRef.current : 0;
     restoredForRef.current = key;
     const saved = loadTimelineView(pid, tid);
     const max = Math.max(0, totalRef.current - 1);
-    const frame = Math.min(saved?.playhead ?? 0, max);
+    const frame = Math.min(chosen || (saved?.playhead ?? 0), max);
     try { player.seekTo(frame); } catch { /* ignore */ }
     paintPlayheadRef.current(frame, true);
     return true;

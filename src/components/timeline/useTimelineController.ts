@@ -300,7 +300,7 @@ export function useTimelineController({
 
   const seekPointerFrame = (frame: number) => {
     const clamped = Math.max(0, Math.min(frame, total - 1));
-    seekTimelineFromPointer(playerRef.current, clamped, paintPlayhead);
+    seekTimelineFromPointer(playerRef.current, clamped, (at) => paintPlayhead(at, true));
   };
 
   const seekTo = (clientX: number) => {
@@ -310,7 +310,7 @@ export function useTimelineController({
   const seekFrame = (f: number) => {
     const c = Math.max(0, Math.min(f, total - 1));
     playerRef.current?.seekTo(c);
-    paintPlayhead(c);
+    paintPlayhead(c, true);
   };
 
   const frameAtClientX = (clientX: number) => {

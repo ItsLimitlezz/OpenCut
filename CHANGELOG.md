@@ -41,6 +41,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed / 修复
 
+- After quick clicks in the timeline, or a click just after a project opened, the time that is shown is again that of the playhead. / 快速点击时间线，或在项目刚打开时点击后，显示的时间码重新与播放头一致。
 - On a server, videos that had to be converted, like many from phones, disappeared right after they were uploaded or taken from a folder. Videos lost this way have to be added again. / 修复服务器版中需要转换的视频（例如许多手机视频）在上传或从文件夹导入后立即被删除的问题。已丢失的视频需要重新添加。
 - Undo right after an import undoes the import. It took back the state of the transcription that runs in the background first, so the clip stayed. / 导入后立即撤销会撤销导入本身；此前会先撤销后台转写的状态，片段仍留在时间线上。
 - Voice-overs recorded in the editor can be used again: the import took them for videos and refused them, and their length was unknown. / 修复编辑器内录制的旁白被误判为视频而无法导入、时长未知的问题。

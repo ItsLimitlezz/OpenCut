@@ -78,12 +78,13 @@ await logIn(ana, 'ana');
 await ana.open(`/#/editor/${project.id}`);
 await ana.until(`((document) => ${clip(1)})(document)`, 'the timeline', 60);
 
-/** Clicks the ruler where the second title begins, then drags that title by its own width, and back. */
+/** Clicks the ruler twice, the second time where the second title begins, then drags that title by its own width, and back. */
 async function usesTimeline(scale: number): Promise<void> {
   await ana.until(`Math.abs(innerWidth / ${EDITOR}.innerWidth - ${scale}) < 0.01 && ((document) => ${clip(1)})(${EDITOR}.document)`, `the size ${scale}`, 60);
   const ruler = await placeOf(ana, `document.querySelector('.cc-timeline-ruler')`);
   const title = await placeOf(ana, clip(1));
-  await clickAt(ana, title.left, ruler.top + ruler.height / 2);
+  await clickAt(ana, title.left + title.width / 2, ruler.top + ruler.height / 2);
+  await clickAt(ana, title.left, ruler.top + ruler.height / 2); // At once: the time that is shown keeps up.
   await ana.until(`Math.abs(${timecode}.split(':').reduce((sum, part) => sum * 60 + Number(part), 0) - 1) < 0.05`, 'the playhead at the second title');
   for (const way of [1, -1]) {
     const from = await placeOf(ana, clip(1));
