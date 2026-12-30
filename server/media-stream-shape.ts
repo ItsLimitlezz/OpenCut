@@ -81,6 +81,8 @@ export function parseFrameRate(value: unknown): number | undefined {
 // ffprobe reports the container timebase as r_frame_rate when frame
 // timestamps follow no regular cadence, e.g. 1000/1 for millisecond WebM.
 const TIMEBASE_LIKE_FRAME_RATE = 240;
+/** The times in a browser recording are in milliseconds and follow no rate. */
+export const BROWSER_TIMEBASE = '1000/1';
 // Target rate when a source only exposes its timebase (browser recordings).
 const TIMEBASE_SOURCE_TARGET_FPS = 30;
 

@@ -22,7 +22,7 @@ export class LinkRefusal extends Error {
 
 /** A page or a playlist, which is only the way to the media. */
 const PAGE_TYPES = new Set(['text/html', 'application/xhtml+xml', 'application/vnd.apple.mpegurl', 'application/x-mpegurl', 'audio/mpegurl', 'audio/x-mpegurl', 'application/dash+xml']);
-const MEDIA_LINK = /\.(mp4|m4v|mov|webm|mkv|avi|mp3|wav|m4a|aac|ogg|opus|flac|png|jpe?g|gif|webp|avif|heic|heif|svg|cube)$/i;
+const MEDIA_LINK = /\.(mp4|m4v|mov|webm|mkv|avi|mp3|wav|m4a|aac|ogg|opus|weba|flac|png|jpe?g|gif|webp|avif|heic|heif|svg|cube)$/i;
 
 function linksToFile(url: string): boolean {
   try {

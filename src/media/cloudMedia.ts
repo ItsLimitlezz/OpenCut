@@ -6,7 +6,7 @@ const formats = new Map([
   ['video/mp4', 'mp4'], ['video/quicktime', 'mov'], ['video/webm', 'webm'],
   ['video/x-matroska', 'mkv'], ['video/x-msvideo', 'avi'],
   ['audio/mpeg', 'mp3'], ['audio/mp4', 'm4a'], ['audio/wav', 'wav'], ['audio/x-wav', 'wav'],
-  ['audio/flac', 'flac'], ['audio/aac', 'aac'], ['audio/ogg', 'ogg'], ['audio/opus', 'opus'],
+  ['audio/flac', 'flac'], ['audio/aac', 'aac'], ['audio/ogg', 'ogg'], ['audio/opus', 'opus'], ['audio/webm', 'weba'],
 ]);
 const limit = 512 * 1024 * 1024;
 

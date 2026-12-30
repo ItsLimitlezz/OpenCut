@@ -12,7 +12,7 @@ import { probeMediaFile } from './probe-media.ts';
 /** Extensions ffprobe is expected to read; a failure on one of these means the bytes are not that media. */
 const FFPROBE_EXTENSIONS: ReadonlySet<string> = new Set([
   '.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi', '.wmv', '.flv', '.3gp', '.ts', '.mts', '.m2ts', '.mpg', '.mpeg',
-  '.mp3', '.wav', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.flac', '.aif', '.aiff', '.wma',
+  '.mp3', '.wav', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.weba', '.flac', '.aif', '.aiff', '.wma',
   '.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff',
 ]);
 

@@ -44,11 +44,12 @@ There is also a server without any screen, which you control with commands or an
 ## What it does
 
 - **Timeline.** Video and audio tracks, trim, split, ripple, snapping, keyframes, markers, versions, undo.
+- **Record.** Your screen, camera and voice, from the timeline or the handheld's media panel. The screen and the camera become two clips that stay together.
 - **Import from a link.** Paste the page of a video, such as one on YouTube, choose the quality, and it lands in your media. Only for videos that you own or may use.
 - **Cut by words.** It transcribes your footage. Delete a sentence, and the cut follows. Remove pauses, and search what was said.
 - **Captions.** Automatic, styled, translated, and exported as SRT.
 - **Picture.** Effects, transitions, LUTs, chroma key, zooms, motion graphics and reframing.
-- **Sound.** Voice-over, loudness, auto-ducking, voice isolation, music and sound effects.
+- **Sound.** Loudness, auto-ducking, voice isolation, music and sound effects.
 - **Agent.** The built-in agent, Claude Code, Codex or another MCP client edits the real project. You can review changes before they apply.
 - **Generation.** Images, video, voices, music and sound effects from the providers you set up.
 - **Export.** MP4, audio, SRT, FCPXML and whole projects.

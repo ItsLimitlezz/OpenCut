@@ -123,7 +123,7 @@ export function lengthText(seconds: number): string {
 /** Whether the path of a link has the name of a media file. The browser fetches such a link by itself, as before. */
 export function looksLikeMediaFile(link: string): boolean {
   try {
-    return /\.(mp4|m4v|mov|webm|mkv|avi|mp3|wav|m4a|aac|ogg|opus|flac|png|jpe?g|gif|webp|avif|heic|heif|svg)$/i.test(new URL(link.trim()).pathname);
+    return /\.(mp4|m4v|mov|webm|mkv|avi|mp3|wav|m4a|aac|ogg|opus|weba|flac|png|jpe?g|gif|webp|avif|heic|heif|svg)$/i.test(new URL(link.trim()).pathname);
   } catch {
     return false;
   }

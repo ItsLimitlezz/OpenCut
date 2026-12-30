@@ -7,7 +7,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openBrowser } from '@remotion/renderer';
+import { ensureBrowser, openBrowser } from '@remotion/renderer';
 import type { PadButton } from './gamepad/stepPad';
 
 export const wait = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -138,10 +138,33 @@ export async function handheldPage(page: Page, origin: string, { pad = false, lo
   };
 }
 
-export async function startHandheldApp({ env = {}, pad = false, server = ['node_modules/vite/bin/vite.js', '--config', 'config/vite.config.ts'] }: {
+/** Text and targets in there that are too small for a 7-inch screen, in px of the 1280 px canvas. */
+export const tooSmall = (within: string): string => `(() => {
+  const scale = Math.max(1, innerWidth / 1280), found = [];
+  for (const e of document.querySelectorAll('${within} *')) {
+    const r = (e.closest('label') ?? e).getBoundingClientRect();
+    if (!e.checkVisibility() || r.width < 2) continue;
+    if ([...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) * e.currentCSSZoom / scale < 12.99) found.push('text ' + e.textContent);
+    if (e.matches('button, input, select') && (r.width / scale < 43.5 || r.height / scale < 43.5)) found.push('target ' + r.width + 'x' + r.height + ' ' + (e.textContent || e.value));
+    if (r.right > innerWidth || r.left < 0 || r.bottom > innerHeight) found.push('outside ' + e.textContent);
+  }
+  return found;
+})()`;
+
+/** A program that starts the browser with more flags than Remotion knows. */
+async function browserWith(flags: readonly string[], folder: string): Promise<string> {
+  const found = await ensureBrowser({ browserExecutable: process.env.CC_BROWSER_EXECUTABLE || null, logLevel: 'error' });
+  assert('path' in found, 'no browser');
+  const launcher = join(folder, 'browser.sh');
+  writeFileSync(launcher, `#!/bin/sh\nexec '${found.path}' ${flags.map((flag) => `'${flag}'`).join(' ')} "$@"\n`, { mode: 0o755 });
+  return launcher;
+}
+
+export async function startHandheldApp({ env = {}, pad = false, browserFlags = [], server = ['node_modules/vite/bin/vite.js', '--config', 'config/vite.config.ts'] }: {
   env?: Record<string, string>;
   /** Give the page a controller from its first moment. */
   pad?: boolean;
+  browserFlags?: readonly string[];
   server?: readonly string[];
 } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'occ-hh-app-'));
@@ -166,7 +189,7 @@ export async function startHandheldApp({ env = {}, pad = false, server = ['node_
   };
 
   try {
-    browser = await openBrowser('chrome', { logLevel: 'error' });
+    browser = await openBrowser('chrome', { logLevel: 'error', ...(browserFlags.length && { browserExecutable: await browserWith(browserFlags, home) }) });
     const page = await browser.newPage({
       context: () => null, logLevel: 'error', indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => undefined,
     });

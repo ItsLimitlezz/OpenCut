@@ -6,6 +6,7 @@ import { useT } from '../../i18n/locale';
 import { tMessage } from '../../i18n/message';
 import { LibraryPanel } from '../../library/LibraryPanel';
 import { NetworkImportDialog } from '../../media/NetworkImportDialog';
+import { chooseRecording, useRecorder } from '../../recording/recorder';
 import { showAppToast } from '../../ui/appToast';
 import { FocusLayer } from '../FocusLayer';
 import { LIBRARY_TABS, type Sheets } from '../useSheets';
@@ -31,6 +32,7 @@ export function LibrarySheet({ panel, sheets, onBrowseFiles }: LibrarySheetProps
   const t = useT();
   const { sheet, libraryTab } = sheets;
   const { canEdit } = useSessionState();
+  const isRecording = useRecorder().phase !== 'idle';
   const [linking, setLinking] = useState(false);
   const inLibrary = LIBRARY_TABS.some((tab) => tab === libraryTab);
   const actions = inLibrary ? (
@@ -43,6 +45,9 @@ export function LibrarySheet({ panel, sheets, onBrowseFiles }: LibrarySheetProps
     <>
       <button type="button" className="hh-button hh-primary" onClick={onBrowseFiles ?? uploadFiles}>
         <Icon name={onBrowseFiles ? 'folder' : 'upload'} size={18} />{t(onBrowseFiles ? '浏览文件' : '上传素材')}
+      </button>
+      <button type="button" className="hh-button" disabled={isRecording} onClick={chooseRecording}>
+        <Icon name="record" size={18} />{t('录制')}
       </button>
       {mayImportLinks() && (
         <button type="button" className="hh-button" aria-label={t('从链接导入')} onClick={() => setLinking(true)}>

@@ -9,7 +9,7 @@ import type { ServerResponse } from 'node:http';
 import { PUBLIC_ADDRESS, readNotes, startInternet, writeProgram } from '../../server/link-import/test-support';
 import { ffmpegBin } from '../../server/media-binaries';
 import { YT_DLP_VERSION } from '../../shared/yt-dlp-release';
-import { startHandheldApp, wait } from './handheldApp.verify-support';
+import { startHandheldApp, tooSmall, wait } from './handheldApp.verify-support';
 import { padHands, touchHands } from './hands.verify-support';
 
 const folder = mkdtempSync(join(tmpdir(), 'occ-link-import-'));
@@ -49,18 +49,7 @@ const internet = await startInternet((req, res) => {
 
 const DIALOG = '[role="dialog"].cc-mobile-upload-dialog';
 const text = `document.querySelector('${DIALOG}')?.innerText`;
-/** Text and targets that are too small for a 7-inch screen, in px of the 1280 px canvas. */
-const TOO_SMALL = `(() => {
-  const scale = Math.max(1, innerWidth / 1280), found = [];
-  for (const e of document.querySelectorAll('${DIALOG} *')) {
-    const r = (e.closest('label') ?? e).getBoundingClientRect();
-    if (!e.checkVisibility() || r.width < 2) continue;
-    if ([...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) * e.currentCSSZoom / scale < 12.99) found.push('text ' + e.textContent);
-    if (e.matches('button, input') && (r.width / scale < 43.5 || r.height / scale < 43.5)) found.push('target ' + r.width + 'x' + r.height + ' ' + (e.textContent || e.value));
-    if (r.right > innerWidth || r.left < 0) found.push('outside ' + e.textContent);
-  }
-  return found;
-})()`;
+const TOO_SMALL = tooSmall(DIALOG);
 
 async function tryWith(input: 'pad' | 'touch' | 'desktop'): Promise<void> {
   const app = await startHandheldApp({

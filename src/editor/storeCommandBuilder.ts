@@ -275,7 +275,7 @@ export function buildCommands(dispatch: ProjectDispatch, getDoc: () => ProjectDo
           ? {
               id: uid('item'),
               track: pickTrack(at?.track, 'video'),
-              durationInFrames: asset.durationInFrames,
+              durationInFrames: at?.durationInFrames ?? asset.durationInFrames,
               kind: 'motion-graphic' as const,
               templateId: asset.id,
               sourceAssetId: asset.id,
@@ -290,7 +290,7 @@ export function buildCommands(dispatch: ProjectDispatch, getDoc: () => ProjectDo
           : {
               id: uid('item'),
               track: pickTrack(at?.track, asset.kind === 'audio' ? 'audio' : 'video'),
-              durationInFrames: asset.durationInFrames,
+              durationInFrames: at?.durationInFrames ?? asset.durationInFrames,
               kind: asset.kind as Exclude<typeof asset.kind, 'motion-graphic'>,
               sourceAssetId: asset.id,
               name: asset.name,
@@ -449,7 +449,7 @@ export function buildCommands(dispatch: ProjectDispatch, getDoc: () => ProjectDo
       updateCaptions: (patch, track) => dispatch({ type: 'updateCaptions', patch, track }),
       setCaptionsHidden: (hidden) => dispatch({ type: 'setCaptionsHidden', hidden }),
       updateWatermark: (patch) => dispatch({ type: 'updateWatermark', patch }),
-      setItemTranscript: (id, words) => dispatch({ type: 'setItemTranscript', id, words }),
+      setItemTranscript: (id, words, isFirst) => dispatch({ type: 'setItemTranscript', id, words, ...(isFirst && { isFirst }) }),
       setAssetTranscription: (id, patch) => dispatch({ type: 'pool.setTranscription', id, patch }),
       setItemVariants: (id, variants) => dispatch({ type: 'setItemVariants', id, variants }),
       toggleWord: (id, idx) => dispatch({ type: 'toggleWord', id, idx }),

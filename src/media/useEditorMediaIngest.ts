@@ -81,7 +81,7 @@ function finishTranscription(job: TranscribeJob, projectId: string, commands: Ed
       transcribeError: undefined,
     });
     for (const itemId of untranscribedTimelineItemIdsForRevision(stateRef.current.items, job.sourceRevision, replaceExisting)) {
-      commands.setItemTranscript(itemId, job.words);
+      commands.setItemTranscript(itemId, job.words, !replaceExisting);
     }
   } else if (job.status === 'failed') {
     commands.setAssetTranscription(job.assetId, {

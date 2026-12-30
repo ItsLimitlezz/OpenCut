@@ -33,7 +33,7 @@ import { tMessage, tName } from '../../i18n/message';
 
 export function Timeline(props: TimelineProps) {
   const {
-    state, commands, playerRef, onRecordVoiceover, onReviewItem, onDropExternalFiles,
+    state, commands, playerRef, onReviewItem, onDropExternalFiles,
     selectedCaptions, onSelectCaption, onMarqueeCaptionSelect,
     t, locale, total, empty, trackIds, indexes, innerRef, scrollRef,
     relinkInputRef, trackInsertInputRef, seekGestureRef,
@@ -44,7 +44,7 @@ export function Timeline(props: TimelineProps) {
     captionsVisible, captionMenu, setCaptionMenu, trackMenu, setTrackMenu, transitionMenu, setTransitionMenu,
     duckMenu, setDuckMenu, captionError, setCaptionError,
     moveCaptionCue, openCaptionTrackMenu, openDuckTrackMenu,
-    closeTrackDrillMenu, backFromTrackDrillMenu, recorder, toggleCaptions,
+    closeTrackDrillMenu, backFromTrackDrillMenu, toggleCaptions,
     pickMode, addSelectionToChat, ctxMenu, setCtxMenu, fxClip, setFxClip, clipJob, setClipJob,
     beginRelink, relinkFile, beginTrackInsert, insertTrackFiles, exportMg, convertToVideo,
     innerW, visibleWindow, rowHeightOf, tracksHeight,
@@ -86,7 +86,6 @@ export function Timeline(props: TimelineProps) {
         editMode={editMode}
         placeMode={placeMode} setPlaceMode={setPlaceMode}
         snapping={snapping}
-        recorder={recorder} canRecord={!!onRecordVoiceover}
         playing={playing}
         timecodeRef={toolbarTimecodeRef} playheadFrame={playheadRef.current} total={total}
         captionsVisible={captionsVisible}

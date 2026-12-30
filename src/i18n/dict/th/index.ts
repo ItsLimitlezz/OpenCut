@@ -31,6 +31,7 @@ import hostedImport from './hostedImport';
 import hostedTransfer from './hostedTransfer';
 import serverConnection from './serverConnection';
 import linkImport from './linkImport';
+import recording from './recording';
 import topbar from './topbar';
 import transcript from './transcript';
 
@@ -44,4 +45,5 @@ export const TH: Record<string, string> = Object.assign(
   hostedImport,
   hostedAgents,
   linkImport,
+  recording,
 );

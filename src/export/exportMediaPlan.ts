@@ -46,7 +46,7 @@ function mediaField(key: string): boolean {
 
 function mediaLookingValue(value: string): boolean {
   return /^(?:blob:|data:|https?:|file:|\/|\.\.?(?:\/|\\)|[A-Za-z]:[\\/])/.test(value)
-    || /\.(?:mp4|m4v|mov|webm|mp3|wav|m4a|aac|ogg|opus|flac|png|jpe?g|gif|webp|avif|heic|svg|cube)(?:[?#].*)?$/i.test(value);
+    || /\.(?:mp4|m4v|mov|webm|mp3|wav|m4a|aac|ogg|opus|weba|flac|png|jpe?g|gif|webp|avif|heic|svg|cube)(?:[?#].*)?$/i.test(value);
 }
 
 function freezeRecursively(value: unknown, seen: WeakSet<object>): void {

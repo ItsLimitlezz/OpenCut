@@ -306,6 +306,8 @@ assert.equal((await result('get_upload', { projectId: project.id, uploadId: larg
 // The connection stays usable after a refusal.
 const agent = new Agent({ keepAlive: true, maxSockets: 1 });
 assertFailure(await send('POST', 'read_echo', { agent, headers: JSON_TYPE, body: Buffer.alloc(3 * MIB, 0x20) }), 413, 'payload_too_large');
+// It is free when all of the refused body has left, which on a slow computer is after the answer.
+for (let tries = 0; tries < 500 && !Object.keys(agent.freeSockets).length; tries += 1) await new Promise((resolve) => { setTimeout(resolve, 10); });
 const reused = open('GET', 'operations', { agent });
 reused.end();
 const [reusedAnswer] = await once(reused, 'response');

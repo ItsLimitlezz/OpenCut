@@ -35,6 +35,7 @@ const MIME_EXTENSIONS: Readonly<Record<string, string>> = {
   'audio/ogg': '.ogg',
   'audio/opus': '.opus',
   'audio/wav': '.wav',
+  'audio/webm': '.weba',
   'audio/x-wav': '.wav',
   'image/avif': '.avif',
   'image/gif': '.gif',
@@ -96,7 +97,7 @@ function extensionFor(source: string, contentType: string | null): string {
   if (mimeExtension) return mimeExtension;
   try {
     const extension = extname(new URL(source).pathname).toLowerCase();
-    if (/^\.(?:aac|avif|bin|cube|flac|gif|heic|jpe?g|m4a|m4v|mov|mp3|mp4|ogg|opus|png|svg|wav|webm|webp)$/.test(extension)) {
+    if (/^\.(?:aac|avif|bin|cube|flac|gif|heic|jpe?g|m4a|m4v|mov|mp3|mp4|ogg|opus|png|svg|wav|weba|webm|webp)$/.test(extension)) {
       return extension;
     }
   } catch {

@@ -1,8 +1,5 @@
 // KO dictionary (field fragmentation mirroring dict/en, key = Chinese original text).
 export default {
-  '此浏览器不支持录音': '이 브라우저는 녹음을 지원하지 않습니다',
-  '麦克风权限被拒绝': '마이크 권한이 거부되었습니다',
-  '无法访问麦克风': '마이크에 접근할 수 없습니다',
   'UI 与动效反馈': 'UI 및 모션 피드백',
   '转场与强调': '전환 및 강조',
   '设备与质感': '기기 및 질감',

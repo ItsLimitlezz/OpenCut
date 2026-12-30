@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isBrowserRecording } from './browser-recording.ts';
 import { ffmpegBin, ffprobeBin } from './media-binaries.ts';
 import {
   encodeTranscodedVideo,
@@ -198,6 +199,44 @@ try {
   const largestGap = Math.max(...times.slice(1).map((time, index) => time - times[index]!));
   assert.ok(times.length >= SIZES.length * SEGMENT_SECONDS, `expected a keyframe per second, got ${times.length}`);
   assert.ok(largestGap <= 1.1, `keyframe gap ${largestGap.toFixed(3)} s exceeds the forced 1 s interval`);
+
+  // Nothing moved on the screen for the last three seconds, so the browser wrote no pictures. They belong to the
+  // recording all the same: somebody was still talking.
+  const still = await readFile(recording);
+  const durationAt = still.indexOf(Buffer.from([0x44, 0x89, 0x88])) + 3;
+  still.writeDoubleBE(still.readDoubleBE(durationAt) + 3000, durationAt);
+  const stillPath = join(testDir, 'still.webm');
+  await writeFile(stillPath, still);
+  const held = await normalizeMediaFile({
+    inputPath: stillPath, publicSrc: '/media/uploads/still.webm', outputPath: join(testDir, 'still.mp4'), uploadsDirectory: testDir,
+  });
+  assert.ok(Math.abs(held.durationSeconds! - (SIZES.length * SEGMENT_SECONDS + 3)) < 0.2, `the last picture stays until the end: ${held.durationSeconds} s`);
+
+  // The times of the pictures happen to fit a frame rate, so ffprobe names one. It is a recording all the same.
+  const evenPath = join(testDir, 'even.webm');
+  runTool(ffmpegBin(), [
+    '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=20:duration=2', '-f', 'lavfi', '-i', 'sine=duration=5',
+    '-c:v', 'libvpx', '-g', '1000', '-b:v', '300k', '-c:a', 'libopus', '-live', '1', evenPath,
+  ]);
+  assert.equal(await isBrowserRecording(evenPath), false, 'an ordinary live stream says how long its pictures are');
+  const even = stripDefaultDuration(await readFile(evenPath));
+  // A browser writes no list of positions either. This makes it an empty element of the same length.
+  const listAt = even.indexOf(Buffer.from([0x11, 0x4d, 0x9b, 0x74]));
+  even.set([0xec, 0x01, 0, 0, 0, 0, 0, 0, (even[listAt + 4]! & 0x7f) - 4], listAt);
+  // Like the editor does before it sends the file.
+  const { withDuration } = await import('../src/recording/webmDuration.ts');
+  await writeFile(evenPath, Buffer.from(await (await withDuration(new Blob([new Uint8Array(even)], { type: 'video/webm' }))).arrayBuffer()));
+  const [evenVideo] = ffprobeJson(evenPath, ['-select_streams', 'v:0', '-show_streams']).streams as Array<Record<string, unknown>>;
+  assert.equal(evenVideo!.r_frame_rate, '20/1', 'the fixture is one that ffprobe takes for an ordinary video');
+  assert.equal(await isBrowserRecording(evenPath), true);
+  const steady = await normalizeMediaFile({
+    inputPath: evenPath, publicSrc: '/media/uploads/even.webm', outputPath: join(testDir, 'even.mp4'), uploadsDirectory: testDir,
+  });
+  assert.equal(steady.normalized, true);
+  const pictures = ffprobeJson(join(testDir, 'even.mp4'), ['-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames']);
+  const shown = Number((pictures.streams as Array<Record<string, unknown>>)[0]!.nb_read_frames);
+  assert.ok(Math.abs(shown - 5 * 30) <= 3, `the last picture stays while the sound goes on: ${shown} pictures`);
+  assert.equal(await isBrowserRecording(join(testDir, 'even.mp4')), false);
 } finally {
   await rm(testDir, { recursive: true, force: true });
 }

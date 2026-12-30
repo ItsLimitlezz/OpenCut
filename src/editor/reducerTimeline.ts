@@ -3,7 +3,7 @@ import { selectedIdsOf } from './types';
 import { fitTimelineItems } from './clipFit';
 import { reconcileTransitions } from './transitionReconcile';
 import { introducesTrackOverlap } from './trackCollision';
-import { removeItemsWithGroups } from './linkGroups';
+import { removeItemsWithGroups, setLinkGroup } from './linkGroups';
 import type { Action } from './reducerActions';
 import { TRANSITION_RECONCILING_ACTIONS } from './reducerActions';
 import { applyClipAction } from './reducerClipActions';
@@ -73,6 +73,8 @@ function applyAction(s: TimelineState, a: Action): TimelineState {
       const ids = s.items.map((it) => it.id);
       return { ...s, selectedIds: ids, selectedId: ids[ids.length - 1] ?? null };
     }
+    case 'linkItems':
+      return setLinkGroup(s, a);
     case 'setFullState':
       return a.state; // atomic commit of a proposal's result (one history step)
     default:

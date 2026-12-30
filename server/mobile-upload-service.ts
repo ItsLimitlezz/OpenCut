@@ -16,7 +16,7 @@ const EXTENSION_MIME: Record<string, string> = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif',
   '.webp': 'image/webp', '.avif': 'image/avif', '.heic': 'image/heic', '.heif': 'image/heif',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac',
-  '.ogg': 'audio/ogg', '.opus': 'audio/opus', '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg', '.opus': 'audio/opus', '.weba': 'audio/webm', '.flac': 'audio/flac',
 };
 
 const MIME_EXTENSION: Record<string, string> = {
@@ -24,7 +24,7 @@ const MIME_EXTENSION: Record<string, string> = {
   'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif',
   'image/webp': '.webp', 'image/avif': '.avif', 'image/heic': '.heic', 'image/heif': '.heif',
   'audio/mpeg': '.mp3', 'audio/wav': '.wav', 'audio/mp4': '.m4a', 'audio/aac': '.aac',
-  'audio/ogg': '.ogg', 'audio/opus': '.opus', 'audio/flac': '.flac',
+  'audio/ogg': '.ogg', 'audio/opus': '.opus', 'audio/webm': '.weba', 'audio/flac': '.flac',
 };
 
 export interface MobileUploadRecord {
@@ -131,7 +131,7 @@ function matchesMediaSignature(bytes: Buffer, mime: string): boolean {
   if (mime === 'image/avif') return /avif|avis/.test(isoBrand);
   if (mime === 'image/heic' || mime === 'image/heif') return /heic|heix|hevc|hevx|heim|heis|mif1|msf1/.test(isoBrand);
   if (mime === 'video/mp4' || mime === 'video/quicktime' || mime === 'audio/mp4') return Boolean(isoBrand);
-  if (mime === 'video/webm') return starts(0x1a, 0x45, 0xdf, 0xa3);
+  if (mime === 'video/webm' || mime === 'audio/webm') return starts(0x1a, 0x45, 0xdf, 0xa3);
   if (mime === 'audio/mpeg') return text(0, 3) === 'ID3' || (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0);
   if (mime === 'audio/wav') return text(0, 4) === 'RIFF' && text(8, 4) === 'WAVE';
   if (mime === 'audio/aac') return bytes[0] === 0xff && (bytes[1]! & 0xf6) === 0xf0;

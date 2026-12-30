@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { realpath, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
+import { isBrowserRecording } from './browser-recording.ts';
 import {
   h264EncoderAttempts,
   h264EncoderFallbackReason,
@@ -12,15 +13,12 @@ import {
   type H264Encoder,
 } from './media-acceleration.ts';
 import { ffmpegBin, ffprobeBin } from './media-binaries.ts';
-import {
-  createNormalizeAdmission,
-  normalizationAbortError,
-  throwIfNormalizationAborted,
-} from './media-normalization-admission.ts';
+import { createNormalizeAdmission, normalizationAbortError, throwIfNormalizationAborted } from './media-normalization-admission.ts';
 import { ffmpegThreadArgs, spawnMediaProcess } from './media-process.ts';
 export type { NormalizationInfo } from './media-normalization-info.ts';
 import { GOP_SAMPLE_SECONDS } from './preview-proxy.ts';
 import {
+  BROWSER_TIMEBASE,
   displayDimensions,
   isMatroskaFamily,
   isTimebaseLikeFrameRate,
@@ -236,8 +234,9 @@ export async function probeVideo(path: string, signal?: AbortSignal): Promise<Pr
   throwIfNormalizationAborted(signal);
   let sourceBitrate = Number(video.bit_rate) || Number(data.format?.bit_rate) || 0;
   if (!sourceBitrate && duration > 0) sourceBitrate = Math.floor((size * 8) / duration);
-  const avgFrameRate = parseFrameRate(video.avg_frame_rate);
-  const nominalFrameRate = parseFrameRate(video.r_frame_rate);
+  const isRecording = await isBrowserRecording(path);
+  const avgFrameRate = isRecording ? undefined : parseFrameRate(video.avg_frame_rate);
+  const nominalFrameRate = parseFrameRate(isRecording ? BROWSER_TIMEBASE : video.r_frame_rate);
   const parsedFrameCount = Number(video.nb_frames);
   const frameCount = Number.isInteger(parsedFrameCount) && parsedFrameCount > 0 ? parsedFrameCount : undefined;
   // Stream headers only describe the first frame. Browser recordings start
@@ -363,6 +362,8 @@ interface TranscodeVideoOptions {
   readonly convertToCfr: boolean;
   /** Source keyframes are too sparse to seek; place one every second. */
   readonly forceKeyframes?: boolean;
+  /** Seconds. The last picture stays until then: a screen on which nothing moves gives no new ones. */
+  readonly holdUntil?: number;
 }
 
 /** Input-side arguments shared by every normalization attempt. */
@@ -405,7 +406,7 @@ export async function encodeTranscodedVideo(
   const filters = [`scale=${options.targetW}:${options.targetH}:flags=lanczos`];
   if (options.convertToCfr) {
     const fps = String(Math.round(options.targetFps * 1000) / 1000);
-    filters.push(`fps=fps=${fps}:start_time=0:round=near`);
+    filters.push(`fps=fps=${fps}:start_time=0:round=near`, ...(options.holdUntil ? ['tpad=stop=-1:stop_mode=clone'] : []));
   }
   const proxyQuality = await probeEncoderQualityMode(ffmpeg, preferred);
   throwIfNormalizationAborted(signal);
@@ -434,7 +435,7 @@ export async function encodeTranscodedVideo(
       ...(options.forceKeyframes
         ? ['-force_key_frames', `expr:gte(t,n_forced*${FORCED_KEYFRAME_INTERVAL_SECONDS})`]
         : []),
-      ...audioArgs, ...outputArgs,
+      ...(options.convertToCfr && options.holdUntil ? ['-t', String(options.holdUntil)] : []), ...audioArgs, ...outputArgs,
     ];
     try {
       await runFfmpeg(args);
@@ -478,12 +479,12 @@ export async function encodeNormalized(
   // Only video transcoding needs an encoder or hardware decoder probe.
   const preferred = await resolveH264Encoder(ffmpeg);
   throwIfNormalizationAborted(signal);
+  const holdUntil = isTimebaseLikeFrameRate(meta.avgFrameRate, meta.nominalFrameRate) ? meta.duration : 0;
   await encodeTranscodedVideo(
     ffmpeg,
     { inputPath, hasAudio: meta.hasAudio },
-    audioArgs,
-    outputArgs,
-    { targetW, targetH, targetBitrate, targetFps, convertToCfr, forceKeyframes: meta.longGop === true },
+    audioArgs, outputArgs,
+    { targetW, targetH, targetBitrate, targetFps, convertToCfr, forceKeyframes: meta.longGop === true, holdUntil },
     outputPath,
     { preferred },
     signal,

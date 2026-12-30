@@ -220,7 +220,7 @@ async function extractViaCapture(file: File): Promise<string | null> {
 export async function extractAsrFromFile(file: File, kind: 'video' | 'audio' | string): Promise<string | null> {
   if (kind !== 'video' && kind !== 'audio') return null;
   // Prefer WebAudio for pure audio (fast, accurate).
-  if (kind === 'audio' || /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(file.name)) {
+  if (kind === 'audio' || /\.(mp3|wav|m4a|aac|ogg|flac|opus|weba)$/i.test(file.name)) {
     const wav = await extractViaWebAudio(file);
     if (wav) return wav;
   }

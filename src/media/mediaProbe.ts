@@ -8,6 +8,7 @@ export interface MediaMetadata {
 
 const IMAGE_SECONDS = 5;
 const GIF_SECONDS_FALLBACK = 5;
+const ENDLESS_WAIT_MS = 20_000;
 // Keep these aligned with the server normalize-media video path: an empty or
 // generic MIME type is common for camera files selected or dropped on Windows.
 const VIDEO_EXTENSIONS = [
@@ -15,7 +16,7 @@ const VIDEO_EXTENSIONS = [
   '.mts', '.m2ts', '.ts', '.3gp', '.3g2', '.wmv',
 ];
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.heic', '.heif'];
-const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac'];
+const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.weba', '.flac'];
 
 export function kindOfDescriptor(rawName: string, rawType = ''): MediaKind | null {
   const name = rawName.toLowerCase();
@@ -76,13 +77,20 @@ function probeTimed(url: string, kind: 'video' | 'audio', fps: number, release: 
   return new Promise((resolve) => {
     const element = kind === 'video' ? document.createElement('video') : document.createElement('audio');
     element.preload = 'metadata';
-    element.onloadedmetadata = () => {
+    const done = () => {
+      clearTimeout(timer);
+      const { duration } = element;
+      const size = element instanceof HTMLVideoElement ? { width: element.videoWidth, height: element.videoHeight } : {};
       release();
-      resolve({
-        durationInFrames: Math.max(1, Math.round((element.duration || IMAGE_SECONDS) * fps)),
-        width: element instanceof HTMLVideoElement ? element.videoWidth : undefined,
-        height: element instanceof HTMLVideoElement ? element.videoHeight : undefined,
-      });
+      resolve({ durationInFrames: Math.max(1, Math.round((Number.isFinite(duration) && duration > 0 ? duration : IMAGE_SECONDS) * fps)), ...size });
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    element.onloadedmetadata = () => {
+      if (element.duration !== Infinity) return done();
+      // A browser recorded it and did not write down how long it is. Jumping far ahead makes the player find out.
+      timer = setTimeout(done, ENDLESS_WAIT_MS);
+      element.ondurationchange = () => { if (Number.isFinite(element.duration)) done(); };
+      element.currentTime = Number.MAX_SAFE_INTEGER;
     };
     element.onerror = () => { release(); resolve({ durationInFrames: Math.round(IMAGE_SECONDS * fps) }); };
     element.src = url;

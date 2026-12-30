@@ -81,7 +81,7 @@ Order reflects missing end-to-end workflows, how many other features they enable
 
 | Order | Area | First shippable result and test |
 | --- | --- | --- |
-| 1 | Capture | Record screen, camera and microphone as synchronized editable tracks. Trim a demo, add step titles and cursor zooms. Verify permission denial, stop, recovery, sync and cleanup. Add optional supervised automated demos later. |
+| 1 | Capture | **Recording is there:** screen, camera and microphone as linked clips, with recovery. Next: trim a demo in all of its clips at once, add step titles and cursor zooms. Add optional supervised automated demos later. |
 | 2 | Audio | Build a track and bus mixer with metering, pan, EQ, compression, gate and limiter. Compare a dialogue/music mix in preview and export. Follow with stem separation, effects and multichannel mapping. |
 | 3 | Localization | Turn a reviewed translation into a timed dub with speaker assignments, original ambience and dual captions. Keep the source intact. Add consent-bound voices, lip sync and avatars only after cost and rights review. |
 | 4 | Delivery | Start with a visible import review, relink and loss report for existing formats. Add FCP7 XML, then test Premiere and Resolve native adapters independently in destination apps. Never label an XML file as a native project. |

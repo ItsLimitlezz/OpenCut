@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ChatStatus } from '../components/chat/chatPanelController';
 import { ChatPanel } from '../components/chat/ChatPanel';
 import { PreviewPanel } from '../components/PreviewPanel';
@@ -16,6 +16,8 @@ import { ReadOnlyBanner } from '../hosted/ReadOnlyBanner';
 import { useSessionState } from '../hosted/useHostedProjectSession';
 import { useT } from '../i18n/locale';
 import { bindAction } from '../shortcuts/actionRegistry';
+import { RecordingHost } from '../recording/RecordingHost';
+import { useRecorder } from '../recording/recorder';
 import { AppToastHost } from '../ui/AppToastHost';
 import { showAppToast } from '../ui/appToast';
 import { ClipMenu } from './ClipMenu';
@@ -44,6 +46,7 @@ import { useSheets } from './useSheets';
 // these take seconds if they render along with it.
 const Chat = memo(ChatPanel);
 const TrackView = memo(HandheldTimeline);
+const DialogLayer = ({ children }: { children: ReactNode }) => <FocusLayer className="hh-dialogs">{children}</FocusLayer>;
 const McpGuideDialog = lazy(() => loadMcpGuideDialog().then((module) => ({ default: module.McpGuideDialog })));
 
 /** Route the controller to this workspace. The target is registered once and always reads the newest host. */
@@ -112,10 +115,14 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
   const agent = useAgentSheet(sheet === 'agent', openAgent, chatPanel.seed?.nonce);
   useEffect(() => bindAction('open-mcp-guide', () => setMcpOpen(true)), []);
 
+  const { isChoosing, phase: recorder } = useRecorder();
+  const isCounting = recorder === 'counting';
+  // An open panel would keep the controller away from the bar that ends the recording.
+  useEffect(() => { if (recorder === 'counting' || recorder === 'recording') closeSheet(); }, [recorder, closeSheet]);
   const hasSelection = !!state.selectedId;
   // Centred for the controller; the menu moves itself back onto the screen.
   const openClipMenu = () => { if (hasSelection && canEdit) setClipMenuAt({ x: window.innerWidth / 2, y: window.innerHeight / 4 }); };
-  const overlay = browsing || !!files.pick || quick || !!clipMenuAt || mcpOpen || !!(exportDialog || workspace.settingsDialog
+  const overlay = browsing || !!files.pick || quick || !!clipMenuAt || mcpOpen || isChoosing || isCounting || !!(exportDialog || workspace.settingsDialog
     || workspace.designStylePanel || workspace.versionHistory || workspace.shortcutsDialog);
   // The open panel has the focus, so it has the buttons too: A must not apply a trim from there.
   const context = overlay || sheet ? 'sheet' : drag ? 'trim' : 'main';
@@ -184,6 +191,7 @@ export function HandheldWorkspace(workspace: EditorWorkspaceViewProps) {
         {workspace.shortcutsDialog && <FocusLayer className="hh-dialogs"><ShortcutsDialog {...workspace.shortcutsDialog} /></FocusLayer>}
         {mcpOpen && <FocusLayer className="hh-dialogs"><McpGuideDialog onClose={() => setMcpOpen(false)} /></FocusLayer>}
       </Suspense>
+      <RecordingHost target={workspace.recording} layer={DialogLayer} />
       <div className="hh-dialogs"><AppToastHost /></div>
       <TurnPhone onHome={topBar.onHome} />
     </div>

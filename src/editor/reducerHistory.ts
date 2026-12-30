@@ -39,6 +39,10 @@ function reduceHistoryAction(present: ProjectDoc, action: AnyAction): {
   return { next, mutating };
 }
 
+/** What the transcription in the background found out. */
+const isHeard = (action: AnyAction): boolean => (
+  action.type === 'pool.setTranscription' || (action.type === 'setItemTranscript' && action.isFirst === true));
+
 export function historyReduce(h: History, a: AnyAction | HistoryControlAction): History {
   // Gesture boundaries are given by the UI (pointer pressed/released). At the beginning, only the status is recorded and the history is not touched.
   if (a.type === 'history.beginGesture') return h.gesture ? h : { ...h, gesture: 'open' };
@@ -53,6 +57,12 @@ export function historyReduce(h: History, a: AnyAction | HistoryControlAction): 
     if (!h.future.length) return h;
     const next = h.future[0];
     return { past: pushHistory(h.past, h.present), present: next, future: h.future.slice(1), gesture: undefined };
+  }
+  if (isHeard(a)) {
+    // It is no step to undo, and undoing an earlier one must not lose it. So every moment of the history gets it.
+    const hear = (doc: ProjectDoc) => projectReduce(doc, a);
+    const present = hear(h.present);
+    return present === h.present ? h : { ...h, past: h.past.map(hear), present, future: h.future.map(hear) };
   }
   const { next, mutating } = reduceHistoryAction(h.present, a);
   if (next === h.present) return h;

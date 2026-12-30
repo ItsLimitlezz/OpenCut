@@ -1,10 +1,6 @@
 // TH dictionary (field fragmentation, key = Chinese original text). Data files are exempt from the upper limit of row count.
 // Source: src/audio/* (recorder error message + soundLibrary grouping label).
 export default {
-  // recorder.ts
-  '此浏览器不支持录音': 'เบราว์เซอร์นี้ไม่รองรับการบันทึกเสียง',
-  '麦克风权限被拒绝': 'ถูกปฏิเสธสิทธิ์ไมโครโฟน',
-  '无法访问麦克风': 'เข้าถึงไมโครโฟนไม่ได้',
   // soundLibrary.ts SOUND_GROUPS
   'UI 与动效反馈': 'UI และเอฟเฟกต์เคลื่อนไหว',
   '转场与强调': 'ทรานซิชันและเน้นจังหวะ',

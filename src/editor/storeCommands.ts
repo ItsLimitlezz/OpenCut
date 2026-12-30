@@ -43,7 +43,7 @@ export interface EditorCommands {
   addAudio: (asset: AudioAsset, at?: { track?: TrackId; startFrame?: number; ripple?: boolean; overwrite?: boolean }) => AddAudioResult;
   /** `durationFps`: the rate `asset.durationInFrames` was counted at, when probed before a rate change. */
   addAsset: (asset: MediaAsset, durationFps?: number) => void;
-  addMediaItem: (asset: MediaAsset, at?: { track?: TrackId; startFrame?: number; srcInFrame?: number; ripple?: boolean; overwrite?: boolean }) => string;
+  addMediaItem: (asset: MediaAsset, at?: { track?: TrackId; startFrame?: number; srcInFrame?: number; durationInFrames?: number; ripple?: boolean; overwrite?: boolean }) => string;
   /** Add an instance of another timeline without copying its contents. */
   addSequence: (timelineId: string, at?: {
     track?: TrackId;
@@ -146,7 +146,7 @@ export interface EditorCommands {
   setCaptionsHidden: (hidden: boolean) => void;
   /** Toggle/configure the text watermark overlay with a partial, undoable update. */
   updateWatermark: (patch: Partial<Watermark>) => void;
-  setItemTranscript: (id: string, words: TranscriptWord[]) => void;
+  setItemTranscript: (id: string, words: TranscriptWord[], isFirst?: boolean) => void;
   /** Ingest an ASR result into a pool asset. Clips created from the asset
    * inherit its transcript at placement; status/error drive the media-pool badge. */
   setAssetTranscription: (id: string, patch: Partial<Pick<MediaAsset, 'transcript' | 'transcriptSourceRevision' | 'transcribeStatus' | 'transcribeError'>>) => void;

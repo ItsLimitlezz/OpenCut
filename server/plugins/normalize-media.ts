@@ -64,6 +64,7 @@ const PASSTHROUGH_EXTENSIONS: Record<string, true> = {
   '.ogg': true,
   '.flac': true,
   '.opus': true,
+  '.weba': true,
   '.cube': true,
   '.json': true,
 };

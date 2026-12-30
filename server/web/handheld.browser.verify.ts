@@ -153,7 +153,8 @@ async function edit(login: string, input: 'pad' | 'touch'): Promise<void> {
     step('exported in the background and downloaded');
 
     await hands.choose('Log out', '.hh-sheet-menu');
-    await hands.choose('OK', '.hh-dialog');
+    // The page may leave before it has answered the press.
+    await hands.choose('OK', '.hh-dialog').catch((error: Error) => assert.match(error.message, /navigation/));
     await shows(`location.pathname === '/login'`, 'the login page');
     step('logged out');
   } catch (error) {

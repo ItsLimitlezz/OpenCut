@@ -103,4 +103,23 @@ const setVolume = (h: History, volume: number) => historyReduce(h, { type: 'setV
   assert.equal(h.past.length, 1, '仍然只有一条');
 }
 
+// ── A transcription that finishes in the background is no step to undo, and no undo loses it ──
+{
+  const words = [{ text: 'hello', start: 0, end: 500 }];
+  const asset = { id: 'asset', name: 'a', kind: 'audio', src: '/m/a.wav', durationInFrames: 60 };
+  let h = start();
+  h = { ...h, present: { ...h.present, assets: [asset] } as unknown as ProjectDoc };
+  h = setVolume(setVolume(h, 1.5), 1.7);
+  h = historyReduce(h, { type: 'undo' });
+  h = historyReduce(h, { type: 'pool.setTranscription', id: 'asset', patch: { transcript: words, transcribeStatus: 'done' } });
+  h = historyReduce(h, { type: 'setItemTranscript', id: 'a', words, isFirst: true });
+  assert.deepEqual([h.past.length, h.future.length], [1, 1]);
+  const heard = ({ present }: History) => [present.assets[0]!.transcribeStatus, present.timelines[0]!.items[0]!.transcript?.length, volumeOf({ present } as History)];
+  assert.deepEqual(heard(h), ['done', 1, 1.5]);
+  assert.deepEqual(heard(historyReduce(h, { type: 'undo' })), ['done', 1, 1]);
+  assert.deepEqual(heard(historyReduce(h, { type: 'redo' })), ['done', 1, 1.7]);
+  // Asked for, it is an edit like any other.
+  assert.equal(historyReduce(h, { type: 'setItemTranscript', id: 'a', words: [] }).past.length, 2);
+}
+
 console.log('historyGesture.verify: ok (逐步/40 步合一/跨手势不合并/空手势/清 redo/undo 收尾/重复 begin)');

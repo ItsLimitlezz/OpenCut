@@ -27,6 +27,7 @@ const MEDIA_TYPES: readonly ExternalUploadMediaType[] = [
   { assetType: 'audio', contentType: 'audio/aac', extension: '.aac' },
   { assetType: 'audio', contentType: 'audio/ogg', extension: '.ogg' },
   { assetType: 'audio', contentType: 'audio/opus', extension: '.opus' },
+  { assetType: 'audio', contentType: 'audio/webm', extension: '.weba' },
   { assetType: 'audio', contentType: 'audio/flac', extension: '.flac' },
   { assetType: 'audio', contentType: 'audio/x-flac', extension: '.flac' },
 ];

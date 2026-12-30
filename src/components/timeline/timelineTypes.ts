@@ -14,8 +14,6 @@ export interface TimelineProps {
   playerRef: RefObject<PlayerRef | null>;
   /** project id for playhead continuity across reloads */
   projectId?: string;
-  /** record a mic voiceover → upload the blob → drop it on an audio track */
-  onRecordVoiceover?: (blob: Blob) => void;
   /** Filled by Timeline so Editor can bind the global shortcut dispatcher. */
   shortcutApiRef?: RefObject<TimelineShortcutApi | null>;
   onReviewItem?: (request: { itemId: string; frame: number; clientX: number; clientY: number }) => void;

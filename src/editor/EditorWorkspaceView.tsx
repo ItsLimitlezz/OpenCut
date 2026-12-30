@@ -10,6 +10,8 @@ import { TimelineTabs } from '../components/timeline/TimelineTabs';
 import { Divider } from '../components/Divider';
 import { AppToastHost } from '../ui/AppToastHost';
 import { mayUseProviders } from '../hosted/availability';
+import { RecordingHost } from '../recording/RecordingHost';
+import type { RecordingTarget } from '../recording/useRecording';
 // Opened on demand, so they load on demand — see workspaceDialogs.tsx.
 import {
   DesignStylePanel, ExportDialog, SettingsDialog, ShortcutsDialog, VersionHistory,
@@ -35,6 +37,7 @@ export interface EditorWorkspaceViewProps {
   onResizeTimeline: ComponentProps<typeof Divider>['onResize'];
   timelineTabs: ComponentProps<typeof TimelineTabs>;
   timeline: ComponentProps<typeof Timeline>;
+  recording: RecordingTarget;
 }
 
 
@@ -103,6 +106,7 @@ export function EditorWorkspaceView(props: EditorWorkspaceViewProps) {
         <Divider orientation="horizontal" onResize={props.onResizeTimeline} />
       </div>
       {renderTimeline(props)}
+      <RecordingHost target={props.recording} />
       <AppToastHost />
     </div>
   );

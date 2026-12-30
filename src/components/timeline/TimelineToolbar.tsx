@@ -16,6 +16,8 @@ import { MotionTrackingDialog } from '../../tracking/MotionTrackingDialog';
 import { TrackCreateControl } from './TrackCreateControl';
 import { TimelineFrameRateControl } from './TimelineFrameRateControl';
 import { mayUseProviders } from '../../hosted/availability';
+import { useSessionState } from '../../hosted/useHostedProjectSession';
+import { useRecordButton } from '../../recording/useRecordButton';
 
 // Group spacing between toolbar clusters uses gaps without a visible divider.
 function ToolSep() {
@@ -107,8 +109,6 @@ interface TimelineToolbarProps {
   placeMode: 'insert' | 'overwrite';
   setPlaceMode: (m: 'insert' | 'overwrite') => void;
   snapping: boolean;
-  recorder: { recording: boolean; error: string | null; toggle: () => void };
-  canRecord: boolean;
   playing: boolean;
   /** painted imperatively by the playhead painter */
   timecodeRef: RefObject<HTMLSpanElement | null>;
@@ -123,10 +123,11 @@ interface TimelineToolbarProps {
 
 export function TimelineToolbar({
   state, commands, editMode, placeMode, setPlaceMode, snapping,
-  recorder, canRecord, playing, timecodeRef, playheadFrame, total, captionsVisible,
+  playing, timecodeRef, playheadFrame, total, captionsVisible,
   zoom, setZoom, frameRateLock,
 }: TimelineToolbarProps) {
   const t = useT();
+  const record = useRecordButton(useSessionState().canEdit);
   const speedItem = state.items.find((item) => (
     item.id === state.selectedId && (item.kind === 'video' || item.kind === 'audio' || item.kind === 'sequence')
   )) ?? null;
@@ -185,13 +186,7 @@ export function TimelineToolbar({
           onPlaceMode={setPlaceMode}
         />
         <ToolSep />
-        <span className="cc-mic-group">
-          <TB icon="mic" active={recorder.recording}
-            title={recorder.recording ? t('● 录音中，点击停止') : recorder.error ? t('录音失败：{error}', { error: recorder.error }) : t('录制旁白（麦克风 → 音频轨）')}
-            disabled={!canRecord} onClick={recorder.toggle} />
-          <Icon name="chevronDown" size={13} />
-        </span>
-        {recorder.recording && <span title={t('录音中')} style={{ width: 8, height: 8, borderRadius: '50%', background: theme.accent, animation: 'cc-rec-pulse 1.2s ease-out infinite', flexShrink: 0 }} />}
+        <TB {...record} />
         <TimelineSpeedControl
           item={speedItem}
           onChange={(rate) => { if (speedItem) commands.setItemSpeed(speedItem.id, rate); }}

@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added / 新增
 
+- **Record the screen, the camera and the microphone.** The new button in the timeline's toolbar, and in the media panel of the handheld layout, records any of them together. The screen and the camera become two linked clips at the playhead, with the camera in the corner; the voice goes with the camera. Pause, finish or discard from a small bar. Every second is kept in the browser at once, so a closed window or a lost connection does not take a recording away.
+  **录制屏幕、摄像头与麦克风** — 时间线工具栏与掌机布局的素材面板新增录制按钮，可任意组合。屏幕与摄像头会成为播放头处两个相互链接的片段，摄像头位于角落，人声随摄像头。录制内容每秒保存在浏览器中，关闭窗口或断网也不会丢失。
 - On a server, the first page of an administrator offers three ways to connect the chat to an AI, and Settings says what applies on a server instead of on the person's own computer. / 服务器版首页提供三种连接聊天 AI 的方式，设置中的说明也改为适用于服务器的内容。
 - On a server, an administrator installs Claude Code with a button in Settings and uses their own Claude subscription in the chat. / 服务器版可在设置中一键安装 Claude Code，用自己的 Claude 订阅驱动聊天。
 - The same for Codex: an administrator installs it on the server with a button in Settings, signs in to ChatGPT with a device code from any device, and uses that subscription in the chat. GitHub Copilot works there too; its page shows the command that signs in. / Codex 同样可在服务器设置中一键安装，并在任意设备上用设备代码登录 ChatGPT，用该订阅驱动聊天。GitHub Copilot 也可在服务器上使用，其设置页会显示登录命令。
@@ -40,6 +42,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed / 修复
 
 - On a server, videos that had to be converted, like many from phones, disappeared right after they were uploaded or taken from a folder. Videos lost this way have to be added again. / 修复服务器版中需要转换的视频（例如许多手机视频）在上传或从文件夹导入后立即被删除的问题。已丢失的视频需要重新添加。
+- Undo right after an import undoes the import. It took back the state of the transcription that runs in the background first, so the clip stayed. / 导入后立即撤销会撤销导入本身；此前会先撤销后台转写的状态，片段仍留在时间线上。
+- Voice-overs recorded in the editor can be used again: the import took them for videos and refused them, and their length was unknown. / 修复编辑器内录制的旁白被误判为视频而无法导入、时长未知的问题。
 - On Linux, camera recordings in `.mts`, `.m2ts` and `.ts` can be imported; the bundled FFmpeg crashed on them. / 在 Linux 上可以导入摄像机的 `.mts`、`.m2ts` 与 `.ts` 录像；此前内置 FFmpeg 读取这类文件会崩溃。
 
 ## [0.2.18] - 2026-12-14

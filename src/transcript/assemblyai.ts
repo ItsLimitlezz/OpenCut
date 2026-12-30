@@ -14,7 +14,7 @@ const BASE = '/assemblyai/v2';
 
 /** Prefer extract for these (video always; large pure-audio too). */
 const VIDEO_EXT = /\.(mp4|mov|webm|mkv|m4v|avi|mpeg|mpg)$/i;
-const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i;
+const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|flac|opus|weba)$/i;
 /** Pure audio above this still gets re-encoded smaller for ASR. */
 const LARGE_AUDIO_BYTES = 40 * 1024 * 1024;
 

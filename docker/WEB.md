@@ -439,6 +439,20 @@ An admin can import a video from its page, for example on YouTube. Choose the th
 
 *Upload from phone* in the same menu shows a code with the address of the project. Scan it with the camera of the phone, log in there and choose *Take over*, then upload photos and videos as on any other device. When it is done, take over again on the computer. Everybody who may edit the project can do this. The phone has to reach the address of the server, and has to [trust it](#5-trust-the-server) like any other device.
 
+## Record your screen, camera and voice
+
+The round button in the toolbar of the timeline opens the window for it, and so does the menu *⋯* of *My Media*. On a handheld it is *Record* in the media panel.
+
+1. Choose any of *Screen*, *Camera* and *Microphone*. You see the camera and the level of the microphone before you start.
+2. Press *Start recording*. For the screen, the browser asks which screen, window or tab.
+3. Pause, finish or discard with the small bar at the top. *Stop sharing* in the browser finishes it too.
+
+The recording goes to where the playhead was. The screen and the camera become two clips that move together: the camera is in the bottom right corner, and your voice belongs to it. Without a camera, your voice is in the clip of the screen.
+
+- **The browser records, not the server.** It needs `https`, which your server has, and your permission for the camera and the microphone. Phones and tablets cannot share their screen.
+- **The sound of the computer** can be recorded in Chrome and Edge: always for a tab, and for the whole screen on Windows and newer versions of macOS. Turn it on in the browser's window too.
+- **Nothing gets lost.** Every second is kept in this browser at once. If the window closes, or the server cannot be reached, the editor offers the recording when you open a project again. You can also save it to your computer.
+
 ## Choose where the projects are
 
 At first everything is on the disk on which Docker keeps its volumes. An admin can choose another folder in the editor:

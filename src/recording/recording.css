@@ -1,0 +1,51 @@
+.cc-record-dialog { display:flex; flex-direction:column; max-height:calc(100dvh - 32px); }
+.cc-record-choices { display:grid; gap:12px; min-height:0; padding:14px; overflow-y:auto; font-size:12px; }
+.cc-record-choices p { margin:0; line-height:1.5; color:var(--cc-text-muted); }
+.cc-record-choices [role=alert] { color:var(--cc-danger); }
+.cc-record-stage { position:relative; aspect-ratio:16/9; max-height:min(260px,36dvh); width:100%; overflow:hidden; border-radius:6px; background:#000; }
+.cc-record-camera { display:block; width:100%; height:100%; object-fit:contain; transform:scaleX(-1); background:#000; }
+.cc-record-stage .cc-record-camera { position:absolute; inset:0; }
+.cc-record-sources { display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:8px; }
+.cc-record-sources button { display:grid; justify-items:center; gap:6px; padding:12px 8px; color:var(--cc-text-muted); font-size:12px; }
+.cc-record-sources button[aria-pressed=true] { border-color:var(--cc-accent); background:color-mix(in srgb, var(--cc-accent) 16%, transparent); color:var(--cc-text); }
+.cc-record-dialog button:disabled { opacity:.55; cursor:default; }
+.cc-record-dialog :is(button,input,select):focus-visible { outline:2px solid var(--cc-accent); outline-offset:2px; }
+.cc-record-check { display:flex; align-items:center; gap:8px; cursor:pointer; }
+.cc-record-check input { accent-color:var(--cc-accent); }
+.cc-record-device { display:grid; grid-template-columns:minmax(72px,auto) minmax(0,1fr); align-items:center; gap:6px 10px; color:var(--cc-text-muted); }
+.cc-record-device select { min-width:0; padding:6px; border:0.5px solid var(--cc-border); border-radius:4px; background:var(--cc-inset); color:var(--cc-text); }
+.cc-record-device select + .cc-record-level { grid-column:2; }
+.cc-record-level { --level:0; display:block; height:6px; min-width:48px; overflow:hidden; border-radius:3px; background:var(--cc-inset); }
+.cc-record-level::before { content:""; display:block; width:100%; height:100%; background:linear-gradient(90deg, var(--cc-success) 70%, var(--cc-danger)); clip-path:inset(0 calc(100% - var(--level) * 100%) 0 0); }
+.cc-mobile-upload-dialog.cc-record-dialog footer { justify-content:flex-end; }
+.cc-record-dialog footer span { flex:1; }
+.cc-record-dialog footer button { font-size:13px; }
+.cc-mobile-upload-dialog footer .cc-record-cancel { background:var(--cc-hover); color:var(--cc-text); }
+.cc-mobile-upload-dialog footer .cc-record-start { display:inline-flex; align-items:center; gap:6px; }
+
+.cc-record-bar { position:fixed; z-index:920; top:52px; left:50%; display:grid; gap:8px; padding:8px; border:0.5px solid var(--cc-border-light); border-radius:10px; background:var(--cc-panel-alt); color:var(--cc-text); box-shadow:0 8px 24px rgba(var(--cc-shadow-rgb),0.5); transform:translateX(-50%); }
+.cc-record-bar .cc-record-camera { width:100%; max-width:288px; aspect-ratio:16/9; height:auto; justify-self:center; border-radius:6px; }
+.cc-record-controls { display:flex; align-items:center; gap:8px; font-size:13px; }
+.cc-record-controls time { min-width:44px; font-variant-numeric:tabular-nums; }
+.cc-record-dot { width:9px; height:9px; margin-left:4px; border-radius:50%; background:#e5383b; animation:cc-rec-pulse 1.2s ease-out infinite; }
+.cc-record-bar:not([data-phase=recording]) .cc-record-dot { background:var(--cc-text-dim); animation:none; }
+.cc-record-button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:30px; min-height:30px; padding:0 9px; border:0.5px solid var(--cc-border); border-radius:6px; background:var(--cc-hover); color:var(--cc-text); font-size:12px; white-space:nowrap; cursor:pointer; }
+.cc-record-button:disabled { opacity:.55; cursor:default; }
+.cc-record-button:focus-visible { outline:2px solid var(--cc-accent); outline-offset:2px; }
+.cc-record-button:is(.cc-record-stop,.cc-record-main) { border-color:var(--cc-accent); background:var(--cc-accent); color:var(--cc-on-accent); }
+
+.cc-record-countdown { position:fixed; z-index:1001; inset:0; display:grid; place-content:center; justify-items:center; gap:18px; background:rgba(var(--cc-shadow-rgb),0.72); color:#fff; }
+.cc-record-countdown .cc-record-camera { width:min(560px,80vw); aspect-ratio:16/9; height:auto; max-height:52dvh; border-radius:8px; }
+.cc-record-countdown time { font-size:min(140px,24dvh); line-height:1; font-variant-numeric:tabular-nums; }
+
+.cc-record-cards { position:fixed; z-index:910; right:16px; bottom:16px; display:grid; gap:8px; width:min(380px,calc(100vw - 32px)); }
+.cc-record-card { display:grid; gap:10px; padding:12px; border:0.5px solid var(--cc-border-light); border-radius:8px; background:var(--cc-panel-alt); color:var(--cc-text); box-shadow:0 8px 24px rgba(var(--cc-shadow-rgb),0.5); font-size:12px; }
+.cc-record-card p { margin:0; line-height:1.5; overflow-wrap:anywhere; }
+.cc-record-card > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.cc-record-card progress { width:100%; height:6px; accent-color:var(--cc-accent); }
+
+/* The window gets its sizes from handheld-embed.css. All of it has to fit on 720 px. */
+html[data-cc-ui='handheld'] .cc-record-stage { max-height:128px; }
+html[data-cc-ui='handheld'] :is(.cc-record-controls,.cc-record-card,.cc-record-button) { font-size:.9375rem; }
+html[data-cc-ui='handheld'] .cc-record-button { min-width:2.75rem; min-height:2.75rem; }
+html[data-cc-ui='handheld'] .cc-record-bar { top:3.75rem; }

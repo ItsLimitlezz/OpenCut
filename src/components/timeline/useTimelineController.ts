@@ -10,7 +10,6 @@ import {
 import { slipPreview as buildSlipPreview } from '../../editor/slip';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import type { FxClip } from './ClipContextMenu';
-import { useRecorder } from '../../audio/recorder';
 import { captionsForTrack } from '../../captions/captionTrack';
 import {
   captionSelectionKey, captionSelectionsInFrameRange, resolveCaptionSelection,
@@ -46,7 +45,7 @@ import { useTimelineTrackMenus } from './useTimelineTrackMenus';
 import { useTimelineMediaActions } from './useTimelineMediaActions';
 
 export function useTimelineController({
-  state, commands, playerRef, projectId, onRecordVoiceover, shortcutApiRef,
+  state, commands, playerRef, projectId, shortcutApiRef,
   onReviewItem, onSlipPreview, onHoverPreviewFrameChange,
   selectedCaptions = [], onSelectCaption = () => {}, onMarqueeCaptionSelect = () => {},
   onDropExternalFiles,
@@ -127,7 +126,6 @@ export function useTimelineController({
   } = useTimelineTrackMenus({ state, commands, t });
   // mic voiceover recording (recording narration). Toggle to start/stop; the blob
   // is uploaded + dropped on an audio track by the parent.
-  const recorder = useRecorder(onRecordVoiceover ?? (() => {}));
   const toggleCaptions = (trackId: TrackId) => {
     const current = captionsOnTrack(state, trackId);
     if (current) { commands.updateCaptions({ enabled: !current.enabled }, trackId); return; }
@@ -424,7 +422,7 @@ export function useTimelineController({
   ]);
 
   return {
-    state, commands, playerRef, onRecordVoiceover, onReviewItem, onDropExternalFiles,
+    state, commands, playerRef, onReviewItem, onDropExternalFiles,
     selectedCaptions, onSelectCaption, onMarqueeCaptionSelect,
     t, locale, total, empty, trackIds, indexes, innerRef, scrollRef,
     relinkInputRef, trackInsertInputRef, seekGestureRef,
@@ -435,7 +433,7 @@ export function useTimelineController({
     captionsVisible, captionMenu, setCaptionMenu, trackMenu, setTrackMenu, transitionMenu, setTransitionMenu,
     duckMenu, setDuckMenu, captionError, setCaptionError,
     moveCaptionCue, openCaptionTrackMenu, openDuckTrackMenu,
-    closeTrackDrillMenu, backFromTrackDrillMenu, recorder, toggleCaptions,
+    closeTrackDrillMenu, backFromTrackDrillMenu, toggleCaptions,
     pickMode, addSelectionToChat, ctxMenu, setCtxMenu, fxClip, setFxClip, clipJob, setClipJob,
     beginRelink, relinkFile, beginTrackInsert, insertTrackFiles, exportMg, convertToVideo,
     innerW, visibleWindow, rowHeightOf, tracksHeight,

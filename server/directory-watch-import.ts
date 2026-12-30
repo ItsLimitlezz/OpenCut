@@ -23,7 +23,7 @@ const KIND_BY_EXTENSION: Record<string, DirectoryImportMediaKind> = {
   '.jpg': 'image', '.jpeg': 'image', '.png': 'image', '.webp': 'image',
   '.avif': 'image', '.heic': 'image', '.heif': 'image',
   '.mp3': 'audio', '.wav': 'audio', '.m4a': 'audio', '.aac': 'audio',
-  '.ogg': 'audio', '.opus': 'audio', '.flac': 'audio',
+  '.ogg': 'audio', '.opus': 'audio', '.weba': 'audio', '.flac': 'audio',
   '.gif': 'gif', '.svg': 'svg',
 };
 

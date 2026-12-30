@@ -209,6 +209,18 @@ The timeline stays usable under most of them. **Full timeline** shows all tracks
 **Menu** lists every action of the editor, including the ones that have no button here:
 rename the project, save a version, settings, language, and quit in the desktop app.
 
+## Record
+
+Open **Media** and choose **Record**. Pick any of **Screen**, **Camera** and **Microphone**, then
+**Start recording**. A small bar at the top pauses, finishes or discards. The recording goes to
+where the playhead was.
+
+- To record a game, choose the whole screen, then switch to the game. Come back to the editor to
+  finish. The game and the recording share the processor, so close what you don't need.
+- In the desktop app, a window shows your screens and windows, and the controller moves in it.
+  The Steam Deck and other Linux systems with Wayland show their own.
+- In a browser on a phone or tablet, only the camera and the microphone can be recorded.
+
 ## Agent
 
 Write what you want in **Agent** and send it. By default the agent applies its changes
@@ -333,6 +345,10 @@ editor were checked with the app on a Linux desktop. These still need a real dev
 
 单指拖动时间线移动播放头，双指捏合缩放，双指上下拖动滚动轨道。点片段选中；点选中片段的边缘可逐帧修剪，
 拖动边缘可直接修剪。中文、韩文和泰文界面下，点文本框会打开系统键盘；其他语言使用应用内的屏幕键盘。
+
+### 录制
+
+打开「素材」并选择「录制」，可任意组合屏幕、摄像头与麦克风。录制内容会放到播放头所在的位置。录制游戏时请选择整个屏幕，切换到游戏，结束时再回到编辑器。
 
 ### 限制
 
