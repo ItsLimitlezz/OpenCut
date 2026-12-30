@@ -1,0 +1,81 @@
+Identifier,Muse class,Qwen manifest,Other evidence,Same name in OpenCut edit catalog,Same name in server direct policy,Related local feature if different,Source
+apply_script,Write,Yes,,Yes,Yes,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-talking-head-captions/SKILL.md
+ask_followup_questions,,,Guide or release note,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/codex/skills/widget-forms/SKILL.md
+browse_assets,Read,Yes,,No,No,read_project with assets view,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+browse_library,Read,Yes,,Yes,Yes,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-audio-dubbing/SKILL.md
+chatcut_desktop_status,,,Setup only,No,No,MCP connection checks,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/doubao/skills/chatcut-video-editor/SKILL.md
+chatcut_setup_guide,,,Setup only,No,No,MCP guide,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/doubao/skills/chatcut-video-editor/SKILL.md
+clean_script,Write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-talking-head-captions/SKILL.md
+create_motion_graphic_from_code,Write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-motion-graphics-effects/SKILL.md
+create_project,Write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+create_shader_from_code,Write,Yes,,No,No,submit_shader uses a prompt,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-motion-graphics-effects/SKILL.md
+delete_project,,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-video-editor/SKILL.md
+detach_audio,Write,Yes,,No,No,Check clip audio separation in the editor,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-audio-dubbing/SKILL.md
+detect_people,,Yes,,No,No,Person segmentation is adjacent,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+detect_scene_cuts,,Yes,,No,No,detect_scenes,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+download_media,,,Guide or release note,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/codex/skills/known-errors/SKILL.md
+duplicate_project,Write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-video-editor/SKILL.md
+edit_asset,Write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-motion-graphics-effects/SKILL.md
+edit_captions,Write,Yes,,Yes,Partial,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-talking-head-captions/SKILL.md
+edit_item,Write,Yes,,Yes,Yes,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+edit_project,Write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-video-editor/SKILL.md
+edit_track,Write,Yes,,Yes,Yes,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-audio-dubbing/SKILL.md
+estimate_generation,Read,Yes,,No,No,Check provider estimates individually,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+export_motion_graphic_prores,,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-motion-graphics-effects/SKILL.md
+find_transcript,Read,Yes,,Yes,Yes,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-talking-head-captions/SKILL.md
+get_active_project,,,Guide or release note,No,No,read_project for the bound session,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/chatcut-desktop-codex-plugin/skills/connect-chatcut-desktop/SKILL.md
+get_editor_url,Read,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+import_media,Write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+inspect_asset,Read,Yes,,No,No,read_project with assetId,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+inspect_item,Read,Yes,,No,No,read_project with itemId,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-motion-graphics-effects/SKILL.md
+isolate_voice,,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-audio-dubbing/SKILL.md
+list_projects,Read,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+manage_avatar,,Yes,,No,No,Check gap,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+manage_character,,Yes,,No,No,Reference media only,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+manage_design_style,Write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-motion-graphics-effects/SKILL.md
+manage_markers,Write,Yes,,Yes,Yes,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-talking-head-captions/SKILL.md
+manage_media_pool,Write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-video-editor/SKILL.md
+manage_product,,Yes,,No,No,Local product library,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+manage_skill,,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+manage_template,Write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-motion-graphics-effects/SKILL.md
+manage_timelines,Write,Yes,,Yes,Yes,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+manage_transcript,Write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-talking-head-captions/SKILL.md
+manage_voice,Sensitive write,Yes,,No,No,submit_voice handles synthesis,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+multicam_sync,,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-talking-head-captions/SKILL.md
+preview_timeline,Read,Yes,,No,No,read_timeline and view_timeline_frames,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+pull_asset,,,Guide or release note,No,No,request_asset_download,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/codex/skills/voice/SKILL.md
+push_asset,,,Guide or release note,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/codex/skills/voice/SKILL.md
+read_av_script,,,Guide or release note,No,No,read_script and view_asset_frames,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/workbuddy/skills/talking-head-guide/SKILL.md
+read_billing,Read,Yes,,No,No,No equivalent service account assumed,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-video-editor/SKILL.md
+read_captions,Read,Yes,,Yes,Yes,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-talking-head-captions/SKILL.md
+read_project,Read,Yes,,Yes,Yes,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+read_script,Read,Yes,,Yes,Yes,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-audio-dubbing/SKILL.md
+recover_video_remake,,Yes,,No,No,Check gap,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+render_cloud_screenshot,,,Guide or release note,No,No,view_timeline_frames,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/workbuddy/skills/known-errors/SKILL.md
+request_asset_download,,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-video-editor/SKILL.md
+restore_project,,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-video-editor/SKILL.md
+search_fonts,Read,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-motion-graphics-effects/SKILL.md
+search_stock_media,Read,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-talking-head-captions/SKILL.md
+select_matte_object,,,Guide or release note,No,No,Portrait drafts only,https://chatcut.io/docs/changelog/2026-12-12-avatar-6-credits-ledger-desktop-0-12-16-dual-screen-scaling
+show_preview,,,Guide or release note,No,No,get_editor_url,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/claude-directory/skills/chatcut-editing-basics/SKILL.md
+smooth_audio,Write,Yes,,No,No,Audio crossfade transitions,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-audio-dubbing/SKILL.md
+split_item,Write,Yes,,Yes,Yes,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-talking-head-captions/SKILL.md
+submit_avatar_video,,Yes,,No,No,Check gap,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+submit_export,Sensitive write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-video-editor/SKILL.md
+submit_image,Sensitive write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+submit_lipsync,,Yes,,No,No,Check gap,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+submit_motion_graphic,,,Guide or release note,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/codex/skills/known-errors/SKILL.md
+submit_music,Sensitive write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-audio-dubbing/SKILL.md
+submit_shader,,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-motion-graphics-effects/SKILL.md
+submit_sound,Sensitive write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-audio-dubbing/SKILL.md
+submit_video,Sensitive write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+submit_video_remake,,Yes,,No,No,Check gap,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+submit_video_translation,,,Guide or release note,No,No,Check gap,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/codex/skills/video-translation/SKILL.md
+submit_voice,Sensitive write,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-audio-dubbing/SKILL.md
+target_project,Read,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+track_export,Read,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-video-editor/SKILL.md
+track_progress,Read,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-ai-video-remake/SKILL.md
+trigger_transcript,Write,Yes,,No,No,transcribe_track,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-audio-dubbing/SKILL.md
+video_translation,,Yes,,No,No,Check gap,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-audio-dubbing/SKILL.md
+view_asset_frames,,,Guide or release note,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/workbuddy/skills/talking-head-guide/SKILL.md
+web_browser,,Yes,,Yes,No,,https://github.com/ChatCut-Inc/agent-plugin/blob/0caaa7e0e636f7ca695581557eb0d70c386472c4/qwen-assistant/chatcut-motion-graphics-effects/SKILL.md
