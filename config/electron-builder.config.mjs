@@ -88,6 +88,8 @@ export default {
     'desktop-dist/main.mjs',
     'desktop-dist/app-main.mjs',
     'desktop-dist/preload.cjs',
+    // "Choose what to share", a page of its own (desktop/share-picker.ts).
+    ...['page.html', 'page.css', 'page.js', 'preload.cjs'].map((file) => `desktop-dist/share-picker/${file}`),
     ...nativeInferenceWorkers,
     'package.json',
     // Keep only the target compositor; renderer selects its package from process.platform at runtime.
@@ -134,6 +136,12 @@ export default {
     // Sign the bundle ad hoc without a Developer ID so Finder still treats it as executable.
     // When CI injects CSC_LINK / CSC_NAME, electron-builder selects the official certificate automatically.
     ...(hasMacSigningCertificate ? {} : { identity: '-' }),
+    // macOS shows these when it asks. Without the last one, the sound of the computer is silence.
+    extendInfo: {
+      NSCameraUsageDescription: 'CTD Edit Studio uses the camera when you record yourself for a video.',
+      NSMicrophoneUsageDescription: 'CTD Edit Studio uses the microphone when you record a voice-over or a video.',
+      NSAudioCaptureUsageDescription: 'CTD Edit Studio records the sound of the computer when you share it in a screen recording.',
+    },
   },
   win: {
     target: ['nsis'],

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en" data-keys>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="page.css">
+<script src="page.js" defer></script>
+<header>
+  <h1 id="title"></h1>
+  <p id="note"></p>
+</header>
+<main id="list" role="radiogroup" aria-labelledby="title">
+  <p id="status" role="status"></p>
+  <section id="screens" hidden><h2></h2><div></div></section>
+  <section id="windows" hidden><h2></h2><div></div></section>
+</main>
+<footer>
+  <label id="sound" hidden><input type="checkbox" role="switch" checked><span></span></label>
+  <button id="cancel" type="button"></button>
+  <button id="share" type="button" disabled></button>
+</footer>
+</html>

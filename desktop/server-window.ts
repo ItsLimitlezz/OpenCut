@@ -10,6 +10,7 @@ import {
 import {
   SERVER_CHANNELS, SERVER_WINDOW, type LostServer, type ServerAnswer,
 } from '../shared/server-connection.ts';
+import { installCapturePermissions } from './capture-permissions.ts';
 import { dialogTitle } from './dialog-title.ts';
 import { handheldPageUrl } from './handheld-launch.ts';
 import { installDesktopPageGuards } from './page-guards.ts';
@@ -62,14 +63,13 @@ function sessionFor(origin: string, servers: TrustedServers): Session {
     answer(LIKE_CHROMIUM);
   });
   ses.setUserAgent(`${app.userAgentFallback} ${SERVER_WINDOW}`);
-  // Copying text, the picture on the whole screen, and the microphone for a voice-over.
-  const mayUse = (permission: string, from: string, media: readonly (string | undefined)[]): boolean => (
-    URL.parse(from)?.origin === origin
-    && (permission === 'clipboard-sanitized-write' || permission === 'fullscreen'
-      || (permission === 'media' && media.length > 0 && media.every((kind) => kind === 'audio'))));
-  ses.setPermissionCheckHandler((_contents, permission, from, { mediaType }) => mayUse(permission, from, [mediaType]));
-  ses.setPermissionRequestHandler((_contents, permission, answer, details) => answer(
-    mayUse(permission, details.requestingUrl, ('mediaTypes' in details && details.mediaTypes) || [])));
+  installCapturePermissions(ses, {
+    origin,
+    stranger: new URL(origin).host,
+    // Copying text, and the picture on the whole screen.
+    others: (permission, from) => URL.parse(from)?.origin === origin
+      && (permission === 'clipboard-sanitized-write' || permission === 'fullscreen'),
+  });
   return ses;
 }
 
@@ -151,7 +151,11 @@ async function openWindow({ origin, url }: ServerAddress, ses: Session, parent: 
     show: false,
     backgroundColor: '#101010',
     title: APP_NAME,
-    webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
+    webPreferences: {
+      session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false,
+      // Somebody who records another window has this one behind it, and the recording must go on at full speed.
+      backgroundThrottling: false,
+    },
   });
   installResponsiveWindowScale(win);
   installDesktopPageGuards(win, origin);

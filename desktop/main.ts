@@ -8,6 +8,7 @@ import {
   dialog,
   ipcMain,
   screen,
+  session,
   shell,
   type OpenDialogOptions,
   type SaveDialogOptions,
@@ -34,6 +35,7 @@ import { modelCachePath } from '../shared/model-cache-path.ts';
 import { isTranscriptWindowPayload, TRANSCRIPT_WINDOW_CHANNELS, type TranscriptWindowPayload } from '../shared/transcript-window.ts';
 import { resolveDesktopDevOrigin } from './page-origin.ts';
 import { installDesktopPageGuards } from './page-guards.ts';
+import { installCapturePermissions } from './capture-permissions.ts';
 import { focusHandheldServer, installServerConnection } from './server-window.ts';
 import { preparePackagedRuntime } from './packaged-runtime.ts';
 import {
@@ -326,6 +328,11 @@ async function boot(): Promise<void> {
   });
   const origin = devOrigin ?? (await startEmbeddedServer(DIST_DIR, confirmSkillExecution)).origin;
   registerDesktopHandlers(origin);
+  installCapturePermissions(session.defaultSession, {
+    origin,
+    // As it was without a handler: Electron allows everything but this one.
+    others: (permission) => permission !== 'deprecated-sync-clipboard-read',
+  });
   installProjectStoreIpc(origin);
   installEditorAuthIpc(origin);
   installDesktopUpdateIpc(origin, {

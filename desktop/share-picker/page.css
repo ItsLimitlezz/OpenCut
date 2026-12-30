@@ -1,0 +1,43 @@
+/* The colours of the CTD Night skin in src/skins.ts. The skin that somebody chose is in the storage of the editor, out of reach here. */
+:root {
+  color-scheme: dark;
+  --panel: #141619; --card: #1c1f23; --hover: #262a2f; --border: #262a2f; --border-light: #3b4149;
+  --text: #f4f5f6; --muted: #c2c7cc; --dim: #949ba3; --accent: #39e7ff; --accent-deep: #33cde3; --on-accent: #0b0c0e;
+  font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: var(--panel); color: var(--text); user-select: none; }
+header { padding: 18px 20px 12px; }
+h1 { font-size: 17px; font-weight: 650; }
+#note, #status { color: var(--muted); overflow-wrap: anywhere; }
+#status:empty { display: none; }
+#list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-light) transparent; padding: 4px 20px 16px; scroll-padding: 40px 0 16px; }
+h2 { margin: 12px 0 8px; color: var(--dim); font-size: 12px; font-weight: 600; }
+section > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+
+button { min-height: 44px; border: 1px solid var(--border-light); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation; }
+button:hover { background: var(--hover); }
+button:disabled { opacity: .45; cursor: default; }
+/* A mouse or a finger does not need to be told where it is. */
+:focus { outline: none; }
+[data-keys] :focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.card { display: flex; flex-direction: column; min-width: 0; padding: 8px; border-color: var(--border); text-align: left; }
+.card[aria-checked=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.picture { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 4px; background: #0b0c0e; }
+.picture img { width: 100%; height: 100%; object-fit: contain; }
+.picture .icon { width: 40px; height: 40px; }
+.name { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; }
+.name img { flex: none; width: 18px; height: 18px; object-fit: contain; }
+.name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+footer { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border); }
+footer button { min-width: 104px; padding: 0 18px; }
+#share { border-color: transparent; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+#share:not(:disabled):hover { background: var(--accent-deep); }
+label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-right: auto; cursor: pointer; touch-action: manipulation; }
+input { appearance: none; position: relative; flex: none; width: 40px; height: 24px; border-radius: 12px; background: var(--border-light); cursor: pointer; }
+input::before { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 18px; border-radius: 50%; background: var(--text); }
+input:checked { background: var(--accent); }
+input:checked::before { inset: 3px 3px 3px auto; background: var(--on-accent); }

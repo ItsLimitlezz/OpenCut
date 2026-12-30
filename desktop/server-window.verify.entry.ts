@@ -7,7 +7,7 @@ import { createServer as createPlainServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
 import { SERVER_CHANNELS, SERVER_WINDOW, type ServerAnswer } from '../shared/server-connection.ts';
 import { TrustedServers } from './server-trust.ts';
 import { connectToServer, installServerConnection } from './server-window.ts';
@@ -136,7 +136,10 @@ async function main(): Promise<void> {
   step('stays on its server and sends links to the browser of the system');
 
   const denied = (source: string) => run(`${source}.then(() => 'allowed', (error) => error.name)`);
+  let questions = 0;
+  dialog.showMessageBox = (async () => { questions += 1; return { response: 0, checkboxChecked: false }; }) as typeof dialog.showMessageBox;
   assert.equal(await denied(`navigator.mediaDevices.getUserMedia({ video: true })`), 'NotAllowedError');
+  assert.equal(questions, 1, 'the person has said no; screen-share.verify.ts has the rest');
   assert.equal(await denied(`new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, ({ code }) => reject({ name: code })))`), 1);
   assert.equal(await denied(`navigator.clipboard.readText()`), 'NotAllowedError');
   assert.deepEqual(await run(`Promise.all(['camera', 'geolocation', 'notifications', 'microphone'].map(async (name) => (await navigator.permissions.query({ name })).state))`),
